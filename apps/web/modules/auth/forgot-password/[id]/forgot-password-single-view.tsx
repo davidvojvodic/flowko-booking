@@ -125,6 +125,8 @@ function PasswordResetForm({
 
   return (
     <Form
+      // Flowko U31: POST, so a submit before the script loads never puts the password in the address.
+      method="post"
       className="stack-y-6"
       form={formMethods}
       style={

@@ -249,7 +249,8 @@ export default function Login({
               </>
             )}
 
-            <form onSubmit={methods.handleSubmit(onSubmit)} noValidate data-testid="login-form">
+            {/* Flowko U31: POST, so a submit before the script loads never puts the password in the address. */}
+            <form method="post" onSubmit={methods.handleSubmit(onSubmit)} noValidate data-testid="login-form">
               <input defaultValue={csrfToken || undefined} type="hidden" hidden {...register("csrfToken")} />
 
               {!twoFactorRequired && (

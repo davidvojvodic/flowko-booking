@@ -172,7 +172,11 @@ const PasswordView = ({ user }: PasswordViewProps) => {
           </div>
         </div>
       ) : (
-        <Form form={formMethods} handleSubmit={handleSubmit}>
+        <Form
+          // Flowko U31: POST, so a submit before the script loads never puts the password in the address.
+          method="post"
+          form={formMethods}
+          handleSubmit={handleSubmit}>
           <div className="border-subtle border-x px-4 py-6 sm:px-6">
             {formMethods.formState.errors.apiError && (
               <div className="pb-6">
