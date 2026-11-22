@@ -20,6 +20,8 @@ export const AdminUserContainer = (props: React.ComponentProps<typeof AdminUser>
       <form
         id="wizard-step-1"
         name="wizard-step-1"
+        // Flowko U31: POST, never a GET with the fields in the address.
+        method="post"
         className="stack-y-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -106,7 +108,7 @@ export const AdminUser = (props: {
 
   return (
     <FormProvider {...formMethods}>
-      <form id="wizard-step-1" name="wizard-step-1" className="stack-y-4" onSubmit={onSubmit}>
+      <form id="wizard-step-1" name="wizard-step-1" method="post" className="stack-y-4" onSubmit={onSubmit}>
         <div>
           <Controller
             name="username"

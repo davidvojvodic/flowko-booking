@@ -485,6 +485,8 @@ export default function Signup({
                 {displayEmailForm && (
                   <div className="mt-6">
                     <Form
+                      // Flowko U31: POST, so a submit before the script loads never puts the password in the address.
+                      method="post"
                       className="flex flex-col gap-4"
                       form={formMethods}
                       handleSubmit={async (values) => {
