@@ -441,6 +441,7 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
         "customer",
         "end",
         "mayCancel",
+        "mayCorrect", // Flowko U32d
         "mayMove",
         "mayNoShow",
         "mayReenter",
@@ -551,6 +552,29 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
     expect(JSON.stringify(row)).not.toContain("secret-uid");
   });
 
+  it("a correction names its fields only: anything else a writer stored stays on the server (U32d)", async () => {
+    const stored = [["phone", "email"], ["name", "ana@example.com"], "name", []];
+    for (let i = 0; i < stored.length; i += 1) {
+      await prismock.flowkoBookingAction.create({
+        data: {
+          bookingId: f.bookings.ana,
+          businessId: f.a,
+          action: "GUESTS_ADDED",
+          actorName: "Olga",
+          createdAt: new Date(Date.now() + (i + 1) * 60_000),
+          details: { corrected: stored[i], from: "ana@example.com" },
+        },
+      });
+    }
+    const row = rowOf(await day(f.users.olga), f.bookings.ana);
+    expect(row.actions.slice(1).map((a) => a.details)).toEqual([
+      { corrected: ["phone", "email"] },
+      { corrected: ["name"] },
+      null,
+      null,
+    ]);
+  });
+
   it("a copy that no longer spans the booking → steps null (drawn solid)", async () => {
     await prismock.booking.update({ where: { id: f.bookings.ana }, data: { endTime: at("10:50") } });
     const row = rowOf(await day(f.users.olga), f.bookings.ana);
@@ -639,6 +663,25 @@ describe("getDeskDay: rights and flags (R5)", () => {
       mayNoShow: true,
       mayReenter: false,
     });
+  });
+
+  it("mayCorrect (U32d): an accepted appointment, also after it ended; a worker only her own; never cancelled", async () => {
+    const may = async (userId: number, now?: Date) => {
+      const { bookings } = (await day(userId, now)).days[0];
+      return Object.fromEntries(
+        (["ana", "bor", "dan"] as const).map((who) => [
+          who,
+          bookings.find((b) => b.bookingId === f.bookings[who])?.mayCorrect,
+        ])
+      );
+    };
+    const everyone = { ana: true, bor: true, dan: true };
+    expect(await may(f.users.olga)).toEqual(everyone);
+    expect(await may(f.users.rok, at("23:00"))).toEqual(everyone);
+    expect(await may(f.users.ana, at("23:00"))).toEqual({ ana: true, bor: false, dan: false });
+    await cancelBusinessBooking(db, f.users.olga, { bookingId: f.bookings.ana }, NOW, { sendMails: false });
+    await prismock.booking.update({ where: { id: f.bookings.bor }, data: { status: BookingStatus.PENDING } });
+    expect(await may(f.users.olga)).toEqual({ ana: false, bor: false, dan: true });
   });
 
   it("a PENDING row: cancel yes, move and no-show no", async () => {

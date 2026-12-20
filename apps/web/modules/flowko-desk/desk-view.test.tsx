@@ -1367,6 +1367,7 @@ describe("DeskView cancelled bookings and names (U29e E6, E10.1)", () => {
         mayMove: false,
         mayReenter: false,
         mayNoShow: false,
+        mayCorrect: false, // Flowko U32d
         cancelled: { by: "customer", at: "2026-11-15T18:00:00.000Z" },
         cancelReason: "Zbolela",
       },

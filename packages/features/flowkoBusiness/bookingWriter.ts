@@ -298,10 +298,11 @@ export async function loadBookableWorker(
 }
 
 /** M3: Cal's default title in the worker's language: „Barvanje + Moško striženje med Ana in Marija Novak“. */
-async function bookingTitle(
-  worker: BookableWorker,
-  services: ServiceForBooking[],
-  customer: Customer,
+// Flowko U32d: exported with only the fields it reads; a corrected name rebuilds the title (bookingCorrect.ts).
+export async function bookingTitle(
+  worker: Pick<BookableWorker, "name" | "locale">,
+  services: Pick<ServiceForBooking, "name">[],
+  customer: Pick<Customer, "name">,
   minutes: number
 ) {
   return getEventName({
@@ -311,6 +312,17 @@ async function bookingTitle(
     eventDuration: minutes,
     t: await getTranslation(worker.locale ?? DEFAULT_TITLE_LOCALE, "common"),
   });
+}
+
+/** Flowko U32d: the customer as the booking's answers; shared by the create and the correction. */
+export function customerResponses(customer: Customer) {
+  return {
+    name: customer.name,
+    ...(customer.email !== null && { email: customer.email }),
+    ...(customer.phone !== null && { attendeePhoneNumber: customer.phone }),
+    // Flowko U32b: mail building (the worker's later mails, the reminder) refuses answers without any contact.
+    ...(customer.email === null && customer.phone === null && { email: customer.attendeeEmail }),
+  };
 }
 
 /** Each problem kind once, in the engine's order. */
@@ -492,13 +504,7 @@ async function writeInTx(
       endTime: new Date(visit.end),
       status: BookingStatus.ACCEPTED,
       userPrimaryEmail: worker.email,
-      responses: {
-        name: customer.name,
-        ...(customer.email !== null && { email: customer.email }),
-        ...(customer.phone !== null && { attendeePhoneNumber: customer.phone }),
-        // Flowko U32b: mail building (the worker's later mails, the reminder) refuses answers without any contact.
-        ...(customer.email === null && customer.phone === null && { email: customer.attendeeEmail }),
-      },
+      responses: customerResponses(customer),
       location: visit.location,
       metadata: {},
       oneTimePassword: null,

@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   getDeskWeek: vi.fn(),
   findCustomers: vi.fn(),
   setBusinessNoShow: vi.fn(),
+  correctBusinessCustomer: vi.fn(),
   checkRateLimitAndThrowError: vi.fn(),
   prisma: { marker: "prisma" },
 }));
@@ -36,6 +37,9 @@ vi.mock("@calcom/features/flowkoBusiness/desk", () => ({
 }));
 vi.mock("@calcom/features/flowkoBusiness/bookingNoShow", () => ({
   setBusinessNoShow: m.setBusinessNoShow,
+}));
+vi.mock("@calcom/features/flowkoBusiness/bookingCorrect", () => ({
+  correctBusinessCustomer: m.correctBusinessCustomer,
 }));
 
 import { FlowkoBusinessError } from "@calcom/features/flowkoBusiness/errors";
@@ -138,6 +142,13 @@ const cases: Case[] = [
     run: () =>
       handlers.noShowHandler({ ctx, input: { bookingId: 9, noShow: true, actorMemberId: 4 } }),
     args: [m.prisma, 7, { bookingId: 9, noShow: true, actorMemberId: 4 }, expect.any(Date)],
+  },
+  // Flowko U32d
+  {
+    name: "correct",
+    service: m.correctBusinessCustomer,
+    run: () => handlers.correctHandler({ ctx, input: { bookingId: 9, customer, actorMemberId: 4 } }),
+    args: [m.prisma, 7, { bookingId: 9, customer, actorMemberId: 4 }],
   },
 ];
 
@@ -315,6 +326,7 @@ const okInputs = {
   week: { weekStart: "2026-11-16", memberId: 3 },
   customers: { query: "ana" },
   noShow: { bookingId: 9, noShow: false, actorMemberId: null },
+  correct: { bookingId: 9, customer: { name: "Ana", phone: null, email: "ana@example.si" }, actorMemberId: 4 },
 } as const;
 
 const schemaByName = {
@@ -326,6 +338,7 @@ const schemaByName = {
   week: schemas.ZWeekInput,
   customers: schemas.ZCustomersInput,
   noShow: schemas.ZNoShowInput,
+  correct: schemas.ZCorrectInput,
 } as const;
 
 describe("bookings input schemas (Flowko U27)", () => {
@@ -459,6 +472,19 @@ describe("desk input schemas (Flowko U28)", () => {
     expect(schemas.ZNoShowInput.safeParse({ bookingId: 1, noShow: true }).success).toBe(true);
   });
 
+  // Flowko U32d: the server decides from the saved booking whether a name alone is enough.
+  it("correct: the same caps as create, and no „no contact“ from the client", () => {
+    const ok = (customer: unknown) =>
+      schemas.ZCorrectInput.safeParse({ ...okInputs.correct, customer }).success;
+    expect(ok({ name: "n".repeat(80), email: "e".repeat(254), phone: "1".repeat(32) })).toBe(true);
+    expect(ok({ name: "Ana" })).toBe(true);
+    expect(ok({ name: "n".repeat(81) })).toBe(false);
+    expect(ok({ name: "Ana", email: "e".repeat(255) })).toBe(false);
+    expect(ok({ name: "Ana", phone: "1".repeat(33) })).toBe(false);
+    expect(ok({ name: "Ana", noContact: true })).toBe(false);
+    expect(ok({ email: "ana@example.si" })).toBe(false);
+  });
+
   it("create customer caps (R17): name 80, e-mail 254, phone 32; one over fails", () => {
     const ok = (customer: unknown) =>
       schemas.ZCreateBookingInput.safeParse({ ...okInputs.create, customer }).success;
@@ -494,6 +520,7 @@ describe("flowko router wiring (Flowko U27)", () => {
         "bookings.week",
         "bookings.customers",
         "bookings.noShow",
+        "bookings.correct", // Flowko U32d
         "business.services",
         "business.members",
         // Flowko U29a (S14): the owner's settings and services (25 keys)

@@ -142,6 +142,15 @@ const U28_KEYS = [
   "flowko_desk_history_copied",
   "flowko_desk_no_contact",
   "flowko_desk_no_contact_hint",
+  // Flowko U32d: the customer's details corrected.
+  "flowko_desk_correct",
+  "flowko_desk_correct_save",
+  "flowko_desk_correct_hint",
+  "flowko_desk_corrected",
+  "flowko_desk_history_corrected",
+  "flowko_desk_corrected_name",
+  "flowko_desk_corrected_phone",
+  "flowko_desk_corrected_email",
 ];
 
 const placeholders = (text: string): string[] =>

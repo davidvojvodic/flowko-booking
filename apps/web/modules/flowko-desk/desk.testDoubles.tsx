@@ -22,6 +22,7 @@ export const deskTrpc = {
   move: vi.fn(),
   cancel: vi.fn(),
   noShow: vi.fn(),
+  correct: vi.fn(), // Flowko U32d
   invalidateDay: vi.fn(),
   invalidateWeek: vi.fn(),
   // Flowko U28b (B3): free starts are refreshed after every desk write and before a dialog.
@@ -117,6 +118,7 @@ export const trpcModule = {
           move: { useMutation: mutation((input) => deskTrpc.move(input)) },
           cancel: { useMutation: mutation((input) => deskTrpc.cancel(input)) },
           noShow: { useMutation: mutation((input) => deskTrpc.noShow(input)) },
+          correct: { useMutation: mutation((input) => deskTrpc.correct(input)) }, // Flowko U32d
         },
         business: {
           members: { useQuery: (...args: unknown[]) => deskTrpc.membersQuery(...args) },

@@ -76,3 +76,19 @@ export const ZNoShowInput = z
   .object({ bookingId: idSchema, noShow: z.boolean(), actorMemberId: actorMemberIdSchema })
   .strict();
 export type TNoShowInput = z.infer<typeof ZNoShowInput>;
+
+// Flowko U32d: the customer's details as they should be from now on (the caps of `create`); an empty contact is removed.
+export const ZCorrectInput = z
+  .object({
+    bookingId: idSchema,
+    customer: z
+      .object({
+        name: z.string().max(80),
+        email: z.string().max(254).nullish(),
+        phone: z.string().max(32).nullish(),
+      })
+      .strict(),
+    actorMemberId: actorMemberIdSchema,
+  })
+  .strict();
+export type TCorrectInput = z.infer<typeof ZCorrectInput>;

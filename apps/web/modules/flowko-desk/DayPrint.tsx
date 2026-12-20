@@ -65,7 +65,7 @@ function RowCells(props: { row: PrintRow }) {
         <b>{row.customer}</b>
         {row.noShow && <div>{t("flowko_desk_no_show_mark")}</div>}
       </td>
-      <td>{row.phone}</td>
+      <td>{row.noContact ? t("flowko_desk_no_contact") : row.phone}</td>
       <td>
         {row.services}
         {row.waiting.map((gap) => (
