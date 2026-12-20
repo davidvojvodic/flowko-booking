@@ -867,6 +867,8 @@ Lines marked *planned* are not on `flowko` yet; each is updated when its change 
   - *Cal's bookings pages (display only):* a customer's placeholder address is left out of the details sheet's „Who“ and of the booking page's structured data; the list's „Copy“ copies a real e-mail, else the phone, and is hidden when there is neither (the test was inverted).
   - *Known limit:* the hand-over form („Prestavi k drugemu delavcu“) keeps the customer details it was opened with; a correction made on another device meanwhile is not in the new appointment.
   - *Rollback to U32a:* as U32b. Nothing to undo: corrected appointments stay corrected.
+- **U34 Next.js 16.4.5** (David, 2026-12-20). Base: fork `flowko` at `78286d0dd6` (U32d). **No migration** (602 stays), no schema, no new route, no new environment variable, no code change: `next` 16.4.3 to 16.4.5 in `apps/web` and `packages/platform/examples/base`, and the lockfile. 16.4.5 is the upstream security release for seven moderate advisories. 16.4.6 was left out: it has no security fix and changes how route handler responses are compressed.
+  - *Rollback to U32d:* `railway service source connect --image ghcr.io/davidvojvodic/flowko-booking:78286d0dd6a7e62b0b985419455a92184cc381c0 --service web`. Nothing to undo.
 
 ## API v2 must not be deployed
 
