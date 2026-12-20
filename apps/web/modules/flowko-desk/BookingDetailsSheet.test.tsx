@@ -213,7 +213,7 @@ describe("BookingDetailsSheet (U28)", () => {
     expect((screen.getByLabelText("Datum") as HTMLInputElement).value).toBe("2026-11-16");
     expect((screen.getByLabelText("Čas") as HTMLInputElement).value).toBe("");
     expect(deskTrpc.freeStartsQuery).toHaveBeenLastCalledWith(
-      { date: "2026-11-16", serviceIds: [1] },
+      { date: "2026-11-16", movingBookingId: 101 },
       expect.objectContaining({ enabled: true })
     );
     // Ana's starts, not Bor's.
@@ -245,7 +245,7 @@ describe("BookingDetailsSheet (U28)", () => {
     fireEvent.click(button("Prestavi") as HTMLElement);
     fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2026-11-24" } });
     expect(deskTrpc.freeStartsQuery).toHaveBeenLastCalledWith(
-      { date: "2026-11-24", serviceIds: [1] },
+      { date: "2026-11-24", movingBookingId: 101 },
       expect.objectContaining({ enabled: true })
     );
     fireEvent.change(screen.getByLabelText("Čas"), { target: { value: "12:00" } });
@@ -261,13 +261,12 @@ describe("BookingDetailsSheet (U28)", () => {
     expect(await screen.findByText("Termin je v preteklosti. Izberite poznejši čas.")).toBeInTheDocument();
   });
 
-  it("services gone: a short note and only the time field", () => {
+  // Flowko U32a: the move keeps the booking's own steps, so a deleted service does not hide the free starts.
+  it("a booking with a deleted service still offers free starts", () => {
+    deskTrpc.freeStartsQuery.mockReturnValue({ data: freeAnswer, isFetching: false });
     renderDetails({ ...barvanje, ...all, serviceIds: null });
     fireEvent.click(button("Prestavi") as HTMLElement);
-    expect(screen.getByTestId("desk-move-services-gone")).toBeInTheDocument();
-    expect(screen.queryByText("Prosti termini")).toBeNull();
-    expect(deskTrpc.freeStartsQuery).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Čas")).toBeInTheDocument();
+    expect(screen.getAllByTestId("desk-free-start")).toHaveLength(2);
   });
 
   // Flowko U28c (review): opening the panel brings it into view and moves focus to it (the Datum field is next).

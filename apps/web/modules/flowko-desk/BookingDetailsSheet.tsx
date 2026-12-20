@@ -266,21 +266,16 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
                     value={moveDate}
                     onChange={(e) => setMoveDate(e.target.value)}
                   />
-                  {booking.serviceIds === null ? (
-                    <p data-testid="desk-move-services-gone" className="text-subtle text-sm">
-                      {t("flowko_desk_move_services_gone")}
-                    </p>
-                  ) : (
-                    localDateSchema.safeParse(moveDate).success && (
-                      <FreeStartChips
-                        date={moveDate}
-                        serviceIds={booking.serviceIds}
-                        memberId={booking.memberId}
-                        timeZone={timeZone}
-                        value={moveTime}
-                        onPick={setMoveTime}
-                      />
-                    )
+                  {/* Flowko U32a: also when a service of the booking is gone: a move keeps its own steps. */}
+                  {localDateSchema.safeParse(moveDate).success && (
+                    <FreeStartChips
+                      date={moveDate}
+                      memberId={booking.memberId}
+                      timeZone={timeZone}
+                      value={moveTime}
+                      onPick={setMoveTime}
+                      movingBookingId={booking.bookingId}
+                    />
                   )}
                   <TextField
                     name="flowko-desk-move-time"

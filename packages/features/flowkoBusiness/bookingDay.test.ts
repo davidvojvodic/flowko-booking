@@ -23,6 +23,7 @@ import {
 import { addLoginMember, createBusiness } from "./business";
 import type { FlowkoDb } from "./db";
 import type { FlowkoBusinessError } from "./errors";
+import { ensureWorkerMirror } from "./mirror";
 import { setUsualWeek } from "./roster";
 
 const db = prismock as unknown as FlowkoDb;
@@ -452,5 +453,89 @@ describe("getFreeStarts", () => {
     const ana = view.workers.find((w) => w.memberId === f.members.ana);
     // 07:07Z = 08:07 Ljubljana, rounded down to 08:00.
     expect(ana?.starts[0]).toBe(iso(today, "08:00"));
+  });
+
+  // Flowko U32a: the move panel asks with the booking being moved; the save already leaves that booking out (W9).
+  describe("for a booking being moved", () => {
+    /** Ana's own 09:00 cut (30 min), written like a business booking (its event type is her mirror). */
+    async function anasCut(minutes = 30): Promise<number> {
+      const mirror = await ensureWorkerMirror(prismock as never, f.members.ana);
+      const start = at(DATE, "09:00");
+      const end = start + minutes * 60_000;
+      const id = await makeBooking(f.users.ana, start, end, { steps: [["busy", start, end]] });
+      await prismock.booking.update({ where: { id }, data: { eventTypeId: mirror.eventTypeId } });
+      return id;
+    }
+    const ask = (movingBookingId: number | undefined, googleBusy = noGoogle, actor = f.users.olga) =>
+      getFreeStarts(
+        db,
+        actor,
+        movingBookingId === undefined
+          ? { date: DATE, serviceIds: [f.servicesA.mens] }
+          : { date: DATE, movingBookingId },
+        NOW,
+        { googleBusy }
+      );
+
+    it("offers the starts its own time covers, never its current start", async () => {
+      const id = await anasCut();
+      const before = (await ask(undefined)).workers.find((w) => w.memberId === f.members.ana);
+      for (const t of ["08:45", "09:00", "09:15"]) expect(before?.starts).not.toContain(iso(DATE, t));
+      const moving = await ask(id);
+      expect(moving.workers.map((w) => w.memberId)).toEqual([f.members.ana]);
+      for (const t of ["08:45", "09:15"]) expect(moving.workers[0].starts).toContain(iso(DATE, t));
+      expect(moving.workers[0].starts).not.toContain(iso(DATE, "09:00"));
+    });
+
+    it("leaves out its own Google event, but no other Google time and not a failed read", async () => {
+      const id = await anasCut();
+      const own = { start: at(DATE, "09:00"), end: at(DATE, "09:30") };
+      const dentist = { start: at(DATE, "10:00"), end: at(DATE, "11:00") };
+      const starts = (await ask(id, async () => ({ busy: [own, dentist], unavailable: false }))).workers[0]
+        .starts;
+      for (const t of ["08:45", "09:15", "09:30"]) expect(starts).toContain(iso(DATE, t));
+      for (const t of ["09:45", "10:00", "10:45"]) expect(starts).not.toContain(iso(DATE, t));
+      const failed = await ask(id, async () => ({ busy: [dayOf(DATE)], unavailable: true }));
+      expect(failed.workers[0]).toMatchObject({ starts: [], googleUnavailable: true });
+    });
+
+    it("still blocks the worker's other bookings", async () => {
+      const id = await anasCut();
+      await makeBooking(f.users.ana, at(DATE, "09:30"), at(DATE, "10:00"));
+      const { starts } = (await ask(id)).workers[0];
+      expect(starts).toContain(iso(DATE, "08:45"));
+      for (const t of ["09:15", "09:30", "09:45"]) expect(starts).not.toContain(iso(DATE, t));
+    });
+
+    it("uses the booking's own length, as the save does, not the service's length today", async () => {
+      const id = await anasCut(60);
+      await makeBooking(f.users.ana, at(DATE, "11:00"), at(DATE, "12:00"));
+      const { starts } = (await ask(id)).workers[0];
+      expect(starts).toContain(iso(DATE, "10:00"));
+      expect(starts).not.toContain(iso(DATE, "10:30"));
+    });
+
+    it("still offers starts after its service was deleted, as the save still moves it", async () => {
+      const id = await anasCut();
+      await prismock.flowkoService.delete({ where: { id: f.servicesA.mens } });
+      expect((await ask(id)).workers[0].starts).toContain(iso(DATE, "09:15"));
+    });
+
+    it("refuses what the save refuses: no right to act, not a business booking, ended or cancelled", async () => {
+      const id = await anasCut();
+      for (const actor of [f.users.zala, f.users.stranger, f.users.bor]) {
+        await expect(ask(id, noGoogle, actor)).rejects.toMatchObject({ code: "forbidden" });
+      }
+      await expect(ask(999_999)).rejects.toMatchObject({ code: "forbidden" });
+      const plain = await makeBooking(f.users.ana, at(DATE, "13:00"), at(DATE, "13:30"));
+      await expect(ask(plain)).rejects.toMatchObject({ code: "bad_booking" });
+      await expect(
+        getFreeStarts(db, f.users.olga, { date: DATE, movingBookingId: id }, new Date(at(DATE, "09:30")), {
+          googleBusy: noGoogle,
+        })
+      ).rejects.toMatchObject({ code: "booking_not_active" });
+      await prismock.booking.update({ where: { id }, data: { status: BookingStatus.CANCELLED } });
+      await expect(ask(id)).rejects.toMatchObject({ code: "booking_not_active" });
+    });
   });
 });

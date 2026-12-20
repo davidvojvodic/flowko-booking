@@ -10,7 +10,11 @@ const serviceIdsSchema = z.array(idSchema).min(1).max(5);
 const startSchema = z.string().datetime();
 const actorMemberIdSchema = idSchema.nullish();
 
-export const ZFreeStartsInput = z.object({ date: localDateSchema, serviceIds: serviceIdsSchema }).strict();
+// Flowko U32a: for a new visit its services, for a move the booking alone (its services may be gone by now).
+export const ZFreeStartsInput = z.union([
+  z.object({ date: localDateSchema, serviceIds: serviceIdsSchema }).strict(),
+  z.object({ date: localDateSchema, movingBookingId: idSchema }).strict(),
+]);
 export type TFreeStartsInput = z.infer<typeof ZFreeStartsInput>;
 
 export const ZCreateBookingInput = z

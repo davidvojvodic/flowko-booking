@@ -7,6 +7,7 @@
 import type { getBusyCalendarTimes } from "@calcom/features/calendars/lib/CalendarManager";
 import { serviceStepsSchema } from "@calcom/lib/flowkoBusiness/schemas";
 import {
+  busyIntervals, // Flowko U32a
   concatServices,
   type ExistingBooking,
   freeStarts,
@@ -15,15 +16,18 @@ import {
   type PlacedStep,
   roundDownToGrid, // Flowko U28: moved to flowkoSalon/time.ts
   type ServiceStep,
+  subtract, // Flowko U32a
 } from "@calcom/lib/flowkoSalon";
 import logger from "@calcom/lib/logger";
 import { BookingStatus } from "@calcom/prisma/enums";
-import { requireBusinessAccess } from "./access";
+import { requireBookingAccess, requireBusinessAccess } from "./access";
 import type { FlowkoDb } from "./db";
 import { FlowkoBusinessError } from "./errors";
+import { businessBookingById } from "./mirror"; // Flowko U32a
 import { loadBusinessDay } from "./roster";
 
 const MAX_SERVICES_PER_VISIT = 5;
+const MINUTE_MS = 60_000;
 /** W3: bookings in these states hold the worker's time. */
 // Flowko U28: exported for the desk read service (desk.ts).
 export const HOLDING_STATUSES = [BookingStatus.ACCEPTED, BookingStatus.PENDING, BookingStatus.AWAITING_HOST];
@@ -31,6 +35,16 @@ export const HOLDING_STATUSES = [BookingStatus.ACCEPTED, BookingStatus.PENDING, 
 const log = logger.getSubLogger({ prefix: ["flowko-booking-day"] });
 
 export type StepCopyRow = { index: number; kind: "busy" | "processing"; startTime: Date; endTime: Date };
+
+const toPlacedSteps = (steps: StepCopyRow[]): PlacedStep[] =>
+  steps.map(
+    (s): PlacedStep => ({
+      index: s.index,
+      kind: s.kind,
+      start: s.startTime.getTime(),
+      end: s.endTime.getTime(),
+    })
+  );
 
 /** A booking row and its step rows as the engine's ExistingBooking; no rows = no `steps` (blocks its whole span). */
 export function toExistingBooking(b: {
@@ -40,16 +54,30 @@ export function toExistingBooking(b: {
 }): ExistingBooking {
   const existing: ExistingBooking = { start: b.startTime.getTime(), end: b.endTime.getTime() };
   if (b.steps.length > 0) {
-    existing.steps = b.steps.map(
-      (s): PlacedStep => ({
-        index: s.index,
-        kind: s.kind,
-        start: s.startTime.getTime(),
-        end: s.endTime.getTime(),
-      })
-    );
+    existing.steps = toPlacedSteps(b.steps);
   }
   return existing;
+}
+
+/** The booking's own step copy as engine steps (serviceRef = the row's index), in index order. */
+// Flowko U32a: moved here from bookingChange.ts; the free starts of a move use it too.
+export function stepsFromCopy(rows: StepCopyRow[]): ServiceStep[] {
+  return rows.map((row) => ({
+    kind: row.kind,
+    minutes: Math.round((row.endTime.getTime() - row.startTime.getTime()) / MINUTE_MS),
+    serviceRef: String(row.index),
+  }));
+}
+
+/**
+ * Flowko U30: R6 — the booking's own busy steps are in Google as its own events; for its own move they are not
+ * external busy time (unless Google could not be read: then the whole day stands in for the failure and stays).
+ * Flowko U32a: shared by the save (bookingChange.ts) and the free starts of a move.
+ */
+export function withoutOwnGoogle(google: GoogleBusy, rows: StepCopyRow[]): GoogleBusy {
+  if (google.unavailable) return google;
+  const own = busyIntervals(toPlacedSteps(rows));
+  return { busy: subtract(google.busy, own), unavailable: false };
 }
 
 /**
@@ -213,6 +241,9 @@ export function combinedSteps(services: ServiceForBooking[]): ServiceStep[] {
   return concatServices(services.map((s) => s.steps.map((step) => ({ ...step, serviceRef: String(s.id) }))));
 }
 
+/** Flowko U32a: for a new visit the services, for a move the booking alone. */
+export type FreeStartsInput = { date: LocalDate } & ({ serviceIds: number[] } | { movingBookingId: number });
+
 export type FreeStartsView = {
   date: LocalDate;
   timeZone: string;
@@ -222,24 +253,83 @@ export type FreeStartsView = {
 };
 
 /**
- * The free starts of a day for a visit, per column worker who performs every requested service. Rights: any
- * business access (owner, worker, staff); a stranger gets forbidden. The business grid is used; `now` is rounded
- * down to it and the notice is 0 (E4). Each worker's bookings and Google busy time are read per call.
+ * The booking's status, start and step copy (index order); the move reads it again under the lock. Flowko U28:
+ * a booking that has ended (endTime ≤ now) is booking_not_active (R6), checked again under the lock.
  */
-export async function getFreeStarts(
-  db: FlowkoDb,
-  actorUserId: number,
-  input: { date: LocalDate; serviceIds: number[] },
-  now: Date,
-  deps: { googleBusy?: typeof googleBusyFor } = {}
-): Promise<FreeStartsView> {
+// Flowko U32a: moved here from bookingChange.ts; the free starts of a move refuse the same bookings.
+export async function readMovable(db: FlowkoDb, bookingId: number, now: Date) {
+  const booking = await db.booking.findUnique({
+    where: { id: bookingId },
+    select: {
+      status: true,
+      startTime: true,
+      endTime: true, // Flowko U28
+      flowkoBookingSteps: {
+        select: {
+          index: true,
+          kind: true,
+          startTime: true,
+          endTime: true,
+          serviceId: true,
+          serviceName: true,
+        },
+        orderBy: { index: "asc" },
+      },
+    },
+  });
+  if (!booking || booking.status !== BookingStatus.ACCEPTED) {
+    throw new FlowkoBusinessError("booking_not_active");
+  }
+  if (booking.endTime.getTime() <= now.getTime()) throw new FlowkoBusinessError("booking_not_active");
+  // Every business booking is written with its step copy (W1).
+  if (booking.flowkoBookingSteps.length === 0) throw new Error("Flowko U27: business booking without steps");
+  return { fromStart: booking.startTime, rows: booking.flowkoBookingSteps };
+}
+
+/**
+ * Flowko U32a: the booking being moved, refused like the save refuses it (moveBusinessBooking): no right to act on
+ * it, unknown or of another business = forbidden; not a live business booking = booking_not_active or bad_booking.
+ */
+async function readMoving(db: FlowkoDb, actorUserId: number, bookingId: number, now: Date) {
+  const { access } = await requireBookingAccess(db, actorUserId, bookingId, "act");
+  const ref = await businessBookingById(db, bookingId);
+  if (!ref || ref.businessId !== access.businessId) throw new FlowkoBusinessError("bad_booking");
+  const { fromStart, rows } = await readMovable(db, bookingId, now);
+  return { access, steps: stepsFromCopy(rows), rows, bookingId, memberId: ref.memberId, start: fromStart.getTime() };
+}
+
+/** The visit asked for by its services, and how many of them each worker performs. */
+async function readVisit(db: FlowkoDb, actorUserId: number, serviceIds: number[]) {
   const access = await requireBusinessAccess(db, actorUserId);
-  const services = await readServices(db, access.businessId, input.serviceIds);
+  const services = await readServices(db, access.businessId, serviceIds);
   const counts = await assignedServiceCounts(
     db,
     services.map((s) => s.id)
   );
-  const steps = combinedSteps(services);
+  return { access, steps: combinedSteps(services), performs: (id: number) => counts.get(id) === services.length };
+}
+
+/**
+ * The free starts of a day for a visit, per column worker who performs every requested service. Rights: any
+ * business access (owner, worker, staff); a stranger gets forbidden. The business grid is used; `now` is rounded
+ * down to it and the notice is 0 (E4). Each worker's bookings and Google busy time are read per call.
+ * Flowko U32a: `movingBookingId` asks for the starts this booking can move to, by the same rules as the save
+ * (moveBusinessBooking): its own worker only, its own step copy as the length (its services may be gone by now), the
+ * booking itself and its own Google events left out. Its current start is not offered.
+ */
+export async function getFreeStarts(
+  db: FlowkoDb,
+  actorUserId: number,
+  input: FreeStartsInput,
+  now: Date,
+  deps: { googleBusy?: typeof googleBusyFor } = {}
+): Promise<FreeStartsView> {
+  const moving =
+    "movingBookingId" in input ? await readMoving(db, actorUserId, input.movingBookingId, now) : null;
+  const visit = "serviceIds" in input ? await readVisit(db, actorUserId, input.serviceIds) : null;
+  const asked = moving ?? visit;
+  if (!asked) throw new FlowkoBusinessError("bad_booking");
+  const { access, steps } = asked;
 
   const business = await db.flowkoBusiness.findUnique({
     where: { id: access.businessId },
@@ -254,18 +344,21 @@ export async function getFreeStarts(
   };
   const googleBusy = deps.googleBusy ?? googleBusyFor;
 
-  const eligible = loaded.workers.filter((w) => counts.get(w.memberId) === services.length);
+  const eligible = loaded.workers.filter((w) =>
+    moving ? w.memberId === moving.memberId : visit?.performs(w.memberId)
+  );
   const workers = await Promise.all(
     eligible.map(async (w) => {
-      const [bookings, google] = await Promise.all([
-        loadWorkerBookings(db, w.userId, loaded.rules.day),
+      const [bookings, readGoogle] = await Promise.all([
+        loadWorkerBookings(db, w.userId, loaded.rules.day, moving?.bookingId),
         googleBusy(w.userId, loaded.rules.day),
       ]);
+      const google = moving ? withoutOwnGoogle(readGoogle, moving.rows) : readGoogle;
       const starts = freeStarts(
         { shifts: w.shifts, timeOff: w.timeOff, bookings, externalBusy: google.busy },
         steps,
         rules
-      );
+      ).filter((start) => start !== moving?.start);
       return {
         memberId: w.memberId,
         displayName: w.displayName,

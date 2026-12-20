@@ -16,11 +16,8 @@
 // Flowko U30: create, cancel, customer cancel and move end with runGoogleSync (the worker's Google step events);
 // a move's fit leaves the booking's own busy steps out of Google busy (they are its own events).
 import {
-  busyIntervals, // Flowko U30: R6
   type Interval,
   placeSteps,
-  type ServiceStep,
-  subtract, // Flowko U30: R6
   totalMinutes,
 } from "@calcom/lib/flowkoSalon";
 import { IdempotencyKeyService } from "@calcom/lib/idempotencyKey/idempotencyKeyService";
@@ -49,6 +46,7 @@ import {
   type WriteResult,
   type WriterDeps,
 } from "./bookingWriter";
+import { readMovable, stepsFromCopy, withoutOwnGoogle } from "./bookingDay"; // Flowko U32a
 import { type FlowkoDb, withFlowkoTx } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { type BusinessBookingRef, businessBookingById, businessBookingByUid } from "./mirror";
@@ -269,57 +267,6 @@ export async function cancelBusinessBookingAsCustomer(
   return { status: "cancelled" };
 }
 
-type StepRow = {
-  index: number;
-  kind: "busy" | "processing";
-  startTime: Date;
-  endTime: Date;
-  serviceId: number | null;
-  serviceName: string;
-};
-
-/** The booking's own step copy as engine steps (serviceRef = the row's index), in index order. */
-function stepsFromCopy(rows: StepRow[]): ServiceStep[] {
-  return rows.map((row) => ({
-    kind: row.kind,
-    minutes: Math.round((row.endTime.getTime() - row.startTime.getTime()) / MINUTE_MS),
-    serviceRef: String(row.index),
-  }));
-}
-
-/**
- * The booking's status, start and step copy (index order); the move reads it again under the lock. Flowko U28:
- * a booking that has ended (endTime ≤ now) is booking_not_active (R6), checked again under the lock.
- */
-async function readMovable(db: FlowkoDb, bookingId: number, now: Date) {
-  const booking = await db.booking.findUnique({
-    where: { id: bookingId },
-    select: {
-      status: true,
-      startTime: true,
-      endTime: true, // Flowko U28
-      flowkoBookingSteps: {
-        select: {
-          index: true,
-          kind: true,
-          startTime: true,
-          endTime: true,
-          serviceId: true,
-          serviceName: true,
-        },
-        orderBy: { index: "asc" },
-      },
-    },
-  });
-  if (!booking || booking.status !== BookingStatus.ACCEPTED) {
-    throw new FlowkoBusinessError("booking_not_active");
-  }
-  if (booking.endTime.getTime() <= now.getTime()) throw new FlowkoBusinessError("booking_not_active");
-  // Every business booking is written with its step copy (W1).
-  if (booking.flowkoBookingSteps.length === 0) throw new Error("Flowko U27: business booking without steps");
-  return { fromStart: booking.startTime, rows: booking.flowkoBookingSteps };
-}
-
 type MoveTarget = {
   ref: BusinessBookingRef;
   workerUserId: number;
@@ -349,15 +296,10 @@ async function moveInTx(
   const end = target.start + totalMinutes(steps) * MINUTE_MS;
   // Flowko U30: R6 — the booking's own busy steps are in Google as its own events; they are not external busy time
   // (unless Google could not be read: then the whole day stands in for the failure and stays as it is).
-  const ownBusy = busyIntervals(
-    rows.map((row) => ({
-      index: row.index,
-      kind: row.kind,
-      start: row.startTime.getTime(),
-      end: row.endTime.getTime(),
-    }))
-  );
-  const googleBusy = target.googleUnavailable ? target.googleBusy : subtract(target.googleBusy, ownBusy);
+  const googleBusy = withoutOwnGoogle(
+    { busy: target.googleBusy, unavailable: target.googleUnavailable },
+    rows
+  ).busy;
   if (end > target.dayEnd) throw new FlowkoBusinessError("bad_booking");
 
   // W3 under the lock, the booking itself left out.

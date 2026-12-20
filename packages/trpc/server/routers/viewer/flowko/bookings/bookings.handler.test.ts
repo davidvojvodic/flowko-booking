@@ -155,6 +155,18 @@ describe("viewer.flowko.bookings handlers (Flowko U27)", () => {
     expect(c.service.mock.calls[0]).toEqual(c.args);
   });
 
+  it("freeStarts takes the services or the booking being moved, never both (Flowko U32a)", async () => {
+    m.getFreeStarts.mockResolvedValueOnce({ workers: [] });
+    const input = { date: "2026-11-16", movingBookingId: 9 };
+    await handlers.freeStartsHandler({ ctx, input });
+    expect(m.getFreeStarts).toHaveBeenCalledWith(m.prisma, 7, input, expect.any(Date));
+    const ok = (value: object) => schemas.ZFreeStartsInput.safeParse(value).success;
+    expect(ok(input)).toBe(true);
+    expect(ok({ ...input, movingBookingId: 0 })).toBe(false);
+    expect(ok({ ...input, serviceIds: [1] })).toBe(false);
+    expect(ok({ date: "2026-11-16" })).toBe(false);
+  });
+
   it("create and move hand the service a Date for start, not a string", async () => {
     m.createBusinessBooking.mockResolvedValue({});
     m.moveBusinessBooking.mockResolvedValue({});
