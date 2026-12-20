@@ -25,9 +25,9 @@ const PRINT_CSS = `
   html, body { background: #fff !important; color-scheme: light !important; height: auto !important; overflow: visible !important; }
   body > *:not(.flowko-day-print) { display: none !important; }
   .flowko-day-print { display: block; color: #000; font-family: var(--font-sans), system-ui, sans-serif; font-size: 10pt; line-height: 1.3; }
-  .flowko-day-print header { display: flex; justify-content: space-between; align-items: baseline; gap: 8mm; border-bottom: 1.5pt solid #000; padding-bottom: 2mm; margin-bottom: 4mm; }
+  .flowko-day-print header { display: flex; justify-content: space-between; align-items: baseline; gap: 8mm; border-bottom: 1.5pt solid #000; padding-bottom: 2mm; margin-bottom: 4mm; break-after: avoid; }
   .flowko-day-print h1 { font-size: 15pt; font-weight: 700; white-space: nowrap; }
-  .flowko-day-print header p { font-size: 9pt; text-align: right; }
+  .flowko-day-print header p { font-size: 9pt; text-align: right; text-wrap: balance; }
   .flowko-day-print .holiday { font-weight: 700; margin-bottom: 3mm; }
   .flowko-day-print table { width: calc(100% - 1pt); border-collapse: collapse; table-layout: fixed; margin-bottom: 6mm; break-inside: avoid; }
   .flowko-day-print thead { display: table-header-group; }
