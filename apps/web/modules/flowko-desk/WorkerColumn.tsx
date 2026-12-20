@@ -61,7 +61,8 @@ export function WorkerColumn(props: {
   /** Start of the current slot: earlier is past (shaded, not bookable; the current slot stays bookable, R6). */
   pastUntil: Ms;
   onBook?: (target: DeskBookTarget) => void;
-  onOpenDetails: (bookingId: number) => void;
+  /** Flowko U32c: left out = the bookings take no taps. */
+  onOpenDetails?: (bookingId: number) => void;
   /** Flowko U28 (R12): move mode is on for another worker's booking: this column is dimmed. */
   dimmed?: boolean;
   /** Flowko U28 (R12): move mode is on: taps on bookings go through to this column's tap handler. */

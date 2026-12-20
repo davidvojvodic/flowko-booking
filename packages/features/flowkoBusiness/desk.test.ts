@@ -7,6 +7,7 @@
 import prismock from "@calcom/testing/lib/__mocks__/prisma";
 // The prismock factory runs when @calcom/prisma is first imported.
 import "@calcom/prisma";
+import { printDayModel } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U32b
 import type { ShiftEntry, WeekHours } from "@calcom/lib/flowkoBusiness/roster";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import logger from "@calcom/lib/logger";
@@ -440,6 +441,7 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
         "customer",
         "end",
         "mayCancel",
+        "mayCorrect", // Flowko U32d
         "mayMove",
         "mayNoShow",
         "mayReenter",
@@ -458,6 +460,33 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
   it("a phone-only customer: e-mail null (no @sms.cal.com)", async () => {
     const row = rowOf(await day(f.users.olga), f.bookings.bor);
     expect(row.customer).toEqual({ name: "Petra Kos", phone: "+38631555666", email: null });
+  });
+
+  // Flowko U32b: copied from the notebook, a name only.
+  it("a copied name-only booking: no contact, `copied` in the history, no placeholder in the day, its print or the search", async () => {
+    const id = await book(f.users.olga, {
+      workerMemberId: f.members.ana,
+      serviceIds: [f.services.mens],
+      start: at("13:30"),
+      customer: { name: "Zdenka", noContact: true },
+      copied: true,
+    });
+    for (const userId of [f.users.olga, f.users.rok, f.users.ana]) {
+      const view = await day(userId);
+      const row = rowOf(view, id);
+      expect(row.customer).toEqual({ name: "Zdenka", phone: null, email: null });
+      expect(row.actions).toMatchObject([{ kind: "CREATED", actorName: "Olga", details: { copied: true } }]);
+      await expectNoPrivateData(view);
+      // The printed day is made from this answer.
+      const printed = printDayModel(view);
+      expect(JSON.stringify(printed)).toContain("Zdenka");
+      await expectNoPrivateData(printed);
+      expect(await findCustomers(db, userId, { query: "zden" })).toEqual([
+        { name: "Zdenka", phone: null, email: null },
+      ]);
+    }
+    // The placeholder itself is no way to find the customer.
+    expect(await findCustomers(db, f.users.olga, { query: "brez-kontakta" })).toEqual([]);
   });
 
   it("actions oldest first", async () => {
@@ -521,6 +550,29 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
       null,
     ]);
     expect(JSON.stringify(row)).not.toContain("secret-uid");
+  });
+
+  it("a correction names its fields only: anything else a writer stored stays on the server (U32d)", async () => {
+    const stored = [["phone", "email"], ["name", "ana@example.com"], "name", []];
+    for (let i = 0; i < stored.length; i += 1) {
+      await prismock.flowkoBookingAction.create({
+        data: {
+          bookingId: f.bookings.ana,
+          businessId: f.a,
+          action: "GUESTS_ADDED",
+          actorName: "Olga",
+          createdAt: new Date(Date.now() + (i + 1) * 60_000),
+          details: { corrected: stored[i], from: "ana@example.com" },
+        },
+      });
+    }
+    const row = rowOf(await day(f.users.olga), f.bookings.ana);
+    expect(row.actions.slice(1).map((a) => a.details)).toEqual([
+      { corrected: ["phone", "email"] },
+      { corrected: ["name"] },
+      null,
+      null,
+    ]);
   });
 
   it("a copy that no longer spans the booking → steps null (drawn solid)", async () => {
@@ -611,6 +663,25 @@ describe("getDeskDay: rights and flags (R5)", () => {
       mayNoShow: true,
       mayReenter: false,
     });
+  });
+
+  it("mayCorrect (U32d): an accepted appointment, also after it ended; a worker only her own; never cancelled", async () => {
+    const may = async (userId: number, now?: Date) => {
+      const { bookings } = (await day(userId, now)).days[0];
+      return Object.fromEntries(
+        (["ana", "bor", "dan"] as const).map((who) => [
+          who,
+          bookings.find((b) => b.bookingId === f.bookings[who])?.mayCorrect,
+        ])
+      );
+    };
+    const everyone = { ana: true, bor: true, dan: true };
+    expect(await may(f.users.olga)).toEqual(everyone);
+    expect(await may(f.users.rok, at("23:00"))).toEqual(everyone);
+    expect(await may(f.users.ana, at("23:00"))).toEqual({ ana: true, bor: false, dan: false });
+    await cancelBusinessBooking(db, f.users.olga, { bookingId: f.bookings.ana }, NOW, { sendMails: false });
+    await prismock.booking.update({ where: { id: f.bookings.bor }, data: { status: BookingStatus.PENDING } });
+    expect(await may(f.users.olga)).toEqual({ ana: false, bor: false, dan: true });
   });
 
   it("a PENDING row: cancel yes, move and no-show no", async () => {

@@ -1,7 +1,7 @@
 // Flowko U29b (S13): the leave guard of Urnik. While dirty: `beforeunload`, a plain left click on a link that leaves
 // /koledar?view=roster asks first („Neshranjene spremembe“, focus on „Ostani“), and in-page actions run through
 // `guard`. Modifier and new-tab clicks pass; a clean draft never asks.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { guardedPush } from "@calcom/web/lib/flowko/leaveGuard"; // U29c (P5)
@@ -18,8 +18,8 @@ vi.mock("@calcom/lib/hooks/useLocale", () => ({
 const onDiscard = vi.fn();
 const action = vi.fn();
 
-function Harness({ dirty }: { dirty: boolean }) {
-  const { guard, dialog } = useUnsavedGuard(dirty, onDiscard);
+function Harness({ dirty, options }: { dirty: boolean; options?: Parameters<typeof useUnsavedGuard>[2] }) {
+  const { guard, dialog } = useUnsavedGuard(dirty, onDiscard, options);
   return (
     <div>
       <a href="/bookings/upcoming">Termini</a>
@@ -116,6 +116,85 @@ describe("useUnsavedGuard (U29b S13)", () => {
     expect(passed).toEqual([true]);
     expect(dialogNamed()).toBeNull();
     window.history.replaceState(null, "", "/");
+  });
+
+  // Flowko U32c: the copying screen: its lines belong to the date and the worker in the address too.
+  it("with `params` a link to another date asks too, the same address does not; `body` is the dialog's text", async () => {
+    window.history.replaceState(null, "", "/koledar?view=roster&date=2026-11-16");
+    const options = { params: ["view", "date", "worker"], body: "Nekatere vrstice še niso shranjene." };
+    const { rerender } = render(<Harness dirty options={options} />);
+    fireEvent.click(screen.getByText("Naslednji teden"));
+    expect(passed).toEqual([]);
+    const dialog = await screen.findByRole("dialog", { name: "Neshranjene spremembe" });
+    expect(dialog.textContent).toContain("Nekatere vrstice še niso shranjene.");
+    expect(dialog.textContent).not.toContain("urnika");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ostani" }));
+    window.history.replaceState(null, "", "/koledar?view=roster&date=2026-11-23");
+    rerender(<Harness dirty options={options} />);
+    fireEvent.click(screen.getByText("Naslednji teden"));
+    expect(passed).toEqual([true]);
+    window.history.replaceState(null, "", "/");
+  });
+
+  // Flowko U32c: Enter, then „naslednji dan“: the save lands a moment later, so there is nothing to ask.
+  describe("while everything open is on its way (`settling`)", () => {
+    const options = { body: "Prepis še ni v celoti shranjen.", settling: true };
+    const leave = () => fireEvent.click(screen.getByRole("button", { name: "Teden" }));
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("no question; the action runs once, when nothing is open any more", () => {
+      const { rerender } = render(<Harness dirty options={options} />);
+      leave();
+      expect(dialogNamed()).toBeNull();
+      expect(action).not.toHaveBeenCalled();
+      rerender(<Harness dirty={false} />);
+      expect(action).toHaveBeenCalledTimes(1);
+      expect(dialogNamed()).toBeNull();
+      expect(onDiscard).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(10_000));
+      expect(dialogNamed()).toBeNull();
+    });
+
+    it("a link waits in the same way", () => {
+      const { rerender } = render(<Harness dirty options={options} />);
+      expect(fireEvent.click(screen.getByText("Termini"))).toBe(false);
+      expect(navigation.push).not.toHaveBeenCalled();
+      rerender(<Harness dirty={false} />);
+      expect(navigation.push).toHaveBeenCalledWith("/bookings/upcoming");
+    });
+
+    it("one that ends with a warning or an error asks at once", () => {
+      const { rerender } = render(<Harness dirty options={options} />);
+      leave();
+      rerender(<Harness dirty options={{ ...options, settling: false }} />);
+      expect(dialogNamed()?.textContent).toContain(options.body);
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it("after 3 s it asks; when the save lands then, it closes by itself with its own text and goes on", () => {
+      const { rerender } = render(<Harness dirty options={options} />);
+      leave();
+      act(() => void vi.advanceTimersByTime(2_999));
+      expect(dialogNamed()).toBeNull();
+      act(() => void vi.advanceTimersByTime(1));
+      expect(dialogNamed()?.textContent).toContain(options.body);
+      // The closing animation, which jsdom does not have: the dialog is still there for a moment.
+      const computed = window.getComputedStyle.bind(window);
+      const style = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        const real = computed(element, pseudo);
+        const animationName = element.getAttribute("data-state") === "closed" ? "fade-out" : "none";
+        return new Proxy(real, {
+          get: (target, key) => (key === "animationName" ? animationName : Reflect.get(target, key)),
+        });
+      });
+      rerender(<Harness dirty={false} />);
+      style.mockRestore();
+      const closing = document.querySelector('[data-testid="roster-unsaved-dialog"]');
+      expect(closing).toHaveAttribute("data-state", "closed");
+      expect(closing?.textContent).toContain(options.body);
+      expect(action).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("dirty: guard(action) asks first; „Zavrzi in nadaljuj“ discards, then runs the action", async () => {

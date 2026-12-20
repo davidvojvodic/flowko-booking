@@ -321,6 +321,22 @@ describe("createBusinessBooking: the booking (W1)", () => {
     expect(booking?.attendees[0]).toMatchObject({ email: "eva@example.com", phoneNumber: null });
   });
 
+  // Flowko U32b: mail building fails without any contact, so the answers hold the placeholder too.
+  it("a name-only customer: the same placeholder is the attendee address and the responses' e-mail", async () => {
+    const { bookingId } = await created(
+      create(f.users.olga, { customer: { name: "Ana", noContact: true }, copied: true })
+    );
+    const booking = await prismock.booking.findUnique({
+      where: { id: bookingId },
+      include: { attendees: true },
+    });
+    const placeholder = expect.stringMatching(/^brez-kontakta-.+@flowko\.invalid$/);
+    expect(booking?.responses).toEqual({ name: "Ana", email: placeholder });
+    expect(booking?.attendees).toHaveLength(1);
+    expect(booking?.attendees[0]).toMatchObject({ name: "Ana", email: placeholder, phoneNumber: null });
+    expect(booking?.attendees[0].email).toBe((booking?.responses as { email: string }).email);
+  });
+
   it("Barvanje + Moško striženje: 4 steps, joined title, the last step names the cut", async () => {
     const { bookingId } = await created(
       create(f.users.olga, { serviceIds: [f.services.colouring, f.services.mens] })
@@ -917,6 +933,31 @@ describe("createBusinessBooking: Google step events after commit (U30)", () => {
     await created(create(f.users.olga, {}, { sendMails: false, syncGoogle }));
     expect(mailMock).not.toHaveBeenCalled();
     expect(syncGoogle).toHaveBeenCalledTimes(1);
+  });
+
+  // Flowko U32b: an appointment copied from the notebook: quiet, but Google is still written.
+  it("copied: no mail, one sync, and the CREATED action says so; an override is kept beside it", async () => {
+    const syncGoogle = vi.fn(async () => undefined);
+    const customer = { name: "Eva", email: "eva@example.com" };
+    const first = await created(create(f.users.olga, { customer, copied: true }, { syncGoogle }));
+    expect(mailMock).not.toHaveBeenCalled();
+    expect(syncGoogle).toHaveBeenCalledTimes(1);
+    expect(await actionsOf(first.bookingId)).toMatchObject([
+      { action: "CREATED", actorName: "Olga", details: { copied: true } },
+    ]);
+
+    const late = await created(
+      create(
+        f.users.olga,
+        { customer, copied: true, start: at("16:00"), confirmOverride: true },
+        { syncGoogle }
+      )
+    );
+    expect(mailMock).not.toHaveBeenCalled();
+    expect((await actionsOf(late.bookingId))[0].details).toEqual({
+      copied: true,
+      overrides: ["outside_shift"],
+    });
   });
 
   it("not called on needs_confirm, on a thrown error or on duplicate_time", async () => {

@@ -361,6 +361,32 @@ describe("RF1 on real responses", () => {
   });
 });
 
+// Flowko U32b: own booking on Fri 20 Nov (desk-only Cene), so no other test's day changes.
+describe("a copied name-only customer on Postgres (Flowko U32b)", () => {
+  it("day, week and search: no contact and no placeholder, for owner, staff and worker", async () => {
+    const FRI = "2026-11-20";
+    const id = await book(fx.users.olga, {
+      workerMemberId: fx.members.cene,
+      serviceIds: [fx.services.mens],
+      start: at(FRI, "09:00"),
+      customer: { name: "Zdenka", noContact: true },
+      copied: true,
+    });
+    const nobody = { name: "Zdenka", phone: null, email: null };
+    for (const userId of [fx.users.olga, fx.users.rok, fx.users.ana]) {
+      const dayView = await getDeskDay(prisma, userId, { date: FRI }, NOW, deps);
+      const row = dayView.days[0].bookings.find((b) => b.bookingId === id);
+      expect(row?.customer).toEqual(nobody);
+      expect(row?.actions).toMatchObject([{ kind: "CREATED", actorName: "Olga", details: { copied: true } }]);
+      await expectNoPrivateData(dayView);
+      await expectNoPrivateData(
+        await getDeskWeek(prisma, userId, { weekStart: MON, memberId: fx.members.cene }, NOW, deps)
+      );
+      expect(await findCustomers(prisma, userId, { query: "zden" })).toEqual([nobody]);
+    }
+  });
+});
+
 // Flowko U29e: E6, R9, R10 on Postgres — the widened status `in` (CANCELLED is a real enum value), the action select
 // with actorMemberId and the Json details read back through the real client. Own bookings on Wed 18 Nov (Ana), so no
 // other test's day or week changes.

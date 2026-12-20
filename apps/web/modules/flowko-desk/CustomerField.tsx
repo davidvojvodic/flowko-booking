@@ -3,11 +3,13 @@
 // phone search and the minimum); a result hands over name/phone/e-mail, „Nova stranka“ asks for a blank customer.
 // Flowko U28b: „Nova stranka“ hands over the typed text (letters → name, only phone characters → phone) and empties
 // the search (B2); `CustomerCard` shows a picked customer compactly with „Zamenjaj“ (back to the search).
+// Flowko U32b: a customer with a name only says „Brez kontakta“ in the results and on the card.
 // Flowko U28b review fixes: the search input and the card's „Zamenjaj“ take a ref, so the sheet can move focus.
 import type { Ref } from "react";
 import { useState } from "react";
 
 import type { DeskCustomer } from "@calcom/features/flowkoBusiness/desk";
+import { printPhone } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U32c
 import { useDebounce } from "@calcom/lib/hooks/useDebounce";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
@@ -84,7 +86,10 @@ export function CustomerField(props: {
                   setText("");
                 }}>
                 <span className="text-emphasis text-sm font-medium">{c.name}</span>
-                <span className="text-subtle text-xs">{[c.phone, c.email].filter(Boolean).join(" · ")}</span>
+                <span className="text-subtle text-xs">
+                  {[c.phone && printPhone(c.phone), c.email].filter(Boolean).join(" · ") ||
+                    t("flowko_desk_no_contact")}
+                </span>
               </button>
             </li>
           ))}
@@ -110,13 +115,16 @@ export function CustomerCard(props: {
         <span className="text-emphasis truncate text-sm font-medium">{name}</span>
         {phone && (
           <span data-testid="desk-customer-card-phone" className="text-subtle truncate text-xs">
-            {phone}
+            {printPhone(phone)}
           </span>
         )}
         {email && (
           <span data-testid="desk-customer-card-email" className="text-subtle truncate text-xs">
             {email}
           </span>
+        )}
+        {!phone && !email && (
+          <span className="text-subtle truncate text-xs">{t("flowko_desk_no_contact")}</span>
         )}
       </div>
       <Button ref={props.changeRef} color="secondary" size="sm" onClick={props.onChange}>

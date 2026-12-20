@@ -12,6 +12,11 @@
 // its leave guard live here (keyed by week + mode, so a date inside the week and a resize keep it); a date change
 // into another week, a view change, a mode change and a day-header tap run through the guard.
 // Flowko U32a: „Natisni dan“ (from md up, „Dan“ only) prints the day: DayPrint, hidden on screen, is mounted with it.
+// Flowko U32c: „Prepis iz zvezka“ (from md up, „Dan“ only) shows PaperEntry in place of the calendar: the table and the
+// chosen worker's day. The worker is ?worker=, else the user's own column, else the first one they may book in. Another
+// view ends it; another date keeps it. Its lines live here (usePaperQueue), so a narrow window or a turned tablet keeps
+// them. While a line is open, leaving its date, worker or view asks through the leave guard, and the desk's „today“
+// waits: after midnight the page of the old day stays until it is done.
 "use client";
 
 // Flowko U29e (E10.1): the phone worker option and the move banners pass RAW (a name or a customer shows once).
@@ -35,6 +40,7 @@ import { DayGrid } from "./DayGrid";
 import { DayPrint } from "./DayPrint"; // Flowko U32a
 import type { DeskContextValue } from "./DeskContext";
 import { DeskContext } from "./DeskContext";
+import { PaperEntry } from "./PaperEntry"; // Flowko U32c
 import { RosterView } from "./RosterView";
 import { WeekGrid, mondayOf } from "./WeekGrid";
 import type { DeskBookTarget } from "./WorkerColumn";
@@ -43,6 +49,7 @@ import { useDeskActor } from "./useDeskActor";
 import { useDeskBusinessMePoll, useDeskDay, useDeskMembers, useDeskWeek } from "./useDeskData";
 import { useDeskWrites } from "./useDeskWrites";
 import { useMoveMode } from "./useMoveMode";
+import { usePaperQueue } from "./usePaperQueue"; // Flowko U32c
 import { useRosterWeek } from "./useRosterData";
 import { useRosterDraft } from "./useRosterDraft";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -77,7 +84,6 @@ export default function DeskView() {
   // Flowko U29b (S13): outside Urnik the draft is scoped to no week, so leaving Urnik by any path drops it.
   const draft = useRosterDraft(inRoster ? weekStart : "", rosterKind);
   const roster = useRosterWeek(weekStart, { enabled: inRoster, paused: draft.dirty });
-  const { guard, dialog: unsavedDialog } = useUnsavedGuard(draft.dirty, draft.discard);
   const members = useDeskMembers();
   const workers = useMemo(() => (members.data ?? []).filter((m) => m.hasColumn), [members.data]);
   const meId = business.status === "member" ? business.me.memberId : null;
@@ -92,18 +98,6 @@ export default function DeskView() {
   const day = weekMode ? weekQuery : dayQuery;
   const view = day.view;
 
-  // Flowko U29b (S1): in Urnik only roster.week's `today` counts (a cached day answer never competes with it).
-  const rosterToday = roster.view?.today;
-  useEffect(() => {
-    if (inRoster) {
-      if (rosterToday && rosterToday !== today) setToday(rosterToday);
-      return;
-    }
-    if (!view) return;
-    const businessToday = todayIn(view.timeZone, new Date(view.now));
-    if (businessToday !== today) setToday(businessToday);
-  }, [inRoster, rosterToday, view, today]);
-
   const session = useMemo(
     () =>
       me
@@ -116,6 +110,7 @@ export default function DeskView() {
   const [bookTarget, setBookTarget] = useState<DeskBookTarget | null>(null);
   const [detailsBookingId, setDetailsBookingId] = useState<number | null>(null);
   const [reenterFrom, setReenterFrom] = useState<DeskBooking | null>(null);
+  const [paperOpen, setPaperOpen] = useState(false); // Flowko U32c
 
   const writes = useDeskWrites({ actor, refetch: day.refetch, invalidate: day.invalidate });
   const closeDetails = useCallback(() => setDetailsBookingId(null), []);
@@ -133,6 +128,61 @@ export default function DeskView() {
       : view?.days.flatMap((d) => d.bookings).find((b) => b.bookingId === detailsBookingId);
 
   const columns = view?.days[0]?.columns ?? [];
+  // Flowko U32c: the columns a page can be copied into, the one asked for, and the page's lines.
+  const paper = paperOpen && !isPhone && !weekMode && !inRoster;
+  const paperWorkers = columns.filter((c) => !c.locked && canBook(c));
+  const paperColumn =
+    paperWorkers.find((c) => c.memberId === params.state.worker) ??
+    paperWorkers.find((c) => c.isMe) ??
+    paperWorkers[0];
+  const paperQueue = usePaperQueue({
+    page: paperOpen && paperColumn ? { date, column: paperColumn } : null,
+    create: writes.create,
+    readDay: async () => {
+      const asked = Date.now();
+      const answer = await day.refetch();
+      // A failed or cancelled refetch still hands back the last answer, which says nothing about a save made since.
+      if (answer.error || answer.dataUpdatedAt < asked) return null;
+      return answer.data?.days.flatMap((d) => d.bookings) ?? null;
+    },
+    refresh: day.invalidate,
+  });
+  const paperBusy = paperQueue.open > 0;
+  // Never dirty both at once: the roster's draft lives in „Urnik“ only, the lines in „Dan“ only.
+  const { guard, dialog: unsavedDialog } = useUnsavedGuard(
+    draft.dirty || paperBusy,
+    () => {
+      draft.discard();
+      paperQueue.discard();
+    },
+    paperBusy
+      ? {
+          params: ["view", "date", "worker"],
+          body: t("flowko_desk_paper_unsaved"),
+          settling: paperQueue.settling,
+        }
+      : undefined
+  );
+  const togglePaper = () => {
+    if (!paperOpen && moving) moveMode.stop();
+    guard(() => setPaperOpen(!paperOpen));
+  };
+  const onWorkerChange = (memberId: number) => {
+    if (memberId !== paperQueue.page?.column.memberId) guard(() => params.setWorker(memberId));
+  };
+
+  // Flowko U29b (S1): in Urnik only roster.week's `today` counts (a cached day answer never competes with it).
+  const rosterToday = roster.view?.today;
+  useEffect(() => {
+    if (inRoster) {
+      if (rosterToday && rosterToday !== today) setToday(rosterToday);
+      return;
+    }
+    if (!view || paperBusy) return; // Flowko U32c: the open page keeps its day
+    const businessToday = todayIn(view.timeZone, new Date(view.now));
+    if (businessToday !== today) setToday(businessToday);
+  }, [inRoster, rosterToday, view, today, paperBusy]);
+
   // Flowko U28c (M3): the moving booking's worker, by name (never declined), for the banner. An empty name falls
   // through to the next source; with none at all the banner names the customer instead (review).
   const movingWorkerName = moving
@@ -148,19 +198,22 @@ export default function DeskView() {
   // arrow keeps the draft); another week, another view or mode asks first while the draft is dirty.
   const onDateChange = (next: string | null) => {
     const apply = () => params.setDate(next);
-    if (inRoster && mondayOf(next ?? today) !== weekStart) guard(apply);
-    else apply();
+    // Flowko U32c: outside Urnik the guard asks only while a copied line is open.
+    const stays = inRoster ? mondayOf(next ?? today) === weekStart : (next ?? today) === date;
+    if (stays) apply();
+    else guard(apply);
   };
   const onViewChange = (next: DeskViewKind) => {
     const apply = () => {
+      setPaperOpen(false); // Flowko U32c
       // Flowko U29b (S1): no booking taps in Urnik, so entering it ends move mode.
       if (next === "roster" && moving) moveMode.stop();
       // Flowko U28 (R12): „move me to Thursday“: the week opens on the moving booking's worker.
       if (next === "week" && moving) params.setWorker(moving.memberId);
       params.setView(next);
     };
-    if (inRoster && next !== "roster") guard(apply);
-    else apply();
+    if (inRoster && next === "roster") apply();
+    else guard(apply);
   };
   const onRosterModeChange = (next: RosterModeKind) => {
     if (next !== rosterKind) guard(() => params.setRosterMode(next));
@@ -222,6 +275,16 @@ export default function DeskView() {
                 {t("flowko_desk_print_button")}
               </Button>
             )}
+            {/* Flowko U32c: typing a page needs the room of a tablet. */}
+            {!isPhone && !weekMode && !inRoster && (
+              <Button
+                color={paperOpen ? "primary" : "secondary"}
+                aria-pressed={paperOpen}
+                disabled={!paperOpen && paperWorkers.length === 0}
+                onClick={togglePaper}>
+                {t("flowko_desk_paper_button")}
+              </Button>
+            )}
             {me?.sharedDevice === true && !inRoster && <ActorChip actor={actor} />}
           </div>
         </div>
@@ -260,7 +323,7 @@ export default function DeskView() {
                 <select
                   className="border-default bg-default text-emphasis h-9 flex-1 rounded-md border px-2 text-sm"
                   value={phoneMemberId ?? ""}
-                  onChange={(e) => params.setWorker(Number(e.target.value))}>
+                  onChange={(e) => guard(() => params.setWorker(Number(e.target.value)))}>
                   {columns.map((c) => (
                     <option key={c.memberId} value={c.memberId}>
                       {c.locked
@@ -298,7 +361,18 @@ export default function DeskView() {
                 movingMemberId={moving?.memberId ?? null}
               />
             )}
-            {view && !weekMode && (
+            {paper && (
+              <PaperEntry
+                view={view}
+                receivedAt={day.receivedAt}
+                today={today}
+                workers={paperWorkers}
+                queue={paperQueue}
+                onWorkerChange={onWorkerChange}
+                onDone={togglePaper}
+              />
+            )}
+            {view && !weekMode && !paper && (
               <DayGrid
                 view={view}
                 date={date}

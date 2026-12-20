@@ -1,12 +1,18 @@
 // Flowko U29b (S13): „Neshranjene spremembe“: Urnik's leave/switch confirm. Opens on „Ostani“ (the safe choice;
 // ConfirmationContent puts the confirm button first in the DOM, so the focus is set explicitly, the D1 b pattern);
 // „Zavrzi in nadaljuj“ discards the draft and runs what the user asked for (the caller's onDiscard).
+// Flowko U32c: `body` = the copying screen's text in place of the roster's.
 import { useRef } from "react";
 
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { ConfirmationContent, Dialog, DialogContent } from "@calcom/ui/components/dialog";
 
-export function UnsavedChangesDialog(props: { open: boolean; onStay: () => void; onDiscard: () => void }) {
+export function UnsavedChangesDialog(props: {
+  open: boolean;
+  onStay: () => void;
+  onDiscard: () => void;
+  body?: string;
+}) {
   const { t } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
   return (
@@ -27,7 +33,7 @@ export function UnsavedChangesDialog(props: { open: boolean; onStay: () => void;
           confirmBtnText={t("flowko_roster_unsaved_discard")}
           cancelBtnText={t("flowko_roster_unsaved_stay")}
           onConfirm={props.onDiscard}>
-          <p className="mt-2">{t("flowko_roster_unsaved_body")}</p>
+          <p className="mt-2">{props.body ?? t("flowko_roster_unsaved_body")}</p>
         </ConfirmationContent>
       </DialogContent>
     </Dialog>

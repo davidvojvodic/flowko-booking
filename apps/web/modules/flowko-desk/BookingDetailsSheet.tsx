@@ -7,12 +7,15 @@
 // Flowko U29e (E6, R12): a cancelled booking (day view) opens this sheet: a badge with the label („Odpovedala
 // stranka“ / „Odpovedano“), „Razlog: …“ when a reason is stored (every desk role sees it, David 13 Nov Q3), and a
 // customer cancel's history line „Odpovedala stranka · …“ (`byCustomer`, read for CANCELLED only); its flags are all
-// false, so no action shows. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
+// false, so no action shows. Flowko U32b: a copied booking's first history line is „Prepisano iz zvezka: …“; a customer
+// with a name only reads „Brez kontakta“. Flowko U32d: „Popravi podatke“ under the customer (CorrectCustomerPanel), only one
+// of the two panels open at a time; its history line names the corrected fields. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
 import { useEffect, useRef, useState } from "react";
 
 import dayjs from "@calcom/dayjs";
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk";
+import { printPhone } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U32c
 import { localDateSchema, todayIn } from "@calcom/lib/flowkoBusiness/roster";
 import type { Ms } from "@calcom/lib/flowkoSalon";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
@@ -25,6 +28,7 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@calcom
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 
 import { cancelledLabelKey, ms } from "./BookingBlock";
+import { CorrectCustomerPanel } from "./CorrectCustomerPanel"; // Flowko U32d
 import { useDeskContext } from "./DeskContext";
 import { FreeStartChips } from "./FreeStartChips";
 import { useDeskWrites } from "./useDeskWrites";
@@ -58,7 +62,9 @@ export function historyLines(actions: Action[], timeZone: string, t: T): string[
       time: when(a.at, timeZone),
       ...RAW,
     };
-    if (a.kind === "CREATED") lines.push(t("flowko_desk_history_created", base));
+    if (a.kind === "CREATED")
+      // Flowko U32b: copied from the notebook.
+      lines.push(t(d.copied === true ? "flowko_desk_history_copied" : "flowko_desk_history_created", base));
     else if (a.kind === "RESCHEDULED" && typeof d.fromStart === "string" && typeof d.toStart === "string")
       lines.push(
         t("flowko_desk_history_rescheduled", { ...base, ...fromTo(d.fromStart, d.toStart, timeZone) })
@@ -73,6 +79,14 @@ export function historyLines(actions: Action[], timeZone: string, t: T): string[
         a.byCustomer
           ? t("flowko_desk_history_cancelled_customer", { time: base.time, ...RAW })
           : t("flowko_desk_history_cancelled", base)
+      );
+    // Flowko U32d: the kind is an older, otherwise unused one; only a correction has `corrected`.
+    else if (a.kind === "GUESTS_ADDED" && Array.isArray(d.corrected))
+      lines.push(
+        t("flowko_desk_history_corrected", {
+          ...base,
+          list: d.corrected.map((field) => t(`flowko_desk_corrected_${field}`)).join(", "),
+        })
       );
     else continue;
     const overrides = Array.isArray(d.overrides) ? d.overrides.filter((k) => typeof k === "string") : [];
@@ -97,6 +111,9 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
   const [moveDate, setMoveDate] = useState(() => todayIn(timeZone, new Date(startMs)));
   const [moveTime, setMoveTime] = useState("");
   const [moveError, setMoveError] = useState<string | null>(null);
+  // Flowko U32d
+  const [correctOpen, setCorrectOpen] = useState(false);
+  const correctRef = useRef<HTMLButtonElement & HTMLAnchorElement>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -192,13 +209,47 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
             <p className="text-default text-sm">{booking.customer.name}</p>
             {booking.customer.phone && (
               <a className="text-default text-sm underline" href={`tel:${booking.customer.phone}`}>
-                {booking.customer.phone}
+                {printPhone(booking.customer.phone)}
               </a>
             )}
             {booking.customer.email && (
               <a className="text-default text-sm underline" href={`mailto:${booking.customer.email}`}>
                 {booking.customer.email}
               </a>
+            )}
+            {/* Flowko U32b: a name only. */}
+            {!booking.customer.phone && !booking.customer.email && (
+              <>
+                <p className="text-default text-sm">{t("flowko_desk_no_contact")}</p>
+                <p className="text-subtle text-xs">{t("flowko_desk_no_contact_hint")}</p>
+              </>
+            )}
+            {/* Flowko U32d */}
+            {booking.mayCorrect && (
+              <div className="mt-2 flex flex-col gap-3">
+                <Button
+                  ref={correctRef}
+                  color="secondary"
+                  size="sm"
+                  StartIcon="pencil"
+                  className="self-start"
+                  aria-expanded={correctOpen}
+                  onClick={() => {
+                    setMoveOpen(false);
+                    setCorrectOpen(true);
+                  }}>
+                  {t("flowko_desk_correct")}
+                </Button>
+                {correctOpen && (
+                  <CorrectCustomerPanel
+                    booking={booking}
+                    onClose={() => {
+                      setCorrectOpen(false);
+                      correctRef.current?.focus();
+                    }}
+                  />
+                )}
+              </div>
             )}
           </section>
 
@@ -212,6 +263,7 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
                     onClick={() => {
                       // Flowko U28c (M2): opens the move panel below; the calendar mode is the panel's link.
                       setMoveError(null);
+                      setCorrectOpen(false); // Flowko U32d
                       setMoveOpen(true);
                     }}>
                     {t("flowko_desk_move")}

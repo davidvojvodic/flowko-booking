@@ -10,6 +10,8 @@
 // whether Google could not be read (R7), and a WORKER may not name another member as the actor (R9).
 // Flowko U30: after the commit (and the mails) the writers bring the worker's Google calendar in line with the
 // booking (googleStepSync.ts, through syncGoogleAfterCommit, which never throws).
+// Flowko U32b: a booking copied from the notebook (`copied`) sends no mail, still reaches Google, and says so in its
+// CREATED action; a customer may have a name only (customer.ts, `noContact`).
 import getICalUID from "@calcom/emails/lib/getICalUID";
 import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
 import { getTranslation } from "@calcom/i18n/server";
@@ -74,6 +76,8 @@ export type CreateBookingInput = ActorRef & {
   start: Date;
   customer: CustomerInput;
   confirmOverride: boolean;
+  /** Flowko U32b: copied from the paper notebook, so nobody is mailed about it now; later changes mail as usual. */
+  copied?: boolean;
 };
 /** U24 FitProblem; intervals in epoch ms. */
 export type FitProblemOut = FitProblem;
@@ -94,7 +98,8 @@ export type WriterDeps = {
   googleBusy?: typeof googleBusyFor;
   sendMails?: boolean;
   /** Flowko U30: runs after the commit and the mails; default syncGoogleAfterCommit with the writer's own db. */
-  syncGoogle?: (bookingId: number) => Promise<unknown>;
+  // Flowko U32d: `previousUid` only when the booking has just got a new uid.
+  syncGoogle?: (bookingId: number, previousUid?: string) => Promise<unknown>;
 };
 
 /** D1: true for a unique violation of Booking.idempotencyKey, in the classic and in the driver-adapter form. */
@@ -155,11 +160,18 @@ export async function sendMailAfterCommit(kind: BusinessMailKind, bookingId: num
  * Flowko U30: brings the worker's Google calendar in line with a committed business booking (googleStepSync.ts).
  * Uses the writer's own `db`, never the global client. Loading the module and syncing sit inside one try/catch: a
  * failure is logged (booking id, error class) and never rejects the writer's call, whose booking is committed.
+ * Flowko U32d: with a `previousUid` the events written under it are removed first.
  */
-export async function syncGoogleAfterCommit(db: FlowkoDb, bookingId: number): Promise<void> {
+export async function syncGoogleAfterCommit(
+  db: FlowkoDb,
+  bookingId: number,
+  previousUid?: string
+): Promise<void> {
   try {
     const sync = await import("./googleStepSync");
-    await sync.syncBookingStepEvents(db, bookingId, new Date());
+    const now = new Date();
+    if (previousUid !== undefined) await sync.removeStepEventsOfUid(db, bookingId, previousUid, now);
+    await sync.syncBookingStepEvents(db, bookingId, now);
   } catch (error) {
     log.error("google step events not synced", {
       bookingId,
@@ -179,14 +191,16 @@ const GOOGLE_SYNC_WAIT_MS = 10_000;
 export async function runGoogleSync(
   db: FlowkoDb,
   deps: Pick<WriterDeps, "syncGoogle">,
-  bookingId: number
+  bookingId: number,
+  previousUid?: string // Flowko U32d
 ): Promise<void> {
+  const args: [number, string?] = previousUid === undefined ? [bookingId] : [bookingId, previousUid];
   const sync =
     deps.syncGoogle === undefined
-      ? syncGoogleAfterCommit(db, bookingId)
+      ? syncGoogleAfterCommit(db, ...args)
       : (async () => {
           try {
-            await deps.syncGoogle?.(bookingId);
+            await deps.syncGoogle?.(...args);
           } catch (error) {
             log.error("google step events not synced", {
               bookingId,
@@ -294,10 +308,11 @@ export async function loadBookableWorker(
 }
 
 /** M3: Cal's default title in the worker's language: „Barvanje + Moško striženje med Ana in Marija Novak“. */
-async function bookingTitle(
-  worker: BookableWorker,
-  services: ServiceForBooking[],
-  customer: Customer,
+// Flowko U32d: exported with only the fields it reads; a corrected name rebuilds the title (bookingCorrect.ts).
+export async function bookingTitle(
+  worker: Pick<BookableWorker, "name" | "locale">,
+  services: Pick<ServiceForBooking, "name">[],
+  customer: Pick<Customer, "name">,
   minutes: number
 ) {
   return getEventName({
@@ -307,6 +322,17 @@ async function bookingTitle(
     eventDuration: minutes,
     t: await getTranslation(worker.locale ?? DEFAULT_TITLE_LOCALE, "common"),
   });
+}
+
+/** Flowko U32d: the customer as the booking's answers; shared by the create and the correction. */
+export function customerResponses(customer: Customer) {
+  return {
+    name: customer.name,
+    ...(customer.email !== null && { email: customer.email }),
+    ...(customer.phone !== null && { attendeePhoneNumber: customer.phone }),
+    // Flowko U32b: mail building (the worker's later mails, the reminder) refuses answers without any contact.
+    ...(customer.email === null && customer.phone === null && { email: customer.attendeeEmail }),
+  };
 }
 
 /** Each problem kind once, in the engine's order. */
@@ -488,11 +514,7 @@ async function writeInTx(
       endTime: new Date(visit.end),
       status: BookingStatus.ACCEPTED,
       userPrimaryEmail: worker.email,
-      responses: {
-        name: customer.name,
-        ...(customer.email !== null && { email: customer.email }),
-        ...(customer.phone !== null && { attendeePhoneNumber: customer.phone }),
-      },
+      responses: customerResponses(customer),
       location: visit.location,
       metadata: {},
       oneTimePassword: null,
@@ -516,6 +538,11 @@ async function writeInTx(
     data: stepRows(booking.id, placeSteps(visit.start, steps), visit.services),
   });
   const overrides = problemKinds(problems);
+  // Flowko U32b: `copied` in the details, no new action kind.
+  const details = {
+    ...(input.copied === true && { copied: true }),
+    ...(overrides.length > 0 && { overrides }),
+  };
   await tx.flowkoBookingAction.create({
     data: {
       bookingId: booking.id,
@@ -524,7 +551,7 @@ async function writeInTx(
       actorMemberId: visit.actor.memberId,
       actorName: visit.actor.name,
       userId: actorUserId,
-      ...(overrides.length > 0 && { details: { overrides } }),
+      ...(Object.keys(details).length > 0 && { details }),
     },
   });
   return { bookingId: booking.id, uid: booking.uid };
@@ -535,7 +562,8 @@ async function writeInTx(
  * (W5) → the business-local day (a visit crossing midnight is bad_booking; Flowko U28: a start before `now` on
  * the grid is in_past) → Google busy, outside the transaction → transaction: worker lock → mirror → fit →
  * needs_confirm (nothing written) or the writes. A unique violation of the idempotency key (same worker, same
- * start and end) is duplicate_time. Mails after the commit unless `deps.sendMails === false`.
+ * start and end) is duplicate_time. Mails after the commit unless `deps.sendMails === false` or (Flowko U32b) the
+ * booking is `copied`.
  */
 export async function createBusinessBooking(
   db: FlowkoDb,
@@ -593,7 +621,10 @@ export async function createBusinessBooking(
     throw error;
   }
 
-  if (deps.sendMails !== false) await sendMailAfterCommit("created", written.bookingId);
+  // Flowko U32b: a copied booking is quiet.
+  if (deps.sendMails !== false && input.copied !== true) {
+    await sendMailAfterCommit("created", written.bookingId);
+  }
   await runGoogleSync(db, deps, written.bookingId); // Flowko U30
   return { status: "created", ...written };
 }

@@ -3,6 +3,7 @@
 // flowkoTrpcError; `needs_confirm` is returned as data, never thrown.
 import { getFreeStarts } from "@calcom/features/flowkoBusiness/bookingDay";
 import { cancelBusinessBooking, moveBusinessBooking } from "@calcom/features/flowkoBusiness/bookingChange";
+import { correctBusinessCustomer } from "@calcom/features/flowkoBusiness/bookingCorrect"; // Flowko U32d
 import { setBusinessNoShow } from "@calcom/features/flowkoBusiness/bookingNoShow";
 import { createBusinessBooking } from "@calcom/features/flowkoBusiness/bookingWriter";
 import { findCustomers, getDeskDay, getDeskWeek } from "@calcom/features/flowkoBusiness/desk";
@@ -13,6 +14,7 @@ import type { TrpcSessionUser } from "@calcom/trpc/server/types";
 import { flowkoTrpcError } from "../flowkoTrpcError";
 import type {
   TCancelBookingInput,
+  TCorrectInput,
   TCreateBookingInput,
   TCustomersInput,
   TDayInput,
@@ -68,6 +70,7 @@ export async function createHandler({ ctx, input }: Opts<TCreateBookingInput>) {
         customer: input.customer,
         confirmOverride: input.confirmOverride,
         actorMemberId: input.actorMemberId,
+        ...(input.copied && { copied: true }), // Flowko U32b: only when the client sent it
       },
       new Date()
     )
@@ -136,5 +139,17 @@ export async function noShowHandler({ ctx, input }: Opts<TNoShowInput>) {
       { bookingId: input.bookingId, noShow: input.noShow, actorMemberId: input.actorMemberId },
       new Date()
     )
+  );
+}
+
+// Flowko U32d: correct the customer's name, phone or e-mail.
+export async function correctHandler({ ctx, input }: Opts<TCorrectInput>) {
+  await limited(ctx);
+  return guarded(() =>
+    correctBusinessCustomer(prisma, ctx.user.id, {
+      bookingId: input.bookingId,
+      customer: input.customer,
+      actorMemberId: input.actorMemberId,
+    })
   );
 }

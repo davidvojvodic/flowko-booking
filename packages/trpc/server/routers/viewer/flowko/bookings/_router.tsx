@@ -3,6 +3,7 @@ import authedProcedure from "../../../../procedures/authedProcedure";
 import { router } from "../../../../trpc";
 import {
   ZCancelBookingInput,
+  ZCorrectInput,
   ZCreateBookingInput,
   ZCustomersInput,
   ZDayInput,
@@ -39,5 +40,9 @@ export const bookingsRouter = router({
   }),
   noShow: authedProcedure.input(ZNoShowInput).mutation(async ({ ctx, input }) => {
     return (await load()).noShowHandler({ ctx, input });
+  }),
+  // Flowko U32d
+  correct: authedProcedure.input(ZCorrectInput).mutation(async ({ ctx, input }) => {
+    return (await load()).correctHandler({ ctx, input });
   }),
 });

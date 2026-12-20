@@ -1,6 +1,6 @@
 // Flowko U32a: what the printed day („Natisni dan“) shows, from the desk's own day answer: one list per worker in
 // roster order. Pure and client-safe like desk.ts. Cancelled bookings are left out; busy time and absences carry no
-// reason; e-mail addresses are not part of the input at all.
+// reason. Flowko U32d: an e-mail address only tells whether there is any contact; it never reaches the rows.
 import { dayBounds, type Interval, type LocalDate } from "@calcom/lib/flowkoSalon";
 import { formatHm } from "./desk";
 
@@ -23,7 +23,7 @@ export type PrintDayInput = {
       memberId: number;
       start: string;
       end: string;
-      customer: { name: string; phone: string | null };
+      customer: { name: string; phone: string | null; email: string | null };
       serviceNames: string[];
       steps: Array<{ kind: "busy" | "processing"; start: string; end: string }> | null;
       noShow: boolean;
@@ -39,6 +39,8 @@ export type PrintRow =
       time: string;
       customer: string;
       phone: string | null;
+      /** Flowko U32d: neither a phone nor an e-mail, so this customer gets no reminder. */
+      noContact: boolean;
       services: string;
       /** The waiting times inside the visit (a colouring): the worker may have another customer then. */
       waiting: Array<{ from: string; to: string }>;
@@ -95,6 +97,7 @@ export function printDayModel(view: PrintDayInput): PrintWorker[] {
           time: span(interval),
           customer: b.customer.name,
           phone: b.customer.phone === null ? null : printPhone(b.customer.phone),
+          noContact: !b.customer.phone && !b.customer.email, // Flowko U32d
           services: b.serviceNames.join(", "),
           waiting: (b.steps ?? [])
             .filter((s) => s.kind === "processing")

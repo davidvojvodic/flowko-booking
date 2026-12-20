@@ -9,6 +9,9 @@
 // refreshes the shown free starts too (the success path's `invalidate` covers them, useDeskData).
 // Flowko U29e (E6, R10): `cancel` takes an optional `handoverToMemberId` (the re-enter's new worker); sent only when
 // given, so an ordinary cancel's payload is unchanged.
+// Flowko U32b: `create` takes `copied` (copied from the notebook: no mail) and `customer.noContact` (a name only); both
+// sent only when true, so ordinary saves keep working against an older server.
+// Flowko U32c: `refresh: false` = the caller refreshes the day (the copying screen, once per pause and not per line).
 import type { FitProblem } from "@calcom/lib/flowkoSalon";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
@@ -27,6 +30,7 @@ export const DESK_WRITE_CODES = [
   "booking_not_started",
   "forbidden",
   "TOO_MANY_REQUESTS",
+  "UNAUTHORIZED", // Flowko U32c: the sign-in has expired; the copying screen has its own text
 ] as const;
 export type DeskWriteCode = (typeof DESK_WRITE_CODES)[number];
 
@@ -43,11 +47,13 @@ export type DeskWriteOptions = {
   fieldCodes?: readonly DeskWriteCode[];
   /** Which toasts this hook shows (default all); the caller says the rest (re-enter). */
   toasts?: "all" | "errors" | "none";
+  /** Flowko U32c: false = no refetch and no invalidate here, the caller does both. */
+  refresh?: false;
 };
 
 export type DeskWriteDeps = Pick<DeskContextValue, "actor" | "refetch" | "invalidate">;
 
-type Customer = { name: string; phone?: string | null; email?: string | null };
+type Customer = { name: string; phone?: string | null; email?: string | null; noContact?: true };
 export type DeskCreateInput = {
   workerMemberId: number;
   serviceIds: number[];
@@ -55,6 +61,7 @@ export type DeskCreateInput = {
   start: string;
   customer: Customer;
   confirmOverride?: boolean;
+  copied?: true; // Flowko U32b
 };
 export type DeskMoveInput = { bookingId: number; start: string; confirmOverride?: boolean };
 
@@ -72,6 +79,11 @@ export type DeskWrites = {
     input: { bookingId: number; noShow: boolean },
     opts?: DeskWriteOptions
   ) => Promise<DeskWriteOutcome<Written>>;
+  /** Flowko U32d: only the customer's details to change; one left out stays, null removes a contact. */
+  correct: (
+    input: { bookingId: number; customer: { name?: string; phone?: string | null; email?: string | null } },
+    opts?: DeskWriteOptions
+  ) => Promise<DeskWriteOutcome<Written>>;
 };
 
 const isCode = (value: unknown): value is DeskWriteCode =>
@@ -87,7 +99,7 @@ export function deskErrorCode(error: unknown): DeskWriteCode | "unknown" {
 }
 
 const errorKey = (code: DeskWriteCode | "unknown") =>
-  code === "unknown" ? "something_went_wrong" : `flowko_desk_error_${code}`;
+  code === "unknown" || code === "UNAUTHORIZED" ? "something_went_wrong" : `flowko_desk_error_${code}`;
 
 const needsConfirm = (result: Written): result is NeedsConfirm => result.status === "needs_confirm";
 
@@ -99,6 +111,7 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
   const moveMutation = trpc.viewer.flowko.bookings.move.useMutation();
   const cancelMutation = trpc.viewer.flowko.bookings.cancel.useMutation();
   const noShowMutation = trpc.viewer.flowko.bookings.noShow.useMutation();
+  const correctMutation = trpc.viewer.flowko.bookings.correct.useMutation(); // Flowko U32d
 
   // R13: the day is fresh before any dialog or message; a failed refetch must not hide the write's answer.
   // Flowko U28b (B3): the shown free starts (an open booking sheet's chips) are refetched with the day.
@@ -128,7 +141,7 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
       result = await send(chosen.memberId);
     } catch (error) {
       const code = deskErrorCode(error);
-      await refresh();
+      if (opts.refresh !== false) await refresh(); // Flowko U32c
       // Flowko U28b (B1): forget the stored choice (back to the signed-in member), no picker.
       if (code === "forbidden") actor.clear();
       // A WORKER is fixed to herself: no picker to offer, so her text does not ask her to choose.
@@ -139,12 +152,14 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
     }
     if (needsConfirm(result)) {
       // No blind „Vseeno shrani“ over a booking this desk has not drawn yet.
-      await refresh();
+      if (opts.refresh !== false) await refresh(); // Flowko U32c
       return { kind: "confirm", problems: result.problems, googleUnavailable: result.googleUnavailable };
     }
-    void Promise.resolve()
-      .then(() => invalidate())
-      .catch(() => undefined);
+    if (opts.refresh !== false) {
+      void Promise.resolve()
+        .then(() => invalidate())
+        .catch(() => undefined);
+    }
     if ((opts.toasts ?? "all") === "all") showToast(t(successKey), "success");
     return { kind: "done", result };
   }
@@ -160,6 +175,7 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
             customer: input.customer,
             confirmOverride: input.confirmOverride ?? false,
             actorMemberId,
+            ...(input.copied && { copied: true as const }), // Flowko U32b
           }),
         "flowko_desk_created",
         opts
@@ -186,6 +202,13 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
       run(
         (actorMemberId) => noShowMutation.mutateAsync({ ...input, actorMemberId }),
         input.noShow ? "flowko_desk_no_show_marked" : "flowko_desk_no_show_undone",
+        opts
+      ),
+    // Flowko U32d
+    correct: (input, opts) =>
+      run(
+        (actorMemberId) => correctMutation.mutateAsync({ ...input, actorMemberId }),
+        "flowko_desk_corrected",
         opts
       ),
   };

@@ -11,6 +11,7 @@
 // Flowko U28: the logged no-show writes the attendee flag and its NO_SHOW action in one transaction (a failed
 // action insert leaves the flag unchanged).
 
+import { isAlreadySaved, parseCustomerText, parseTimeText } from "@calcom/lib/flowkoBusiness/paperEntry"; // Flowko U32c
 import type { ShiftEntry, WeekHours } from "@calcom/lib/flowkoBusiness/roster";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import { IdempotencyKeyService } from "@calcom/lib/idempotencyKey/idempotencyKeyService";
@@ -21,7 +22,8 @@ import { BookingStatus, FlowkoBusinessRole } from "@calcom/prisma/enums";
 import { dueCandidatesWhere, dueReminders } from "@lib/flowko/attendeeReminders";
 import type { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cancelBusinessBooking, moveBusinessBooking } from "./bookingChange";
+import { cancelBusinessBooking, cancelBusinessBookingAsCustomer, moveBusinessBooking } from "./bookingChange";
+import { type CorrectCustomerInput, correctBusinessCustomer } from "./bookingCorrect"; // Flowko U32d
 import { getFreeStarts } from "./bookingDay";
 import { setBusinessNoShow } from "./bookingNoShow"; // Flowko U28
 import {
@@ -34,9 +36,10 @@ import {
 } from "./bookingWriter";
 import { addLoginMember, createBusiness, createDeskOnlyWorker } from "./business";
 import type { FlowkoDb } from "./db";
+import { findCustomers, getDeskDay } from "./desk"; // Flowko U32d
 import type { FlowkoBusinessError } from "./errors";
 import { stepEventId } from "./googleStepEvents"; // Flowko U30
-import { type StepCalendar, syncBookingStepEvents } from "./googleStepSync"; // Flowko U30
+import { removeStepEventsOfUid, type StepCalendar, syncBookingStepEvents } from "./googleStepSync"; // Flowko U30
 import { setMemberLock } from "./lock";
 import { setUsualWeek } from "./roster";
 
@@ -979,6 +982,597 @@ describe("U29j: no mail for a desk-only worker and a phone-only customer", () =>
     await cancelBusinessBooking(prisma, fx.olga, { bookingId: control.bookingId }, NOW);
     expect(mailSpy.calls).toEqual(["sendBusinessBookingCancelled"]);
     expectMailToCustomerOnly(customer.email);
+  });
+});
+
+// Flowko U32b: an appointment copied from the paper notebook, through the real writers, mail code and reminder sweep.
+// Ana and Bor have a login, so a mail to the worker is possible in every step and its absence means something.
+describe("U32b: copied from the notebook, and a customer with a name only", () => {
+  type Sent = { to: unknown; cc?: unknown; bcc?: unknown; replyTo?: unknown; text: string; html: string };
+  const mails: WriterDeps = { googleBusy: noGoogle };
+  const recipients = () =>
+    transport.sent.flatMap((m) => (m.to as Array<{ address: string }>).map((t) => t.address)).sort();
+  const emailOf = async (userId: number) =>
+    (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } })).email;
+  /** No address line and no readable part of any mail holds a placeholder (an .ics may list the attendee). */
+  const expectNoPlaceholder = () => {
+    for (const { to, cc, bcc, replyTo, text, html } of transport.sent as unknown as Sent[]) {
+      expect(JSON.stringify({ to, cc, bcc, replyTo, text, html })).not.toContain("flowko.invalid");
+    }
+  };
+  let logError: { mockRestore: () => void; mock: { calls: unknown[][] } };
+  const mailNotSent = () =>
+    logError.mock.calls.filter((call) => call[0] === "business booking mail not sent");
+
+  beforeEach(() => {
+    vi.stubEnv("INTEGRATION_TEST_MODE", "false");
+    logError = vi
+      .spyOn(Object.getPrototypeOf(logger) as { error: (...args: unknown[]) => unknown }, "error")
+      .mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    logError.mockRestore();
+  });
+
+  it("copied: 0 mails and one Google sync; the same appointment not copied mails the customer and the worker", async () => {
+    const email = `copied-${RUN}@example.com`;
+    const syncGoogle = vi.fn(async () => undefined);
+    const deps = { ...mails, syncGoogle };
+    const customer = { name: "Ema Zajc", email };
+    const copied = await created(create({ start: at(FRI, "08:00"), customer, copied: true }, deps));
+    expect(transport.sent).toHaveLength(0);
+    expect(syncGoogle.mock.calls).toEqual([[copied.bookingId]]);
+    const actions = await prisma.flowkoBookingAction.findMany({ where: { bookingId: copied.bookingId } });
+    expect(actions).toMatchObject([{ action: "CREATED", actorName: "Olga", details: { copied: true } }]);
+
+    await created(create({ start: at(FRI, "08:30"), customer }, deps));
+    expect(recipients()).toEqual([await emailOf(fx.users.ana), email].sort());
+
+    // From then on it is an ordinary appointment: its cancel mails both.
+    transport.sent.length = 0;
+    await cancelBusinessBooking(prisma, fx.olga, { bookingId: copied.bookingId }, NOW);
+    expect(recipients()).toEqual([await emailOf(fx.users.ana), email].sort());
+    expect(mailNotSent()).toEqual([]);
+  });
+
+  it("a name only: create, move, hand over, cancel → nothing to a placeholder, the workers get theirs", async () => {
+    const ana = await emailOf(fx.users.ana);
+    const bor = await emailOf(fx.users.bor);
+    const customer = { name: "Ana", noContact: true };
+    const first = await created(create({ start: at(FRI, "12:00"), customer, copied: true }, mails));
+    expect(transport.sent).toHaveLength(0);
+
+    const moved = await moveBusinessBooking(
+      prisma,
+      fx.olga,
+      { bookingId: first.bookingId, start: at(FRI, "12:30"), confirmOverride: false },
+      NOW,
+      mails
+    );
+    expect(moved.status).toBe("moved");
+    expect(recipients()).toEqual([ana]);
+
+    // The desk's hand-over: a create at the other worker, then the marked cancel here.
+    transport.sent.length = 0;
+    const second = await created(
+      create({ workerMemberId: fx.members.bor, start: at(FRI, "12:30"), customer }, mails)
+    );
+    await cancelBusinessBooking(
+      prisma,
+      fx.olga,
+      { bookingId: first.bookingId, handoverToMemberId: fx.members.bor },
+      NOW
+    );
+    expect(recipients()).toEqual([ana, bor].sort());
+    expectNoPlaceholder();
+
+    transport.sent.length = 0;
+    await cancelBusinessBooking(prisma, fx.olga, { bookingId: second.bookingId }, NOW);
+    expect(recipients()).toEqual([bor]);
+    expectNoPlaceholder();
+    expect(mailNotSent()).toEqual([]);
+
+    // Each booking has its own address.
+    const attendees = await prisma.attendee.findMany({
+      where: { bookingId: { in: [first.bookingId, second.bookingId] } },
+      select: { email: true },
+    });
+    expect(new Set(attendees.map((a) => a.email)).size).toBe(2);
+  });
+
+  it("the reminder sweep skips a name-only booking without a failure and reminds a copied one with an e-mail", async () => {
+    const email = `reminded-${RUN}@example.com`;
+    const start = at(FRI, "11:00");
+    const nameOnly = await created(
+      create({ start, customer: { name: "Ana", noContact: true }, copied: true })
+    );
+    const withEmail = await created(
+      create({ workerMemberId: fx.members.mojca, start, customer: { name: "Iva Pirc", email }, copied: true })
+    );
+    const ids = [nameOnly.bookingId, withEmail.bookingId];
+    // Copied well before the reminder moment (the 60-minute gap of U22); the database stamped real time.
+    const madeAt = new Date(start.getTime() - 27 * HOUR_MS);
+    await prisma.booking.updateMany({ where: { id: { in: ids } }, data: { createdAt: madeAt } });
+    await prisma.$executeRaw`UPDATE "Booking" SET "updatedAt" = ${madeAt} WHERE id IN (${Prisma.join(ids)})`;
+
+    vi.stubEnv("FLOWKO_REMINDER_CRON_SECRET", "u32-integration-test-cron-secret-0123456789");
+    const { POST } = await import("app/api/cron/attendeeReminder/route");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(start.getTime() - 24 * HOUR_MS + 60_000));
+    const request = {
+      headers: new Headers({ authorization: "Bearer u32-integration-test-cron-secret-0123456789" }),
+    } as unknown as NextRequest;
+    const sweep = async () =>
+      ((await (POST as unknown as (req: NextRequest) => Promise<unknown>)(request)) as { body: unknown })
+        .body;
+
+    expect(await sweep()).toEqual({ due: 2, sent: 1, failed: 0, skipped: 1 });
+    expect(recipients()).toEqual([email]);
+    // Both claims stay, so the next run has nothing to do.
+    expect(await prisma.flowkoAttendeeReminder.count({ where: { bookingId: { in: ids } } })).toBe(2);
+    expect(await sweep()).toEqual({ due: 0, sent: 0, failed: 0, skipped: 0 });
+    expect(transport.sent).toHaveLength(1);
+  });
+});
+
+// Flowko U32c: a whole notebook page, read from typed text as the copying screen reads it, one save after another.
+describe("U32c: a page of twenty lines", () => {
+  it("20 lines → 20 bookings, 20 CREATED actions, 0 mails; each is found on the day and cannot land twice", async () => {
+    vi.stubEnv("INTEGRATION_TEST_MODE", "false");
+    const dates = ["2026-11-30", "2026-12-01"];
+    const contacts = ["", " 041 123 456", ` stranka-${RUN}@example.com`];
+    // Ten lines a day, 07:00 to 11:30, for Ana, who has a login and would be mailed.
+    const page = Array.from({ length: 20 }, (_, i) => {
+      const half = i % 10;
+      return {
+        date: dates[i < 10 ? 0 : 1],
+        time: `${7 + Math.floor(half / 2)}${half % 2 === 0 ? "" : ".30"}`,
+        customer: `Stranka ${"ABCDEFGHIJKLMNOPQRST"[i]}${contacts[i % 3]}`,
+      };
+    });
+    const inputs = page.map((line) => {
+      const time = parseTimeText(line.time);
+      const customer = parseCustomerText(line.customer);
+      if (!time || !customer.ok) throw new Error(`unreadable line ${line.time} ${line.customer}`);
+      const { name, phone, email } = customer;
+      return {
+        workerMemberId: fx.members.ana,
+        start: at(line.date, time),
+        customer: phone || email ? { name, phone, email } : { name, noContact: true },
+        copied: true,
+      };
+    });
+    const syncGoogle = vi.fn(async () => undefined);
+    const deps: WriterDeps = { googleBusy: noGoogle, syncGoogle };
+    const ids: number[] = [];
+    for (const input of inputs) ids.push((await created(create(input, deps))).bookingId);
+
+    expect(new Set(ids).size).toBe(20);
+    for (const date of dates) expect(await acceptedOn(fx.users.ana, date)).toHaveLength(10);
+    const actions = await prisma.flowkoBookingAction.findMany({ where: { bookingId: { in: ids } } });
+    expect(actions).toHaveLength(20);
+    for (const action of actions)
+      expect(action).toMatchObject({ action: "CREATED", details: { copied: true } });
+    expect(transport.sent).toHaveLength(0);
+
+    // What the desk looks for after a lost answer, in what the real day read gives.
+    const onDays = await Promise.all(
+      dates.map((date) => getDeskDay(prisma, fx.olga, { date }, NOW, { googleBusy: noGoogle }))
+    );
+    const bookings = onDays.flatMap((view) => view.days[0].bookings);
+    for (const { workerMemberId, start, customer } of inputs) {
+      const line = {
+        workerMemberId,
+        customer,
+        start: start.toISOString(),
+        end: new Date(start.getTime() + HOUR_MS / 2).toISOString(),
+      };
+      expect(isAlreadySaved(bookings, line)).toBe(true);
+      expect(isAlreadySaved(bookings, { ...line, customer: { ...customer, name: "Nihče" } })).toBe(false);
+    }
+
+    // The same line sent again: a warning about itself, and even „Vseeno shrani“ is refused.
+    expect((await create(inputs[0], deps)).status).toBe("needs_confirm");
+    await expectCode(create({ ...inputs[0], confirmOverride: true }, deps), "duplicate_time");
+    expect(await acceptedOn(fx.users.ana, dates[0])).toHaveLength(10);
+
+    // Positive control: the same save without `copied` does mail.
+    await created(create({ ...inputs[0], start: at(dates[0], "13:00"), copied: undefined }, deps));
+    expect(transport.sent.length).toBeGreaterThan(0);
+  });
+});
+
+// Flowko U32d: correcting the customer of a saved appointment, through the real writers, mail code and reminder sweep.
+describe("U32d: the customer's details corrected", () => {
+  const DAY = "2026-11-23"; // the Monday after the other scenarios
+  const TUE2 = "2026-11-24";
+  const mails: WriterDeps = { googleBusy: noGoogle };
+  const address = (who: string) => `${who}-${RUN}@example.com`;
+  const toCustomer = (email: string) =>
+    transport.sent.filter((m) => (m.to as Array<{ address: string }>).some((t) => t.address === email));
+  const correct = (bookingId: number, customer: CorrectCustomerInput["customer"], db: FlowkoDb = prisma) =>
+    correctBusinessCustomer(db, fx.olga, { bookingId, customer });
+  const stored = (bookingId: number) =>
+    prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: {
+        uid: true,
+        status: true,
+        title: true,
+        responses: true,
+        attendees: { select: { name: true, email: true, phoneNumber: true } },
+        flowkoBookingActions: { select: { action: true, details: true }, orderBy: { id: "asc" } },
+      },
+    });
+
+  /** The real client, with `hook` run inside the transaction right before its history row is written. */
+  const beforeHistory = (hook: () => Promise<void>): FlowkoDb => {
+    const wrap = <T extends object>(target: T, overrides: (prop: string | symbol) => unknown): T =>
+      new Proxy(target, {
+        get(inner, prop) {
+          const own = overrides(prop);
+          if (own !== undefined) return own;
+          const value = Reflect.get(inner, prop);
+          return typeof value === "function" ? value.bind(inner) : value;
+        },
+      });
+    const wrapTx = (tx: Prisma.TransactionClient) =>
+      wrap(tx, (prop) =>
+        prop === "flowkoBookingAction"
+          ? {
+              create: async (args: Prisma.FlowkoBookingActionCreateArgs) => {
+                await hook();
+                return tx.flowkoBookingAction.create(args);
+              },
+            }
+          : undefined
+      );
+    return wrap(prisma, (prop) =>
+      prop === "$transaction"
+        ? (fn: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+            prisma.$transaction((tx) => fn(wrapTx(tx)))
+        : undefined
+    ) as unknown as FlowkoDb;
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("INTEGRATION_TEST_MODE", "false");
+  });
+
+  it("0 mails for the correction; the reminder, the move and the cancel mail go to the new address", async () => {
+    const [wrong, right] = [address("narobe"), address("prav")];
+    const start = at(DAY, "09:00");
+    const { bookingId } = await created(
+      create({ start, customer: { name: "Mija Zajc", email: wrong } }, mails)
+    );
+    expect(toCustomer(wrong)).toHaveLength(1);
+
+    transport.sent.length = 0;
+    mailSpy.calls.length = 0;
+    expect(await correct(bookingId, { name: "Maja Zajc", email: right, phone: "041 222 333" })).toEqual({
+      status: "corrected",
+    });
+    expect(transport.sent).toHaveLength(0);
+    expect(mailSpy.calls).toEqual([]);
+
+    // Corrected well before the reminder moment (the 60-minute gap of U22); the database stamped real time.
+    const madeAt = new Date(start.getTime() - 27 * HOUR_MS);
+    await prisma.$executeRaw`UPDATE "Booking" SET "createdAt" = ${madeAt}, "updatedAt" = ${madeAt} WHERE id = ${bookingId}`;
+    vi.stubEnv("FLOWKO_REMINDER_CRON_SECRET", "u32-integration-test-cron-secret-0123456789");
+    const { POST } = await import("app/api/cron/attendeeReminder/route");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(start.getTime() - 24 * HOUR_MS + 60_000));
+    const request = {
+      headers: new Headers({ authorization: "Bearer u32-integration-test-cron-secret-0123456789" }),
+    } as unknown as NextRequest;
+    const answer = await (POST as unknown as (req: NextRequest) => Promise<{ body: unknown }>)(request);
+    expect(answer.body).toEqual({ due: 1, sent: 1, failed: 0, skipped: 0 });
+    vi.useRealTimers();
+    expect(toCustomer(right)).toHaveLength(1);
+
+    await moveBusinessBooking(
+      prisma,
+      fx.olga,
+      { bookingId, start: at(DAY, "10:00"), confirmOverride: false },
+      NOW,
+      mails
+    );
+    expect(toCustomer(right)).toHaveLength(2);
+    await cancelBusinessBooking(prisma, fx.olga, { bookingId }, NOW);
+    expect(toCustomer(right)).toHaveLength(3);
+    expect(toCustomer(wrong)).toHaveLength(0);
+    // The customer's mails name the corrected customer only.
+    expect(JSON.stringify(toCustomer(right).map(({ html, text }) => ({ html, text })))).not.toContain("Mija");
+  });
+
+  it("a name-only appointment gets a phone: the desk and the search show it, the history names the field", async () => {
+    const { bookingId } = await created(
+      create({ start: at(DAY, "12:00"), customer: { name: "Jerca", noContact: true }, copied: true }, mails)
+    );
+    await correct(bookingId, { name: `Jerca ${RUN}`, phone: "031 555 777" });
+    const customer = { name: `Jerca ${RUN}`, phone: "+38631555777", email: null };
+    const day = await getDeskDay(prisma, fx.olga, { date: DAY }, NOW, { googleBusy: noGoogle });
+    const row = day.days[0].bookings.find((b) => b.bookingId === bookingId);
+    expect(row).toMatchObject({ customer, mayCorrect: true });
+    expect(row?.title).toContain(`Jerca ${RUN}`);
+    expect(row?.actions.map((a) => [a.kind, a.details])).toEqual([
+      ["CREATED", { copied: true }],
+      ["GUESTS_ADDED", { corrected: ["name", "phone"] }],
+    ]);
+    expect(await findCustomers(prisma, fx.olga, { query: `Jerca ${RUN}` })).toEqual([customer]);
+    const listed = await prisma.bookingDenormalized.findUniqueOrThrow({ where: { id: bookingId } });
+    expect(listed.title).toBe(row?.title);
+  });
+
+  it("a failing history insert rolls the whole correction back", async () => {
+    const { bookingId } = await created(
+      create({ start: at(DAY, "13:00"), customer: { name: "Nika", email: address("nika") } })
+    );
+    const before = await stored(bookingId);
+    const failingDb = beforeHistory(async () => {
+      throw new Error("forced action insert failure");
+    });
+    await expect(correct(bookingId, { name: "Nika K.", email: address("nika2") }, failingDb)).rejects.toThrow(
+      "forced action insert failure"
+    );
+    expect(await stored(bookingId)).toEqual(before);
+  });
+
+  /** Starts `second` while `first` waits just before its commit; proves that it waits for it. */
+  async function overlapping(
+    first: (atCommit: () => Promise<void>) => Promise<unknown>,
+    second: () => Promise<unknown>
+  ) {
+    const held = deferred();
+    const release = deferred();
+    const running = first(async () => {
+      held.resolve();
+      await release.promise;
+    });
+    await held.promise;
+    let settled = false;
+    const waiting = Promise.allSettled([second()]).then(([result]) => {
+      settled = true;
+      return result;
+    });
+    await sleep(300);
+    expect(settled).toBe(false);
+    release.resolve();
+    await running;
+    return waiting;
+  }
+
+  it("a cancel at the same moment commits first: booking_not_active, the customer unchanged", async () => {
+    const { bookingId } = await created(
+      create({ start: at(DAY, "14:00"), customer: { name: "Rok Lah", email: address("rok") } })
+    );
+    const before = await stored(bookingId);
+    const result = await overlapping(
+      (atCommit) => cancelBusinessBooking(beforeHistory(atCommit), fx.olga, { bookingId }, NOW, quiet),
+      () => correct(bookingId, { name: "Rok Lah ml.", email: address("rok2") })
+    );
+    expect(result).toMatchObject({ status: "rejected", reason: { code: "booking_not_active" } });
+    const { flowkoBookingActions, ...after } = await stored(bookingId);
+    const { flowkoBookingActions: _created, ...unchanged } = before;
+    expect(after).toEqual({ ...unchanged, status: BookingStatus.CANCELLED });
+    expect(flowkoBookingActions.map((a) => a.action)).toEqual(["CREATED", "CANCELLED"]);
+  });
+
+  it("the correction commits first: the cancel follows it, with every corrected field in place", async () => {
+    const { bookingId } = await created(
+      create({ start: at(DAY, "14:30"), customer: { name: "Iza Lah", email: address("iza") } })
+    );
+    const corrected = { name: "Iza Kos", email: address("iza"), phone: "040 111 222" };
+    const result = await overlapping(
+      (atCommit) => correct(bookingId, corrected, beforeHistory(atCommit)),
+      () => cancelBusinessBooking(prisma, fx.olga, { bookingId }, NOW, quiet)
+    );
+    expect(result).toEqual({ status: "fulfilled", value: { status: "cancelled" } });
+    const after = await stored(bookingId);
+    expect(after).toMatchObject({
+      status: BookingStatus.CANCELLED,
+      responses: { name: "Iza Kos", email: address("iza"), attendeePhoneNumber: "+38640111222" },
+      attendees: [{ name: "Iza Kos", email: address("iza"), phoneNumber: "+38640111222" }],
+    });
+    expect(after.title).toContain("Iza Kos");
+    expect(after.flowkoBookingActions.map((a) => a.action)).toEqual(["CREATED", "GUESTS_ADDED", "CANCELLED"]);
+  });
+
+  // A replaced or removed e-mail gives the booking a new uid, so links in earlier mails no longer match.
+  const asCustomer = (uid: string) =>
+    cancelBusinessBookingAsCustomer(prisma, { uid, sessionUserId: null }, NOW, quiet);
+
+  it("a replaced e-mail: the old link finds nothing and cancels nothing; the new one is in the next mail, opens and cancels", async () => {
+    const { default: getBookingInfo } = await import("@calcom/features/bookings/lib/getBookingInfo");
+    const { getBookingToDelete } = await import("@calcom/features/bookings/lib/getBookingToDelete");
+    const [wrong, right] = [address("tuja"), address("prava")];
+    const { bookingId, uid: oldUid } = await created(
+      create({ start: at(TUE2, "09:00"), customer: { name: "Lara Zupan", email: wrong } }, mails)
+    );
+    const before = await stored(bookingId);
+    expect(JSON.stringify(toCustomer(wrong))).toContain(`/booking/${oldUid}`);
+    await prisma.flowkoAttendeeReminder.create({ data: { bookingId, offsetMinutes: 1440 } });
+
+    transport.sent.length = 0;
+    await correct(bookingId, { name: "Lara Zupan", email: right });
+    const { uid, ...after } = await stored(bookingId);
+    expect(uid).not.toBe(oldUid);
+
+    // The page (no raw booking = „not found“) and both cancel ways (Flowko's, and Cal's, which the route falls back
+    // to) find no such booking.
+    expect((await getBookingInfo(oldUid)).bookingInfoRaw).toBeFalsy();
+    await expectCode(asCustomer(oldUid), "not_business_booking");
+    await expect(getBookingToDelete(undefined, oldUid)).rejects.toThrow();
+    expect((await stored(bookingId)).status).toBe(BookingStatus.ACCEPTED);
+    expect((await getBookingInfo(uid)).bookingInfoRaw?.id).toBe(bookingId);
+
+    // Everything that belongs to the appointment hangs on its id, or followed the new uid.
+    expect(after.flowkoBookingActions.map((a) => a.action)).toEqual(["CREATED", "GUESTS_ADDED"]);
+    expect(after.title).toBe(before.title);
+    expect(await prisma.flowkoBookingStep.count({ where: { bookingId } })).toBe(1);
+    expect(await prisma.flowkoAttendeeReminder.count({ where: { bookingId } })).toBe(1);
+    expect(
+      await prisma.bookingDenormalized.findMany({ where: { id: bookingId }, select: { uid: true } })
+    ).toEqual([{ uid }]);
+    const day = await getDeskDay(prisma, fx.olga, { date: TUE2 }, NOW, { googleBusy: noGoogle });
+    expect(day.days[0].bookings.map((b) => b.bookingId)).toEqual([bookingId]);
+    expect(JSON.stringify(day)).not.toContain(uid);
+
+    // The worker's calendar entry from the first mail is still the one the next mail updates.
+    const { iCalUID } = await prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { iCalUID: true },
+    });
+    expect(iCalUID).toContain(`${oldUid}@`);
+
+    // An open details sheet acts by the booking's id: its next move works, and that mail carries the new link only.
+    await moveBusinessBooking(
+      prisma,
+      fx.olga,
+      { bookingId, start: at(TUE2, "10:00"), confirmOverride: false },
+      NOW,
+      mails
+    );
+    const [mail] = toCustomer(right);
+    expect(`${mail.html}${mail.text}`).toContain(`/booking/${uid}`);
+    expect(`${mail.html}${mail.text}`).not.toContain(oldUid);
+    expect(await asCustomer(uid)).toEqual({ status: "cancelled" });
+    expect((await stored(bookingId)).status).toBe(BookingStatus.CANCELLED);
+  });
+
+  it("the link changes only when a real e-mail is replaced or removed", async () => {
+    const [first, second] = [address("ena"), address("dve")];
+    const { bookingId, uid } = await created(
+      create({ start: at(TUE2, "11:00"), customer: { name: "Tea", noContact: true }, copied: true })
+    );
+    const uidAfter = async (customer: Parameters<typeof correct>[1]) => {
+      await correct(bookingId, customer);
+      return (await stored(bookingId)).uid;
+    };
+    expect(await uidAfter({ name: "Tea Vidic" })).toBe(uid);
+    expect(await uidAfter({ name: "Tea Vidic", phone: "041 555 111" })).toBe(uid);
+    expect(await uidAfter({ name: "Tea Vidic", phone: "041 555 111", email: first })).toBe(uid);
+    expect(await uidAfter({ name: "Tea V.", phone: "041 555 222", email: first.toUpperCase() })).toBe(uid);
+    const replaced = await uidAfter({ name: "Tea V.", phone: "041 555 222", email: second });
+    expect(replaced).not.toBe(uid);
+    const removed = await uidAfter({ email: null });
+    expect([uid, replaced]).not.toContain(removed);
+  });
+
+  it("a cancel through the old link at the same moment as the correction is refused", async () => {
+    const { bookingId, uid } = await created(
+      create({ start: at(TUE2, "12:00"), customer: { name: "Nik", email: address("nik") } })
+    );
+    const result = await overlapping(
+      (atCommit) => correct(bookingId, { name: "Nik", email: address("nik2") }, beforeHistory(atCommit)),
+      () => asCustomer(uid)
+    );
+    expect(result).toMatchObject({ status: "rejected", reason: { code: "booking_not_active" } });
+    expect((await stored(bookingId)).status).toBe(BookingStatus.ACCEPTED);
+  });
+
+  it("every foreign key on a booking's uid follows a new uid", async () => {
+    const keys = await prisma.$queryRaw<Array<{ name: string; onUpdate: string }>>`
+      SELECT c.conname::text AS "name", c.confupdtype::text AS "onUpdate"
+      FROM pg_constraint c
+      JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = ANY (c.confkey)
+      WHERE c.contype = 'f' AND c.confrelid = '"Booking"'::regclass AND a.attname = 'uid'`;
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.filter((key) => key.onUpdate !== "c")).toEqual([]);
+  });
+
+  it("Google holds the appointment once: the old events go, new ones come; a failed removal is logged only", async () => {
+    const known = new Map<string, string>();
+    let failDelete = false;
+    const http = (status: number) => Object.assign(new Error("google"), { status, response: { status } });
+    const calendar: StepCalendar = {
+      calendarId: "primary",
+      events: {
+        update: async (args: { eventId: string; requestBody: { summary: string } }) => {
+          if (!known.has(args.eventId)) throw http(404);
+          known.set(args.eventId, args.requestBody.summary);
+        },
+        insert: async (args: { requestBody: { id: string; summary: string } }) => {
+          known.set(args.requestBody.id, args.requestBody.summary);
+        },
+        delete: async (args: { eventId: string }) => {
+          if (failDelete) throw http(500);
+          if (!known.delete(args.eventId)) throw http(404);
+        },
+      } as unknown as StepCalendar["events"],
+    };
+    const deps = { target: async () => calendar };
+    const syncGoogle = async (id: number, previousUid?: string) => {
+      if (previousUid) await removeStepEventsOfUid(prisma, id, previousUid, NOW, deps);
+      await syncBookingStepEvents(prisma, id, NOW, deps);
+    };
+    const { bookingId, uid: first } = await created(
+      create(
+        {
+          serviceIds: [fx.services.colouring],
+          start: at(TUE2, "13:00"),
+          customer: { name: "Eva Rus", email: address("eva") },
+        },
+        { ...quiet, syncGoogle }
+      )
+    );
+    const held = () => Object.fromEntries(Array.from(known));
+    const eventsOf = (uid: string, summary: string) =>
+      Object.fromEntries([0, 2].map((index) => [stepEventId(uid, index), summary]));
+    expect(held()).toEqual(eventsOf(first, "Barvanje – Eva R."));
+
+    const change = (email: string) =>
+      correctBusinessCustomer(
+        prisma,
+        fx.olga,
+        { bookingId, customer: { name: "Eva Kos", email } },
+        { syncGoogle }
+      );
+    await change(address("eva2"));
+    const { uid: second } = await stored(bookingId);
+    expect(held()).toEqual(eventsOf(second, "Barvanje – Eva K."));
+
+    failDelete = true;
+    const logError = vi
+      .spyOn(Object.getPrototypeOf(logger) as { error: (...args: unknown[]) => unknown }, "error")
+      .mockImplementation(() => undefined);
+    expect(await change(address("eva3"))).toEqual({ status: "corrected" });
+    expect(logError.mock.calls.filter(([label]) => label === "google step event not removed")).toHaveLength(
+      3
+    );
+    logError.mockRestore();
+    const last = await stored(bookingId);
+    expect(last.attendees[0].email).toBe(address("eva3"));
+    expect(held()).toMatchObject(eventsOf(last.uid, "Barvanje – Eva K."));
+  });
+
+  it("two desks at once: the second, with the old view, changes the name only and keeps the first one's e-mail", async () => {
+    const [old, fresh] = [address("pia"), address("pia2")];
+    const { bookingId, uid } = await created(
+      create({ start: at(DAY, "11:00"), customer: { name: "Pia", email: old } })
+    );
+    const result = await overlapping(
+      (atCommit) => correct(bookingId, { email: fresh }, beforeHistory(atCommit)),
+      () => correct(bookingId, { name: "Pia Kralj" })
+    );
+    expect(result).toEqual({ status: "fulfilled", value: { status: "corrected" } });
+    const after = await stored(bookingId);
+    expect(after.attendees).toMatchObject([{ name: "Pia Kralj", email: fresh, phoneNumber: null }]);
+    expect(after.responses).toEqual({ name: "Pia Kralj", email: fresh });
+    expect(after.title).toContain("Pia Kralj");
+    expect(after.uid).not.toBe(uid);
+    expect(after.flowkoBookingActions.slice(1).map((a) => a.details)).toEqual([
+      { corrected: ["email"] },
+      { corrected: ["name"] },
+    ]);
+
+    // One person twice in a row, before the day is read again: the second correction knows nothing of the first.
+    await correct(bookingId, { phone: "040 333 444" });
+    await correct(bookingId, { name: "Pia K." });
+    const last = await stored(bookingId);
+    expect(last.uid).toBe(after.uid);
+    expect(last.attendees).toMatchObject([{ name: "Pia K.", email: fresh, phoneNumber: "+38640333444" }]);
   });
 });
 

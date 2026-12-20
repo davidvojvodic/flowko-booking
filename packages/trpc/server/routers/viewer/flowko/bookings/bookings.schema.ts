@@ -28,10 +28,14 @@ export const ZCreateBookingInput = z
         name: z.string().max(80),
         email: z.string().max(254).nullish(),
         phone: z.string().max(32).nullish(),
+        // Flowko U32b: a name only; the service refuses it beside a phone or an e-mail.
+        noContact: z.literal(true).optional(),
       })
       .strict(),
     confirmOverride: z.boolean().default(false),
     actorMemberId: actorMemberIdSchema,
+    // Flowko U32b: copied from the paper notebook, so no mail goes out now.
+    copied: z.literal(true).optional(),
   })
   .strict();
 export type TCreateBookingInput = z.infer<typeof ZCreateBookingInput>;
@@ -72,3 +76,20 @@ export const ZNoShowInput = z
   .object({ bookingId: idSchema, noShow: z.boolean(), actorMemberId: actorMemberIdSchema })
   .strict();
 export type TNoShowInput = z.infer<typeof ZNoShowInput>;
+
+// Flowko U32d: the customer's details to change (the caps of `create`): one left out stays as stored, null or an empty
+// contact is removed.
+export const ZCorrectInput = z
+  .object({
+    bookingId: idSchema,
+    customer: z
+      .object({
+        name: z.string().max(80).optional(),
+        email: z.string().max(254).nullish(),
+        phone: z.string().max(32).nullish(),
+      })
+      .strict(),
+    actorMemberId: actorMemberIdSchema,
+  })
+  .strict();
+export type TCorrectInput = z.infer<typeof ZCorrectInput>;

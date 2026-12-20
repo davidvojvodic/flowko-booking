@@ -55,7 +55,8 @@ export function BookingBlock(props: {
   lane: number;
   lanes: number;
   zIndex: number;
-  onOpenDetails: (bookingId: number) => void;
+  /** Flowko U32c: left out = the block takes no taps and no focus. */
+  onOpenDetails?: (bookingId: number) => void;
   /** Flowko U28 (R12): move mode: busy steps take no pointer events and a tap goes on to the column. */
   passThrough?: boolean;
   /** Flowko U29f (R8, R11): the live booking's tone from its column; absent = "a"; never when cancelled. */
@@ -97,12 +98,13 @@ export function BookingBlock(props: {
           <button
             type="button"
             data-kind="cancelled"
+            disabled={!props.onOpenDetails} // Flowko U32c
             aria-label={`${cancelledText} · ${label}`}
             title={`${cancelledText} · ${label}`}
             onClick={(e) => {
               if (props.passThrough) return;
               e.stopPropagation();
-              props.onOpenDetails(b.bookingId);
+              props.onOpenDetails?.(b.bookingId);
             }}
             className="bg-muted text-default border-subtle absolute inset-x-0 overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-xs leading-tight opacity-60"
             style={{
@@ -152,12 +154,13 @@ export function BookingBlock(props: {
               key={`${s.kind}-${s.start}`}
               type="button"
               data-kind="busy"
+              disabled={!props.onOpenDetails} // Flowko U32c
               aria-label={label}
               title={label}
               onClick={(e) => {
                 if (props.passThrough) return;
                 e.stopPropagation();
-                props.onOpenDetails(b.bookingId);
+                props.onOpenDetails?.(b.bookingId);
               }}
               className={classNames(
                 "border-brand-default absolute inset-x-0 overflow-hidden rounded-md px-1.5 py-0.5 text-left text-xs leading-tight shadow-sm",

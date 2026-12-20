@@ -298,7 +298,7 @@ describe("BookingSheet customer section (U28b B2)", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Marija Novak/ }, { timeout: 2000 }));
     const card = screen.getByTestId("desk-customer-card");
     expect(card.textContent).toContain("Marija Novak");
-    expect(card.textContent).toContain("+38641123456");
+    expect(card.textContent).toContain("041 123 456");
     expect(card.textContent).toContain("marija@example.com");
     expect(screen.queryByLabelText("Ime ali telefon")).toBeNull();
     expect(customerFields()).toEqual([null, null, null]);
@@ -541,6 +541,47 @@ describe("BookingSheet re-enter with another worker (U28 R12)", () => {
     expect(screen.queryByTestId("desk-customer-card")).toBeNull();
     expect(field("Ime in priimek").value).toBe(longName);
     expect(field("Telefon").value).toBe("+38641123456");
+    expect(saveButton()).toBeDisabled();
+  });
+
+  // Flowko U32b: a name-only appointment can go to another worker without inventing a number.
+  const nameOnly = { ...barvanje, serviceIds: [2], customer: { name: "Ana", phone: null, email: null } };
+
+  it("a name-only booking is handed over as it is: card, Save on, noContact sent, then the old one cancelled", async () => {
+    deskTrpc.create.mockResolvedValue({ status: "created", bookingId: 9, uid: "u" });
+    deskTrpc.cancel.mockResolvedValue({ status: "cancelled" });
+    renderSheet(reenter(nameOnly));
+    expect(screen.getByTestId("desk-customer-card").textContent).toContain("Brez kontakta");
+    fireEvent.change(screen.getByLabelText("Delavec"), { target: { value: String(BOR) } });
+    save();
+    await waitFor(() => expect(deskTrpc.cancel).toHaveBeenCalledTimes(1));
+    expect(deskTrpc.create).toHaveBeenCalledTimes(1);
+    expect(deskTrpc.create.mock.calls[0][0].customer).toEqual({ name: "Ana", noContact: true });
+    // The hand-over is an ordinary save, not a copy from the notebook.
+    expect(deskTrpc.create.mock.calls[0][0]).not.toHaveProperty("copied");
+  });
+
+  it("a phone typed while handing over a name-only booking is sent as the contact, without noContact", async () => {
+    deskTrpc.create.mockResolvedValue({ status: "created", bookingId: 9, uid: "u" });
+    deskTrpc.cancel.mockResolvedValue({ status: "cancelled" });
+    renderSheet(reenter(nameOnly));
+    fireEvent.change(screen.getByLabelText("Delavec"), { target: { value: String(BOR) } });
+    fireEvent.click(screen.getByRole("button", { name: "Zamenjaj" }));
+    fireEvent.change(field("Ime ali telefon"), { target: { value: "Ana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Nova stranka" }));
+    expect(screen.getByText("Stranka ne prejme niti sporočil niti opomnika.")).toBeInTheDocument();
+    fireEvent.change(field("Telefon"), { target: { value: "041 12" } });
+    expect(screen.queryByText("Stranka ne prejme niti sporočil niti opomnika.")).toBeNull();
+    save();
+    await waitFor(() => expect(deskTrpc.create).toHaveBeenCalledTimes(1));
+    expect(deskTrpc.create.mock.calls[0][0].customer).toEqual({ name: "Ana", phone: "041 12", email: null });
+  });
+
+  it("handing over a customer with a contact still needs one after „Zamenjaj“", () => {
+    renderSheet(reenter());
+    fireEvent.click(screen.getByRole("button", { name: "Zamenjaj" }));
+    fireEvent.change(field("Ime ali telefon"), { target: { value: "Ana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Nova stranka" }));
     expect(saveButton()).toBeDisabled();
   });
 

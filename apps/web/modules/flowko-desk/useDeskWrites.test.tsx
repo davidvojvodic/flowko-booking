@@ -7,7 +7,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BOR, iso, localeT } from "./desk.fixture";
+import { BOR, iso, localeT, OLGA } from "./desk.fixture";
 import { actorState, deskTrpc, resetDeskTrpc, trpcError } from "./desk.testDoubles";
 import { deskErrorCode, useDeskWrites } from "./useDeskWrites";
 
@@ -59,6 +59,25 @@ describe("useDeskWrites (U28 R9, R13)", () => {
     expect(toast).toHaveBeenCalledWith("Termin je shranjen.", "success");
   });
 
+  // Flowko U32b: the copying screen and the hand-over of a name-only customer; nothing extra on an ordinary save.
+  it("create passes copied and noContact through, and leaves both keys out otherwise", async () => {
+    deskTrpc.create.mockResolvedValue({ status: "created", bookingId: 7, uid: "u" });
+    const { writes } = setup();
+    await act(async () => {
+      await writes().create({ ...createInput, customer: { name: "Ana", noContact: true }, copied: true });
+      await writes().create(createInput);
+    });
+    expect(deskTrpc.create.mock.calls[0][0]).toEqual({
+      ...createInput,
+      customer: { name: "Ana", noContact: true },
+      copied: true,
+      confirmOverride: false,
+      actorMemberId: 1,
+    });
+    expect(deskTrpc.create.mock.calls[1][0]).not.toHaveProperty("copied");
+    expect(deskTrpc.create.mock.calls[1][0].customer).not.toHaveProperty("noContact");
+  });
+
   it("needs_confirm refetches the day before it returns the problems", async () => {
     const problems = [{ kind: "outside_shift", step: 0 }];
     deskTrpc.create.mockImplementation(async () => {
@@ -74,6 +93,29 @@ describe("useDeskWrites (U28 R9, R13)", () => {
     expect(log).toEqual(["create", "refetch", "returned"]);
     expect(outcome).toEqual({ kind: "confirm", problems, googleUnavailable: false });
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  // Flowko U32c: the copying screen saves line after line and refreshes the day itself.
+  it("refresh: false leaves every refresh to the caller: on success, on a warning and on an error", async () => {
+    deskTrpc.create.mockResolvedValueOnce({ status: "created", bookingId: 7, uid: "u" });
+    deskTrpc.create.mockResolvedValueOnce({
+      status: "needs_confirm",
+      problems: [],
+      googleUnavailable: false,
+    });
+    deskTrpc.create.mockRejectedValueOnce(trpcError("forbidden", "FORBIDDEN"));
+    const { writes, refetch, invalidate, actor } = setup();
+    const kinds: string[] = [];
+    await act(async () => {
+      for (let i = 0; i < 3; i++) {
+        kinds.push((await writes().create(createInput, { toasts: "none", refresh: false })).kind);
+      }
+    });
+    expect(kinds).toEqual(["done", "confirm", "error"]);
+    expect(refetch).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(deskTrpc.refetchFreeStarts).not.toHaveBeenCalled();
+    expect(actor.clear).toHaveBeenCalled();
   });
 
   it("with the actor not known yet (member list loading) sends nothing and opens no picker", async () => {
@@ -226,9 +268,32 @@ describe("useDeskWrites (U28 R9, R13)", () => {
     expect(toast).toHaveBeenLastCalledWith("Oznaka neprihoda je odstranjena.", "success");
   });
 
+  // Flowko U32d
+  it("correct sends the three fields with the actor, refreshes and says so; bad_customer can stay at the form", async () => {
+    deskTrpc.correct.mockResolvedValue({ status: "corrected" });
+    const { writes, invalidate } = setup();
+    const input = { bookingId: 101, customer: { name: "Marija Novak", phone: "041 222 333", email: null } };
+    await act(async () => {
+      await writes().correct(input);
+    });
+    expect(deskTrpc.correct).toHaveBeenCalledWith({ ...input, actorMemberId: OLGA });
+    expect(invalidate).toHaveBeenCalled();
+    expect(toast).toHaveBeenLastCalledWith("Podatki stranke so popravljeni.", "success");
+
+    toast.mockClear();
+    deskTrpc.correct.mockRejectedValue(trpcError("bad_customer"));
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await writes().correct(input, { fieldCodes: ["bad_customer"] });
+    });
+    expect(outcome).toMatchObject({ kind: "error", message: "flowko_desk_error_bad_customer" });
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it("deskErrorCode reads the Flowko code, then the tRPC code", () => {
     expect(deskErrorCode(trpcError("worker_locked"))).toBe("worker_locked");
     expect(deskErrorCode(trpcError("Rate limit", "TOO_MANY_REQUESTS"))).toBe("TOO_MANY_REQUESTS");
+    expect(deskErrorCode(trpcError("UNAUTHORIZED", "UNAUTHORIZED"))).toBe("UNAUTHORIZED"); // Flowko U32c
     expect(deskErrorCode(new Error("nope"))).toBe("unknown");
     expect(deskErrorCode(null)).toBe("unknown");
   });
