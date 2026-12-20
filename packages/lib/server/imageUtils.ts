@@ -69,15 +69,13 @@ export async function detectContentType(buffer: Buffer): Promise<string | null> 
   // Fallback to sharp metadata detection
   try {
     const meta = await sharp(buffer).metadata();
+    // Flowko U32m: sharp names AVIF "heif" (caught by its magic bytes above) and JPEG "jpeg", never "avif" or "jpg"
     switch (meta?.format) {
-      case "avif":
-        return AVIF;
       case "webp":
         return WEBP;
       case "png":
         return PNG;
       case "jpeg":
-      case "jpg":
         return JPEG;
       case "gif":
         return GIF;
