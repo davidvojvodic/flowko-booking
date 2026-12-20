@@ -622,6 +622,7 @@ describe("MailTransportError.definitelyNotSent", () => {
     ],
     ["the connection timeout", nodemailerError("Connection timeout", { code: "ETIMEDOUT", command: "CONN" })],
     ["no greeting", nodemailerError("Greeting never received", { code: "ETIMEDOUT", command: "CONN" })],
+    ["no TLS answer", nodemailerError("TLS handshake timed out", { code: "ETIMEDOUT", command: "CONN" })],
   ])("is true for a connect-stage failure: %s", async (_label, error) => {
     expect((await rejectedBy(error)).definitelyNotSent).toBe(true);
   });
@@ -646,10 +647,14 @@ describe("MailTransportError.definitelyNotSent", () => {
       "utf8"
     );
     expect(source).toContain("this._onError(error, 'ESOCKET', false, 'CONN')");
-    expect(source).toContain("this._onError('Connection timeout', 'ETIMEDOUT', false, 'CONN')");
-    expect(source).toContain("this._onError('Greeting never received', 'ETIMEDOUT', false, 'CONN')");
-    expect(source).toContain("this._onError(new Error('Timeout'), 'ETIMEDOUT', false, 'CONN')");
-    expect(source).toMatch(/_onConnect\(\) \{\s+clearTimeout\(this\._connectionTimeout\);/);
+    // nodemailer 10: one timer per setup phase; starting a phase ends the one before
+    expect(source).toContain("timeoutError('Connection timeout', 'CONNECT_TIMEOUT')");
+    expect(source).toContain("timeoutError('Greeting never received', 'GREETING_TIMEOUT')");
+    expect(source).toContain("timeoutError('TLS handshake timed out', 'UPGRADE_TIMEOUT')");
+    expect(source.match(/this\._startPhase\(/g)).toHaveLength(3);
+    expect(source).toMatch(/_startPhase\(timeout, err\) \{\s+this\._clearPhase\(\);/);
+    expect(source).toMatch(/_onConnect\(\) \{\s+const socket = this\._socket;\s+this\._clearPhase\(\);/);
+    expect(source).toContain("this._onError(timeoutError('Timeout', 'SOCKET_TIMEOUT'), 'ETIMEDOUT', false, 'CONN')");
   });
 
   it("logs no message, syscall or server address for a connect-stage failure", async () => {

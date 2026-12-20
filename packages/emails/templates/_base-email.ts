@@ -46,15 +46,20 @@ const PRE_BODY_COMMANDS: ReadonlySet<string> = new Set([
 // after DATA too, so "CONN" counts only with a code raised before the message body is handed over (the
 // connect or TLS stage: DNS, TLS initiation or a STARTTLS upgrade).
 const CONNECT_ONLY_CODES: ReadonlySet<string> = new Set(["EDNS", "ETLS"]);
-// Flowko U22: nodemailer 7's fixed texts for its two pre-greeting timers (smtp-connection/index.js: the
-// connection timer is cleared in _onConnect, the greeting timer fires only while the greeting is awaited). A
-// session socket timeout is "Timeout", so it is not in here.
-const PRE_GREETING_TIMEOUTS: ReadonlySet<string> = new Set(["Connection timeout", "Greeting never received"]);
+// Flowko U22: nodemailer's fixed texts for the timers of its setup phases (smtp-connection/index.js,
+// _startPhase: connecting, awaiting the greeting, the TLS upgrade; one ends the one before, all end before
+// MAIL FROM). A session socket timeout is "Timeout", so it is not in here. U32m: nodemailer 10 added the TLS
+// one.
+const SETUP_TIMEOUTS: ReadonlySet<string> = new Set([
+  "Connection timeout",
+  "Greeting never received",
+  "TLS handshake timed out",
+]);
 
 /**
  * Flowko U22: a "CONN" failure proven to be before the message body is handed over (the connect or TLS
  * stage): a DNS or TLS code, a socket error from the connect syscall (refused, host or network unreachable;
- * nodemailer overwrites `code` with ESOCKET but keeps Node's `syscall`), or a pre-greeting timer. Reads
+ * nodemailer overwrites `code` with ESOCKET but keeps Node's `syscall`), or a setup timer. Reads
  * `syscall` and `message` here only, never logs them.
  */
 const isConnectStageFailure = (cause: unknown, code: unknown): boolean => {
@@ -63,7 +68,7 @@ const isConnectStageFailure = (cause: unknown, code: unknown): boolean => {
   const { cause: inner } = (cause ?? {}) as { cause?: unknown };
   const { syscall, message } = (inner ?? cause ?? {}) as { syscall?: unknown; message?: unknown };
   if (code === "ESOCKET") return syscall === "connect";
-  return code === "ETIMEDOUT" && typeof message === "string" && PRE_GREETING_TIMEOUTS.has(message);
+  return code === "ETIMEDOUT" && typeof message === "string" && SETUP_TIMEOUTS.has(message);
 };
 
 /**
