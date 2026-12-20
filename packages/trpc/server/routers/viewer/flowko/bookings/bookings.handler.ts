@@ -68,6 +68,7 @@ export async function createHandler({ ctx, input }: Opts<TCreateBookingInput>) {
         customer: input.customer,
         confirmOverride: input.confirmOverride,
         actorMemberId: input.actorMemberId,
+        ...(input.copied && { copied: true }), // Flowko U32b: only when the client sent it
       },
       new Date()
     )

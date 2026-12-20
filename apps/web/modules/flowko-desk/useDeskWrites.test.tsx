@@ -59,6 +59,25 @@ describe("useDeskWrites (U28 R9, R13)", () => {
     expect(toast).toHaveBeenCalledWith("Termin je shranjen.", "success");
   });
 
+  // Flowko U32b: the copying screen and the hand-over of a name-only customer; nothing extra on an ordinary save.
+  it("create passes copied and noContact through, and leaves both keys out otherwise", async () => {
+    deskTrpc.create.mockResolvedValue({ status: "created", bookingId: 7, uid: "u" });
+    const { writes } = setup();
+    await act(async () => {
+      await writes().create({ ...createInput, customer: { name: "Ana", noContact: true }, copied: true });
+      await writes().create(createInput);
+    });
+    expect(deskTrpc.create.mock.calls[0][0]).toEqual({
+      ...createInput,
+      customer: { name: "Ana", noContact: true },
+      copied: true,
+      confirmOverride: false,
+      actorMemberId: 1,
+    });
+    expect(deskTrpc.create.mock.calls[1][0]).not.toHaveProperty("copied");
+    expect(deskTrpc.create.mock.calls[1][0].customer).not.toHaveProperty("noContact");
+  });
+
   it("needs_confirm refetches the day before it returns the problems", async () => {
     const problems = [{ kind: "outside_shift", step: 0 }];
     deskTrpc.create.mockImplementation(async () => {

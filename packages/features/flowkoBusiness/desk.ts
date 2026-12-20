@@ -94,7 +94,14 @@ export type DeskAction = {
  */
 export type DeskCancelled = { by: "customer" | "desk"; at: string | null };
 /** Flowko U28: the only action details a desk read returns (whatever else a writer stored stays on the server). */
-export type DeskActionDetails = { fromStart?: string; toStart?: string; overrides?: string[]; noShow?: boolean };
+export type DeskActionDetails = {
+  fromStart?: string;
+  toStart?: string;
+  overrides?: string[];
+  noShow?: boolean;
+  /** Flowko U32b: on CREATED only: the booking was copied from the paper notebook. */
+  copied?: boolean;
+};
 export type DeskColumn = {
   memberId: number;
   displayName: string;
@@ -289,7 +296,7 @@ function cancelledOf(booking: BookingRow): DeskCancelled | null {
 
 /**
  * Flowko U28: a whitelist of the stored action details: `fromStart`/`toStart` (strings), `overrides` (string[]),
- * `noShow` (boolean); any other key or a wrong type is dropped; nothing left → null. Keeps a uid, an e-mail or a
+ * `noShow` (boolean), `copied` (true, U32b); any other key or a wrong type is dropped; nothing left → null. Keeps a uid, an e-mail or a
  * user id a writer might store out of the read (RF1).
  */
 function deskActionDetails(details: unknown): DeskActionDetails | null {
@@ -302,6 +309,7 @@ function deskActionDetails(details: unknown): DeskActionDetails | null {
     out.overrides = d.overrides as string[];
   }
   if (typeof d.noShow === "boolean") out.noShow = d.noShow;
+  if (d.copied === true) out.copied = true; // Flowko U32b
   return Object.keys(out).length > 0 ? out : null;
 }
 

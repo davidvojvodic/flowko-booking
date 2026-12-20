@@ -267,6 +267,27 @@ describe("viewer.flowko.bookings handlers (Flowko U27)", () => {
     ]);
   });
 
+  // Flowko U32b: a copied, name-only appointment; an ordinary one carries neither key.
+  it("create passes copied and noContact when present, and no such keys when absent", async () => {
+    m.createBusinessBooking.mockResolvedValue({ status: "created" });
+    const input = {
+      workerMemberId: 3,
+      serviceIds: [1],
+      start: START,
+      customer: { name: "Ana", noContact: true as const },
+      confirmOverride: false,
+      copied: true as const,
+    };
+    await handlers.createHandler({ ctx, input });
+    expect(m.createBusinessBooking.mock.calls[0][2]).toMatchObject({
+      customer: { name: "Ana", noContact: true },
+      copied: true,
+    });
+    await cases[1].run();
+    expect(m.createBusinessBooking.mock.calls[1][2]).not.toHaveProperty("copied");
+    expect(m.createBusinessBooking.mock.calls[1][2].customer).not.toHaveProperty("noContact");
+  });
+
   it("day and week take 'now' from the server clock, not the input", async () => {
     m.getDeskDay.mockResolvedValue({});
     const before = Date.now();
@@ -322,6 +343,16 @@ describe("bookings input schemas (Flowko U27)", () => {
     const input: Record<string, unknown> = { ...okInputs[name] };
     delete input[Object.keys(input)[0]];
     expect(schemaByName[name].safeParse(input).success).toBe(false);
+  });
+
+  // Flowko U32b: both flags are sent only when true, so anything else is a client mistake.
+  it("create takes copied and customer.noContact as true only", () => {
+    const { create } = okInputs;
+    const ok = (over: object) => schemas.ZCreateBookingInput.safeParse({ ...create, ...over }).success;
+    expect(ok({ copied: true, customer: { name: "Ana", noContact: true } })).toBe(true);
+    expect(ok({ copied: false })).toBe(false);
+    expect(ok({ customer: { name: "Ana", noContact: false } })).toBe(false);
+    expect(ok({ customer: { name: "Ana", noContact: true, extra: 1 } })).toBe(false);
   });
 
   it("start must be a UTC ISO instant (Z): an offset or local string fails", () => {

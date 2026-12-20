@@ -10,6 +10,8 @@
 // whether Google could not be read (R7), and a WORKER may not name another member as the actor (R9).
 // Flowko U30: after the commit (and the mails) the writers bring the worker's Google calendar in line with the
 // booking (googleStepSync.ts, through syncGoogleAfterCommit, which never throws).
+// Flowko U32b: a booking copied from the notebook (`copied`) sends no mail, still reaches Google, and says so in its
+// CREATED action; a customer may have a name only (customer.ts, `noContact`).
 import getICalUID from "@calcom/emails/lib/getICalUID";
 import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
 import { getTranslation } from "@calcom/i18n/server";
@@ -74,6 +76,8 @@ export type CreateBookingInput = ActorRef & {
   start: Date;
   customer: CustomerInput;
   confirmOverride: boolean;
+  /** Flowko U32b: copied from the paper notebook, so nobody is mailed about it now; later changes mail as usual. */
+  copied?: boolean;
 };
 /** U24 FitProblem; intervals in epoch ms. */
 export type FitProblemOut = FitProblem;
@@ -492,6 +496,8 @@ async function writeInTx(
         name: customer.name,
         ...(customer.email !== null && { email: customer.email }),
         ...(customer.phone !== null && { attendeePhoneNumber: customer.phone }),
+        // Flowko U32b: mail building (the worker's later mails, the reminder) refuses answers without any contact.
+        ...(customer.email === null && customer.phone === null && { email: customer.attendeeEmail }),
       },
       location: visit.location,
       metadata: {},
@@ -516,6 +522,11 @@ async function writeInTx(
     data: stepRows(booking.id, placeSteps(visit.start, steps), visit.services),
   });
   const overrides = problemKinds(problems);
+  // Flowko U32b: `copied` in the details, no new action kind.
+  const details = {
+    ...(input.copied === true && { copied: true }),
+    ...(overrides.length > 0 && { overrides }),
+  };
   await tx.flowkoBookingAction.create({
     data: {
       bookingId: booking.id,
@@ -524,7 +535,7 @@ async function writeInTx(
       actorMemberId: visit.actor.memberId,
       actorName: visit.actor.name,
       userId: actorUserId,
-      ...(overrides.length > 0 && { details: { overrides } }),
+      ...(Object.keys(details).length > 0 && { details }),
     },
   });
   return { bookingId: booking.id, uid: booking.uid };
@@ -535,7 +546,8 @@ async function writeInTx(
  * (W5) → the business-local day (a visit crossing midnight is bad_booking; Flowko U28: a start before `now` on
  * the grid is in_past) → Google busy, outside the transaction → transaction: worker lock → mirror → fit →
  * needs_confirm (nothing written) or the writes. A unique violation of the idempotency key (same worker, same
- * start and end) is duplicate_time. Mails after the commit unless `deps.sendMails === false`.
+ * start and end) is duplicate_time. Mails after the commit unless `deps.sendMails === false` or (Flowko U32b) the
+ * booking is `copied`.
  */
 export async function createBusinessBooking(
   db: FlowkoDb,
@@ -593,7 +605,10 @@ export async function createBusinessBooking(
     throw error;
   }
 
-  if (deps.sendMails !== false) await sendMailAfterCommit("created", written.bookingId);
+  // Flowko U32b: a copied booking is quiet.
+  if (deps.sendMails !== false && input.copied !== true) {
+    await sendMailAfterCommit("created", written.bookingId);
+  }
   await runGoogleSync(db, deps, written.bookingId); // Flowko U30
   return { status: "created", ...written };
 }

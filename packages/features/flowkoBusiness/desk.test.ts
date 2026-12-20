@@ -7,6 +7,7 @@
 import prismock from "@calcom/testing/lib/__mocks__/prisma";
 // The prismock factory runs when @calcom/prisma is first imported.
 import "@calcom/prisma";
+import { printDayModel } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U32b
 import type { ShiftEntry, WeekHours } from "@calcom/lib/flowkoBusiness/roster";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import logger from "@calcom/lib/logger";
@@ -458,6 +459,33 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
   it("a phone-only customer: e-mail null (no @sms.cal.com)", async () => {
     const row = rowOf(await day(f.users.olga), f.bookings.bor);
     expect(row.customer).toEqual({ name: "Petra Kos", phone: "+38631555666", email: null });
+  });
+
+  // Flowko U32b: copied from the notebook, a name only.
+  it("a copied name-only booking: no contact, `copied` in the history, no placeholder in the day, its print or the search", async () => {
+    const id = await book(f.users.olga, {
+      workerMemberId: f.members.ana,
+      serviceIds: [f.services.mens],
+      start: at("13:30"),
+      customer: { name: "Zdenka", noContact: true },
+      copied: true,
+    });
+    for (const userId of [f.users.olga, f.users.rok, f.users.ana]) {
+      const view = await day(userId);
+      const row = rowOf(view, id);
+      expect(row.customer).toEqual({ name: "Zdenka", phone: null, email: null });
+      expect(row.actions).toMatchObject([{ kind: "CREATED", actorName: "Olga", details: { copied: true } }]);
+      await expectNoPrivateData(view);
+      // The printed day is made from this answer.
+      const printed = printDayModel(view);
+      expect(JSON.stringify(printed)).toContain("Zdenka");
+      await expectNoPrivateData(printed);
+      expect(await findCustomers(db, userId, { query: "zden" })).toEqual([
+        { name: "Zdenka", phone: null, email: null },
+      ]);
+    }
+    // The placeholder itself is no way to find the customer.
+    expect(await findCustomers(db, f.users.olga, { query: "brez-kontakta" })).toEqual([]);
   });
 
   it("actions oldest first", async () => {

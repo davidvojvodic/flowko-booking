@@ -45,6 +45,19 @@ describe("CustomerField (U28 R11)", () => {
     expect(onPick).toHaveBeenCalledWith(marija);
   });
 
+  // Flowko U32b
+  it("a result without a contact says „Brez kontakta“ under the name", () => {
+    deskTrpc.customersQuery.mockReturnValue({
+      data: [{ name: "Ana", phone: null, email: null }, marija],
+      isFetching: false,
+    });
+    render(<CustomerField onPick={vi.fn()} onNew={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Ime ali telefon"), { target: { value: "an" } });
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.getByRole("button", { name: /^Ana/ }).textContent).toBe("AnaBrez kontakta");
+    expect(screen.getByRole("button", { name: /Marija/ }).textContent).not.toContain("Brez kontakta");
+  });
+
   it("says when nobody is found and offers „Nova stranka“", () => {
     deskTrpc.customersQuery.mockReturnValue({ data: [], isFetching: false });
     const onNew = vi.fn();
@@ -100,6 +113,12 @@ describe("CustomerCard (U28b B2)", () => {
     expect(onChange).toHaveBeenCalled();
   });
 
+  // Flowko U32b
+  it("a customer with a name only reads „Brez kontakta“", () => {
+    render(<CustomerCard customer={{ name: "Ana", phone: null, email: null }} onChange={vi.fn()} />);
+    expect(screen.getByTestId("desk-customer-card").textContent).toContain("Brez kontakta");
+  });
+
   it("leaves out what the customer does not have", () => {
     render(
       <CustomerCard customer={{ name: "Bojan", phone: null, email: "b@example.com" }} onChange={vi.fn()} />
@@ -108,6 +127,7 @@ describe("CustomerCard (U28b B2)", () => {
     expect(card.textContent).toContain("Bojan");
     expect(card.textContent).toContain("b@example.com");
     expect(card.textContent).not.toContain("null");
+    expect(card.textContent).not.toContain("Brez kontakta"); // Flowko U32b
     expect(screen.queryByTestId("desk-customer-card-phone")).toBeNull();
   });
 });

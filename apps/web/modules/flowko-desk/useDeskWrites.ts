@@ -9,6 +9,8 @@
 // refreshes the shown free starts too (the success path's `invalidate` covers them, useDeskData).
 // Flowko U29e (E6, R10): `cancel` takes an optional `handoverToMemberId` (the re-enter's new worker); sent only when
 // given, so an ordinary cancel's payload is unchanged.
+// Flowko U32b: `create` takes `copied` (copied from the notebook: no mail) and `customer.noContact` (a name only); both
+// sent only when true, so ordinary saves keep working against an older server.
 import type { FitProblem } from "@calcom/lib/flowkoSalon";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
@@ -47,7 +49,7 @@ export type DeskWriteOptions = {
 
 export type DeskWriteDeps = Pick<DeskContextValue, "actor" | "refetch" | "invalidate">;
 
-type Customer = { name: string; phone?: string | null; email?: string | null };
+type Customer = { name: string; phone?: string | null; email?: string | null; noContact?: true };
 export type DeskCreateInput = {
   workerMemberId: number;
   serviceIds: number[];
@@ -55,6 +57,7 @@ export type DeskCreateInput = {
   start: string;
   customer: Customer;
   confirmOverride?: boolean;
+  copied?: true; // Flowko U32b
 };
 export type DeskMoveInput = { bookingId: number; start: string; confirmOverride?: boolean };
 
@@ -160,6 +163,7 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
             customer: input.customer,
             confirmOverride: input.confirmOverride ?? false,
             actorMemberId,
+            ...(input.copied && { copied: true as const }), // Flowko U32b
           }),
         "flowko_desk_created",
         opts

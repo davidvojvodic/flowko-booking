@@ -19,6 +19,8 @@
 // „no services“ only once the list is known; while it loads a busy skeleton, on an error the load-error text with
 // „Poskusi znova“. E6 (R10) the re-enter cancel carries `handoverToMemberId` (the desk hides that cancel); E10.1 the
 // reason and the toasts are built with RAW, so a name such as „Ana & Maja“ is stored and shown once.
+// Flowko U32b: re-entering a booking whose customer has a name only needs no phone or e-mail either (`noContact`); a
+// new booking still does.
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -66,16 +68,16 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // Messages are i18n keys. R17 caps: name 80, phone 32, e-mail 254 (the route refuses longer ones).
 // Flowko U28b: the customer part on its own, so Save can wait for a valid customer (B2).
-const customerSchema = z
-  .object({
-    name: z.string().trim().min(1, "flowko_desk_required_name").max(80, "flowko_desk_error_bad_customer"),
-    phone: z.string().trim().max(32, "flowko_desk_error_bad_customer"),
-    email: z.string().trim().max(254, "flowko_desk_error_bad_customer"),
-  })
-  .refine((c) => c.phone !== "" || c.email !== "", {
-    message: "flowko_desk_required_contact",
-    path: ["phone"],
-  });
+// Flowko U32b: the fields alone are the rules for a name-only booking's re-enter; everyone else needs a contact.
+const customerFields = z.object({
+  name: z.string().trim().min(1, "flowko_desk_required_name").max(80, "flowko_desk_error_bad_customer"),
+  phone: z.string().trim().max(32, "flowko_desk_error_bad_customer"),
+  email: z.string().trim().max(254, "flowko_desk_error_bad_customer"),
+});
+const customerWithContact = customerFields.refine((c) => c.phone !== "" || c.email !== "", {
+  message: "flowko_desk_required_contact",
+  path: ["phone"],
+});
 
 const schema = z.object({
   memberId: z
@@ -88,8 +90,9 @@ const schema = z.object({
     .string()
     .refine((v) => localDateSchema.safeParse(v).success, { message: "flowko_desk_required_time" }),
   time: z.string().regex(TIME_RE, "flowko_desk_required_time"),
-  customer: customerSchema,
+  customer: customerWithContact,
 });
+const nameOnlySchema = schema.extend({ customer: customerFields }); // Flowko U32b
 type Values = z.infer<typeof schema>;
 
 /** Flowko U28b (B2): search = nothing chosen yet; card = a picked (or the re-entered) customer; new = the fields. */
@@ -141,7 +144,14 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
   const columns = useMemo(() => columnsOf(ctx.view?.days ?? []), [ctx.view]);
   const reenter = target.kind === "reenter" ? target.booking : null;
 
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(target, timeZone) });
+  // Flowko U32b: the old booking's customer has a name only, so the new one may too.
+  const nameOnly = reenter !== null && !reenter.customer.phone && !reenter.customer.email;
+  const customerSchema = nameOnly ? customerFields : customerWithContact;
+
+  const form = useForm<Values>({
+    resolver: zodResolver(nameOnly ? nameOnlySchema : schema),
+    defaultValues: defaults(target, timeZone),
+  });
   const { errors, isSubmitting } = form.formState;
   const memberId = form.watch("memberId");
   const selected = form.watch("serviceIds");
@@ -150,13 +160,15 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
   // are off, so a second tap cannot resend without the override.
   const [busy, setBusy] = useState(false);
   // Flowko U28b (B2): re-enter starts with the old booking's customer as the card; a new booking with the search.
-  // Review fix: a re-entered customer the rules refuse (a long name, no contact) starts in the editable fields.
+  // Review fix: a re-entered customer the rules refuse (a long name) starts in the editable fields.
   const [customerMode, setCustomerMode] = useState<CustomerMode>(() =>
     !reenter ? "search" : customerSchema.safeParse(form.getValues("customer")).success ? "card" : "new"
   );
   const customer = form.watch("customer");
   const customerCheck = customerSchema.safeParse(customer);
   const customerReady = customerMode === "card" || (customerMode === "new" && customerCheck.success);
+  // Flowko U32b: what Save would send now is a name only.
+  const noContact = nameOnly && customer.phone.trim() === "" && customer.email.trim() === "";
   // Flowko U28b review fix: what the new-customer fields still miss, per field (shown muted until a submit).
   const customerHint = (fields: ReadonlyArray<"name" | "phone" | "email">) =>
     customerCheck.success
@@ -302,11 +314,14 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
       workerMemberId: values.memberId as number,
       serviceIds: values.serviceIds,
       start: new Date(start).toISOString(),
-      customer: {
-        name: values.customer.name,
-        phone: values.customer.phone || null,
-        email: values.customer.email || null,
-      },
+      customer:
+        nameOnly && !values.customer.phone && !values.customer.email
+          ? { name: values.customer.name, noContact: true } // Flowko U32b
+          : {
+              name: values.customer.name,
+              phone: values.customer.phone || null,
+              email: values.customer.email || null,
+            },
     });
   });
 
@@ -497,7 +512,13 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
                     />
                   </div>
                   {fieldError(errors.customer?.phone?.message ?? errors.customer?.email?.message) ??
-                    hint(errors.customer ? undefined : customerHint(["phone", "email"]))}
+                    hint(
+                      errors.customer
+                        ? undefined
+                        : noContact
+                          ? "flowko_desk_no_contact_hint" // Flowko U32b
+                          : customerHint(["phone", "email"])
+                    )}
                 </>
               )}
             </div>

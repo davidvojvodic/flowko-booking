@@ -28,10 +28,14 @@ export const ZCreateBookingInput = z
         name: z.string().max(80),
         email: z.string().max(254).nullish(),
         phone: z.string().max(32).nullish(),
+        // Flowko U32b: a name only; the service refuses it beside a phone or an e-mail.
+        noContact: z.literal(true).optional(),
       })
       .strict(),
     confirmOverride: z.boolean().default(false),
     actorMemberId: actorMemberIdSchema,
+    // Flowko U32b: copied from the paper notebook, so no mail goes out now.
+    copied: z.literal(true).optional(),
   })
   .strict();
 export type TCreateBookingInput = z.infer<typeof ZCreateBookingInput>;

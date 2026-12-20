@@ -138,6 +138,10 @@ const U28_KEYS = [
   "flowko_desk_print_all_day",
   "flowko_desk_print_col_notes",
   "flowko_desk_print_privacy",
+  // Flowko U32b: an appointment copied from the notebook and a customer with a name only.
+  "flowko_desk_history_copied",
+  "flowko_desk_no_contact",
+  "flowko_desk_no_contact_hint",
 ];
 
 const placeholders = (text: string): string[] =>

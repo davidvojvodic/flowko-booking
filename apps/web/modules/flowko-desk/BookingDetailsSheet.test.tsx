@@ -109,6 +109,19 @@ describe("historyLines (U28 history)", () => {
     ]);
   });
 
+  // Flowko U32b
+  it("a copied booking says „Prepisano iz zvezka“ with who and when, instead of „Ustvarjeno“", () => {
+    const created = {
+      kind: "CREATED" as const,
+      actorName: "Olga",
+      at: "2026-11-15T10:00:00.000Z",
+      byCustomer: false,
+    };
+    expect(
+      historyLines([{ ...created, details: { copied: true, overrides: ["outside_shift"] } }], TZ, t)
+    ).toEqual(["Prepisano iz zvezka: Olga · 15. 11. 2026 11:00", "Shranjeno kljub opozorilom: zunaj izmene"]);
+  });
+
   it("skips actions it has no line for", () => {
     expect(
       historyLines(
@@ -155,6 +168,18 @@ describe("BookingDetailsSheet (U28)", () => {
     expect(screen.getAllByTestId("desk-history-line").map((l) => l.textContent)).toEqual([
       "Ustvarjeno: Olga · 15. 11. 2026 11:00",
     ]);
+  });
+
+  // Flowko U32b
+  it("a name-only customer reads „Brez kontakta“ and what that means", () => {
+    renderDetails({ ...barvanje, customer: { name: "Ana", phone: null, email: null } });
+    expect(screen.getByText("Brez kontakta")).toBeInTheDocument();
+    expect(screen.getByText("Stranka ne prejme sporočil in opomnika.")).toBeInTheDocument();
+  });
+
+  it("a customer with only a phone is not „Brez kontakta“", () => {
+    renderDetails({ ...barvanje, customer: { name: "Ana", phone: "+38641123456", email: null } });
+    expect(screen.queryByText("Brez kontakta")).toBeNull();
   });
 
   it("an untrusted step copy shows the whole span as one step", () => {

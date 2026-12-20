@@ -7,7 +7,8 @@
 // Flowko U29e (E6, R12): a cancelled booking (day view) opens this sheet: a badge with the label („Odpovedala
 // stranka“ / „Odpovedano“), „Razlog: …“ when a reason is stored (every desk role sees it, David 13 Nov Q3), and a
 // customer cancel's history line „Odpovedala stranka · …“ (`byCustomer`, read for CANCELLED only); its flags are all
-// false, so no action shows. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
+// false, so no action shows. Flowko U32b: a copied booking's first history line is „Prepisano iz zvezka: …“; a customer
+// with a name only reads „Brez kontakta“. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
 import { useEffect, useRef, useState } from "react";
 
 import dayjs from "@calcom/dayjs";
@@ -58,7 +59,9 @@ export function historyLines(actions: Action[], timeZone: string, t: T): string[
       time: when(a.at, timeZone),
       ...RAW,
     };
-    if (a.kind === "CREATED") lines.push(t("flowko_desk_history_created", base));
+    if (a.kind === "CREATED")
+      // Flowko U32b: copied from the notebook.
+      lines.push(t(d.copied === true ? "flowko_desk_history_copied" : "flowko_desk_history_created", base));
     else if (a.kind === "RESCHEDULED" && typeof d.fromStart === "string" && typeof d.toStart === "string")
       lines.push(
         t("flowko_desk_history_rescheduled", { ...base, ...fromTo(d.fromStart, d.toStart, timeZone) })
@@ -199,6 +202,13 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
               <a className="text-default text-sm underline" href={`mailto:${booking.customer.email}`}>
                 {booking.customer.email}
               </a>
+            )}
+            {/* Flowko U32b: a name only. */}
+            {!booking.customer.phone && !booking.customer.email && (
+              <>
+                <p className="text-default text-sm">{t("flowko_desk_no_contact")}</p>
+                <p className="text-subtle text-xs">{t("flowko_desk_no_contact_hint")}</p>
+              </>
             )}
           </section>
 
