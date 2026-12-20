@@ -60,6 +60,23 @@ describe("FreeStartChips (U28 R10)", () => {
     expect(onPick).toHaveBeenCalledWith("13:30");
   });
 
+  // Flowko U33
+  it("a failed answer says so and can be asked again", () => {
+    const refetch = vi.fn();
+    deskTrpc.freeStartsQuery.mockReturnValue({
+      data: undefined,
+      isFetching: false,
+      error: new Error("x"),
+      refetch,
+    });
+    render(
+      <FreeStartChips date={DATE} serviceIds={[1]} memberId={ANA} timeZone={TZ} value="" onPick={vi.fn()} />
+    );
+    expect(screen.getByText("Prostih terminov ni bilo mogoče naložiti.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Poskusi znova" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
   it("says when the worker has no free time that day", () => {
     deskTrpc.freeStartsQuery.mockReturnValue({
       data: { ...answer, workers: [{ ...answer.workers[0], starts: [] }] },

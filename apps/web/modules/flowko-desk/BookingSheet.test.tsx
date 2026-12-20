@@ -4,7 +4,7 @@
 // shows the search first, „Nova stranka“ fields on demand, a picked customer as a card.
 // Flowko U29e: chips carry the price (E8, „Barvanje · 45,00 €“) with a total; the services list says loading / error
 // apart from „none“ (E10.4); the re-enter cancel sends the hand-over marker and the reason with the name once.
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
@@ -690,7 +690,8 @@ describe("BookingSheet next visit (U33)", () => {
     expect(field("Čas").value).toBe("");
   });
 
-  const gone = "Ena od storitev tega termina ni več na voljo. Preverite izbrane storitve.";
+  const deleted = "Ena od storitev tega termina ne obstaja več. Storitve izberite znova.";
+  const notDone = "Ta delavec ne izvaja vseh storitev prejšnjega termina. Preverite izbrane storitve.";
 
   it("a locked worker: another one has to be chosen, none is preselected", async () => {
     renderSheet(next({ memberId: DAN, serviceIds: [2] }));
@@ -718,13 +719,14 @@ describe("BookingSheet next visit (U33)", () => {
 
   it("a deleted service: a note, and the services are chosen again", () => {
     renderSheet(next({ serviceIds: null }));
-    expect(screen.getByText(gone)).toBeInTheDocument();
+    expect(screen.getByText(deleted)).toBeInTheDocument();
+    expect(screen.queryByText(notDone)).toBeNull();
     expect(chip("Barvanje")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("a service the worker no longer does is left out with the note; the others stay", async () => {
     renderSheet(next({ memberId: BOR, serviceIds: [1, 2] }));
-    expect(screen.getByText(gone)).toBeInTheDocument();
+    expect(screen.getByText(notDone)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: chipName("Barvanje") })).toBeNull();
     pickDate();
     pickTime();
@@ -733,10 +735,73 @@ describe("BookingSheet next visit (U33)", () => {
     expect(deskTrpc.create.mock.calls[0][0]).toMatchObject({ workerMemberId: BOR, serviceIds: [2] });
   });
 
-  it("nothing is left out, and no note shows, while the services still load", () => {
+  it("services that arrive late drop only what the worker does not do", async () => {
     deskTrpc.servicesQuery.mockReturnValue({ data: undefined, error: null, refetch: vi.fn() });
+    renderSheet(next({ memberId: BOR, serviceIds: [1, 2] }));
+    expect(screen.queryByText(notDone)).toBeNull();
+    deskTrpc.servicesQuery.mockReturnValue({ data: services, error: null, refetch: vi.fn() });
+    pickDate();
+    expect(await screen.findByText(notDone)).toBeInTheDocument();
+    expect(chip("Moško striženje")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("a second worker who does it all gets all the services back, without the note", async () => {
+    renderSheet(next({ memberId: DAN, serviceIds: [1, 2] }));
+    const select = screen.getByLabelText("Delavec");
+    await waitFor(() => expect(select).toHaveFocus());
+    fireEvent.change(select, { target: { value: String(BOR) } });
+    expect(await screen.findByText(notDone)).toBeInTheDocument();
+    fireEvent.change(select, { target: { value: String(ANA) } });
+    await waitFor(() => expect(screen.queryByText(notDone)).toBeNull());
+    expect(chip("Barvanje")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("Moško striženje")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("services chosen by hand stay as chosen when the worker changes", async () => {
+    renderSheet(next({ memberId: DAN, serviceIds: [1, 2] }));
+    const select = screen.getByLabelText("Delavec");
+    fireEvent.change(select, { target: { value: String(ANA) } });
+    fireEvent.click(chip("Barvanje"));
+    fireEvent.change(select, { target: { value: String(OLGA) } });
+    await waitFor(() => expect(select).toHaveValue(String(OLGA)));
+    expect(chip("Barvanje")).toHaveAttribute("aria-pressed", "false");
+    expect(chip("Moško striženje")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("a past date is refused at the field; the next date takes the message away", async () => {
+    deskTrpc.create.mockRejectedValueOnce(trpcError("in_past"));
+    const past = "Termin je v preteklosti. Izberite poznejši čas.";
     renderSheet(next());
-    expect(screen.queryByText(gone)).toBeNull();
+    pickDate("2026-01-12");
+    pickTime();
+    save();
+    expect(await screen.findByText(past)).toBeInTheDocument();
+    pickDate();
+    await waitFor(() => expect(screen.queryByText(past)).toBeNull());
+  });
+
+  it("a worker locked meanwhile: the toast says it and another one can be chosen", async () => {
+    deskTrpc.create.mockRejectedValueOnce(trpcError("worker_locked"));
+    renderSheet(next({ serviceIds: [2] }));
+    pickDate();
+    pickTime();
+    save();
+    const select = (await screen.findByLabelText("Delavec")) as HTMLSelectElement;
+    expect(toast).toHaveBeenCalledWith("Ta delavec je zaklenjen.", "error");
+    expect(select.value).toBe("");
+    expect(Array.from(select.options).map((o) => o.textContent)).not.toContain("Ana");
+    expect(field("Datum").value).toBe(NEXT);
+  });
+
+  it("only here does another date clear the time: „Nov termin“ and the hand-over keep it", () => {
+    renderSheet(createAtBor());
+    pickDate();
+    expect(field("Čas").value).toBe("13:30");
+    cleanup();
+    renderSheet({ kind: "reenter", booking: barvanje });
+    expect(screen.getByText("Izberite delavca.")).toBeInTheDocument();
+    pickDate();
+    expect(field("Čas").value).toBe("09:00");
   });
 
   it("a name-only customer: the fields are open and a phone or an e-mail is needed", async () => {

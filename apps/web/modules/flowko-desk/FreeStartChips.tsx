@@ -6,6 +6,7 @@ import { localDateSchema } from "@calcom/lib/flowkoBusiness/roster";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
+import { Button } from "@calcom/ui/components/button";
 
 export function FreeStartChips(props: {
   date: string;
@@ -54,6 +55,15 @@ export function FreeStartChips(props: {
         <p className="text-subtle text-sm">{t("flowko_desk_free_starts_none")}</p>
       )}
       {enabled && !query.data && query.isFetching && <p className="text-subtle text-sm">{t("loading")}</p>}
+      {/* Flowko U33: a failed request is not „no free times“. */}
+      {enabled && !query.data && !query.isFetching && query.error && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-error text-sm">{t("flowko_desk_free_starts_error")}</p>
+          <Button color="secondary" onClick={() => void query.refetch()}>
+            {t("try_again")}
+          </Button>
+        </div>
+      )}
       {worker?.googleUnavailable && (
         <p className="text-attention text-sm">{t("flowko_desk_google_unavailable")}</p>
       )}
