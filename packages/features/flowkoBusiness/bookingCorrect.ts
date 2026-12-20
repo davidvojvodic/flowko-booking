@@ -5,10 +5,13 @@
 // existing, otherwise unused kind GUESTS_ADDED with `details.corrected` = the names of the changed fields, never their
 // values. A new kind would need a migration, and the previous image could not read a day that holds it. Nobody is
 // mailed; the next reminder, move or cancel mail reads the new details. Google follows after the commit and never
-// undoes a correction. Nothing here loads a user with a top-level user query. Server only.
+// undoes a correction. A replaced or removed e-mail gives the booking a new uid, so earlier links no longer match;
+// everything else that belongs to the appointment hangs on its id, or on a foreign key that follows the uid. Nothing
+// here loads a user with a top-level user query. Server only.
 import isSmsCalEmail from "@calcom/lib/isSmsCalEmail";
 import type { Prisma } from "@calcom/prisma/client";
 import { BookingStatus, FlowkoBookingActionKind } from "@calcom/prisma/enums";
+import short from "short-uuid";
 import { requireBookingAccess } from "./access";
 import {
   type ActorRef,
@@ -71,14 +74,19 @@ async function titleFor(db: FlowkoDb, ref: BusinessBookingRef, customerName: str
   );
 }
 
-/** False when every value is already stored: nothing is written then, so a reminder that is due stays due. */
-async function correctInTx(tx: Tx, write: CorrectWrite): Promise<boolean> {
+/**
+ * null when every value is already stored: nothing is written then, so a reminder that is due stays due. Else the uid
+ * the booking had before, when a stored e-mail was replaced or removed. Its iCalUID stays: the worker's calendar entry
+ * from an earlier mail is still updated by the next one.
+ */
+async function correctInTx(tx: Tx, write: CorrectWrite): Promise<{ previousUid?: string } | null> {
   const { ref, customer } = write;
   // The row lock a concurrent cancel or correction also takes: whoever commits first is read below.
   await tx.$queryRaw`SELECT 1 FROM "Booking" WHERE "id" = ${ref.bookingId} FOR UPDATE`;
   const booking = await tx.booking.findUnique({
     where: { id: ref.bookingId },
     select: {
+      uid: true,
       status: true,
       responses: true,
       attendees: {
@@ -106,7 +114,8 @@ async function correctInTx(tx: Tx, write: CorrectWrite): Promise<boolean> {
   if (next.name !== attendee.name) corrected.push("name");
   if (next.phone !== storedPhone) corrected.push("phone");
   if (next.email !== (storedEmail?.toLowerCase() ?? null)) corrected.push("email");
-  if (corrected.length === 0) return false;
+  if (corrected.length === 0) return null;
+  const newUid = storedEmail !== null && corrected.includes("email");
 
   const answers = { ...(booking.responses as Prisma.JsonObject | null) };
   for (const key of ["name", "email", "attendeePhoneNumber"]) delete answers[key];
@@ -115,6 +124,7 @@ async function correctInTx(tx: Tx, write: CorrectWrite): Promise<boolean> {
     data: {
       responses: { ...answers, ...customerResponses(next) },
       ...(corrected.includes("name") && { title: write.title }),
+      ...(newUid && { uid: short().generate() }),
     },
   });
   if (count !== 1) throw new FlowkoBusinessError("booking_not_active");
@@ -133,7 +143,7 @@ async function correctInTx(tx: Tx, write: CorrectWrite): Promise<boolean> {
       details: { corrected },
     },
   });
-  return true;
+  return newUid ? { previousUid: booking.uid } : {};
 }
 
 /**
@@ -158,9 +168,9 @@ export async function correctBusinessCustomer(
   const customer = parseCustomer({ name, phone, email, noContact: isBlank(phone) && isBlank(email) });
   const title = await titleFor(db, ref, customer.name);
 
-  const changed = await withFlowkoTx(db, (tx) =>
+  const written = await withFlowkoTx(db, (tx) =>
     correctInTx(tx, { ref, customer, title, actor, actorUserId })
   );
-  if (changed) await runGoogleSync(db, deps, ref.bookingId);
+  if (written) await runGoogleSync(db, deps, ref.bookingId, written.previousUid);
   return { status: "corrected" };
 }

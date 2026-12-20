@@ -363,7 +363,7 @@ describe("correctBusinessCustomer (U32d)", () => {
   });
 
   it("Google follows after the commit; its failure never undoes the correction", async () => {
-    const syncGoogle = vi.fn(async () => {
+    const syncGoogle = vi.fn(async (_bookingId: number, _previousUid?: string) => {
       expect((await stored(f.ana)).name).toBe("Marija N.");
       throw new Error("google down");
     });
@@ -372,5 +372,20 @@ describe("correctBusinessCustomer (U32d)", () => {
     });
     expect(syncGoogle.mock.calls).toEqual([[f.ana]]);
     expect((await stored(f.ana)).name).toBe("Marija N.");
+  });
+
+  it("a replaced or removed e-mail gives the booking a new uid; Google learns the earlier one", async () => {
+    const syncGoogle = vi.fn(async (_bookingId: number, _previousUid?: string) => undefined);
+    const first = { ...MARIJA, email: "marija@example.com" };
+    const { uid } = await stored(f.ana);
+    await correct(f.users.olga, f.ana, first, { syncGoogle });
+    expect((await stored(f.ana)).uid).toBe(uid);
+
+    await correct(f.users.olga, f.ana, { ...first, email: "mija@example.com" }, { syncGoogle });
+    const replaced = (await stored(f.ana)).uid;
+    expect(replaced).not.toBe(uid);
+    await correct(f.users.olga, f.ana, MARIJA, { syncGoogle });
+    expect([uid, replaced]).not.toContain((await stored(f.ana)).uid);
+    expect(syncGoogle.mock.calls).toEqual([[f.ana], [f.ana, uid], [f.ana, replaced]]);
   });
 });

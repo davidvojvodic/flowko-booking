@@ -98,7 +98,8 @@ export type WriterDeps = {
   googleBusy?: typeof googleBusyFor;
   sendMails?: boolean;
   /** Flowko U30: runs after the commit and the mails; default syncGoogleAfterCommit with the writer's own db. */
-  syncGoogle?: (bookingId: number) => Promise<unknown>;
+  // Flowko U32d: `previousUid` only when the booking has just got a new uid.
+  syncGoogle?: (bookingId: number, previousUid?: string) => Promise<unknown>;
 };
 
 /** D1: true for a unique violation of Booking.idempotencyKey, in the classic and in the driver-adapter form. */
@@ -159,11 +160,18 @@ export async function sendMailAfterCommit(kind: BusinessMailKind, bookingId: num
  * Flowko U30: brings the worker's Google calendar in line with a committed business booking (googleStepSync.ts).
  * Uses the writer's own `db`, never the global client. Loading the module and syncing sit inside one try/catch: a
  * failure is logged (booking id, error class) and never rejects the writer's call, whose booking is committed.
+ * Flowko U32d: with a `previousUid` the events written under it are removed first.
  */
-export async function syncGoogleAfterCommit(db: FlowkoDb, bookingId: number): Promise<void> {
+export async function syncGoogleAfterCommit(
+  db: FlowkoDb,
+  bookingId: number,
+  previousUid?: string
+): Promise<void> {
   try {
     const sync = await import("./googleStepSync");
-    await sync.syncBookingStepEvents(db, bookingId, new Date());
+    const now = new Date();
+    if (previousUid !== undefined) await sync.removeStepEventsOfUid(db, bookingId, previousUid, now);
+    await sync.syncBookingStepEvents(db, bookingId, now);
   } catch (error) {
     log.error("google step events not synced", {
       bookingId,
@@ -183,14 +191,16 @@ const GOOGLE_SYNC_WAIT_MS = 10_000;
 export async function runGoogleSync(
   db: FlowkoDb,
   deps: Pick<WriterDeps, "syncGoogle">,
-  bookingId: number
+  bookingId: number,
+  previousUid?: string // Flowko U32d
 ): Promise<void> {
+  const args: [number, string?] = previousUid === undefined ? [bookingId] : [bookingId, previousUid];
   const sync =
     deps.syncGoogle === undefined
-      ? syncGoogleAfterCommit(db, bookingId)
+      ? syncGoogleAfterCommit(db, ...args)
       : (async () => {
           try {
-            await deps.syncGoogle?.(bookingId);
+            await deps.syncGoogle?.(...args);
           } catch (error) {
             log.error("google step events not synced", {
               bookingId,
