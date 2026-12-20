@@ -36,7 +36,8 @@ export function DayGrid(props: {
   onBook: (target: DeskBookTarget) => void;
   /** Flowko U28 (R5): columns that take taps; a WORKER books only her own column. Default: every unlocked one. */
   canBook?: (column: { memberId: number; isMe: boolean }) => boolean;
-  onOpenDetails: (bookingId: number) => void;
+  /** Flowko U32c: left out = the bookings take no taps (the day beside „Prepis iz zvezka“). */
+  onOpenDetails?: (bookingId: number) => void;
   /** Flowko U28 (R12): move mode for this worker's booking: every other column is dimmed. */
   movingMemberId?: number | null;
 }) {

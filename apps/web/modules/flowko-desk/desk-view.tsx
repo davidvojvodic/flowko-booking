@@ -12,6 +12,9 @@
 // its leave guard live here (keyed by week + mode, so a date inside the week and a resize keep it); a date change
 // into another week, a view change, a mode change and a day-header tap run through the guard.
 // Flowko U32a: „Natisni dan“ (from md up, „Dan“ only) prints the day: DayPrint, hidden on screen, is mounted with it.
+// Flowko U32c: „Prepis iz zvezka“ (from md up, „Dan“ only) shows PaperEntry in place of the calendar: the table and the
+// chosen worker's day. The worker is ?worker=, else the user's own column, else the first one they may book in. Another
+// view ends it; another date keeps it.
 "use client";
 
 // Flowko U29e (E10.1): the phone worker option and the move banners pass RAW (a name or a customer shows once).
@@ -35,6 +38,7 @@ import { DayGrid } from "./DayGrid";
 import { DayPrint } from "./DayPrint"; // Flowko U32a
 import type { DeskContextValue } from "./DeskContext";
 import { DeskContext } from "./DeskContext";
+import { PaperEntry } from "./PaperEntry"; // Flowko U32c
 import { RosterView } from "./RosterView";
 import { WeekGrid, mondayOf } from "./WeekGrid";
 import type { DeskBookTarget } from "./WorkerColumn";
@@ -116,6 +120,7 @@ export default function DeskView() {
   const [bookTarget, setBookTarget] = useState<DeskBookTarget | null>(null);
   const [detailsBookingId, setDetailsBookingId] = useState<number | null>(null);
   const [reenterFrom, setReenterFrom] = useState<DeskBooking | null>(null);
+  const [paperOpen, setPaperOpen] = useState(false); // Flowko U32c
 
   const writes = useDeskWrites({ actor, refetch: day.refetch, invalidate: day.invalidate });
   const closeDetails = useCallback(() => setDetailsBookingId(null), []);
@@ -133,6 +138,19 @@ export default function DeskView() {
       : view?.days.flatMap((d) => d.bookings).find((b) => b.bookingId === detailsBookingId);
 
   const columns = view?.days[0]?.columns ?? [];
+  // Flowko U32c: the columns a page can be copied into, and the one shown.
+  const paper = paperOpen && !isPhone && !weekMode && !inRoster;
+  const paperWorkers = columns.filter((c) => !c.locked && canBook(c));
+  const paperMemberId =
+    (
+      paperWorkers.find((c) => c.memberId === params.state.worker) ??
+      paperWorkers.find((c) => c.isMe) ??
+      paperWorkers[0]
+    )?.memberId ?? null;
+  const togglePaper = () => {
+    if (!paperOpen && moving) moveMode.stop();
+    setPaperOpen(!paperOpen);
+  };
   // Flowko U28c (M3): the moving booking's worker, by name (never declined), for the banner. An empty name falls
   // through to the next source; with none at all the banner names the customer instead (review).
   const movingWorkerName = moving
@@ -153,6 +171,7 @@ export default function DeskView() {
   };
   const onViewChange = (next: DeskViewKind) => {
     const apply = () => {
+      setPaperOpen(false); // Flowko U32c
       // Flowko U29b (S1): no booking taps in Urnik, so entering it ends move mode.
       if (next === "roster" && moving) moveMode.stop();
       // Flowko U28 (R12): „move me to Thursday“: the week opens on the moving booking's worker.
@@ -220,6 +239,16 @@ export default function DeskView() {
             {!isPhone && !weekMode && !inRoster && (
               <Button color="secondary" disabled={!view} onClick={() => window.print()}>
                 {t("flowko_desk_print_button")}
+              </Button>
+            )}
+            {/* Flowko U32c: typing a page needs the room of a tablet. */}
+            {!isPhone && !weekMode && !inRoster && (
+              <Button
+                color={paperOpen ? "primary" : "secondary"}
+                aria-pressed={paperOpen}
+                disabled={!paperOpen && paperWorkers.length === 0}
+                onClick={togglePaper}>
+                {t("flowko_desk_paper_button")}
               </Button>
             )}
             {me?.sharedDevice === true && !inRoster && <ActorChip actor={actor} />}
@@ -298,7 +327,20 @@ export default function DeskView() {
                 movingMemberId={moving?.memberId ?? null}
               />
             )}
-            {view && !weekMode && (
+            {paper && (
+              <PaperEntry
+                view={view}
+                receivedAt={day.receivedAt}
+                date={date}
+                today={today}
+                workers={paperWorkers}
+                memberId={paperMemberId}
+                onWorkerChange={params.setWorker}
+                create={writes.create}
+                onDone={togglePaper}
+              />
+            )}
+            {view && !weekMode && !paper && (
               <DayGrid
                 view={view}
                 date={date}

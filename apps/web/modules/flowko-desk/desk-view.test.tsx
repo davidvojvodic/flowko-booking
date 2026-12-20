@@ -1487,3 +1487,121 @@ describe("DeskView: print the day (Flowko U32a)", () => {
     expect(screen.queryByTestId("desk-print")).toBeNull();
   });
 });
+
+// Flowko U32c: „Prepis iz zvezka“ in „Dan“ from tablet width up; the lines themselves are tested in PaperEntry.test.
+describe("DeskView „Prepis iz zvezka“ (U32c)", () => {
+  const paperButton = () => screen.queryByRole("button", { name: "Prepis iz zvezka" });
+  const table = () => screen.queryByRole("table", { name: "Prepis iz zvezka" });
+  const picker = () =>
+    within(screen.getByRole("radiogroup", { name: "Delavec" }))
+      .getAllByRole("radio")
+      .map((r) => `${r.textContent}${r.getAttribute("aria-checked") === "true" ? "*" : ""}`);
+  const asWorker = () => {
+    me.mockReturnValue(businessMe(ANA, "WORKER", false));
+    const view = deskView();
+    view.me = { memberId: ANA, role: "WORKER" };
+    view.days[0].columns = view.days[0].columns.map((c) => ({ ...c, isMe: c.memberId === ANA }));
+    answer(view);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDeskTrpc();
+    window.localStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    isPhone.mockReturnValue(false);
+    me.mockReturnValue(businessMe(OLGA, "OWNER", true));
+    answer(deskView());
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it("opens beside the user's own column, offers every unlocked worker, and the same button closes it", () => {
+    renderDesk();
+    expect(table()).toBeNull();
+    expect(paperButton()).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(paperButton() as HTMLElement);
+    expect(table()).toBeInTheDocument();
+    expect(paperButton()).toHaveAttribute("aria-pressed", "true");
+    expect(picker()).toEqual(["Olga*", "Ana", "Bor", "Cene"]);
+    expect(headers()).toEqual(["Olga"]);
+    expect(screen.getByRole("button", { name: "Ste: Olga" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Bor" }));
+    expect(picker()).toEqual(["Olga", "Ana", "Bor*", "Cene"]);
+    expect(headers()).toEqual(["Bor"]);
+    fireEvent.click(paperButton() as HTMLElement);
+    expect(table()).toBeNull();
+    expect(headers()).toEqual(["Olga", "Ana", "Bor", "Cene", "Dan (zaklenjeno)"]);
+  });
+
+  it("a worker with their own login has only their own column", () => {
+    asWorker();
+    renderDesk(`?worker=${BOR}`);
+    fireEvent.click(paperButton() as HTMLElement);
+    expect(picker()).toEqual(["Ana*"]);
+    expect(headers()).toEqual(["Ana"]);
+  });
+
+  it("reception without a column starts on the first worker", () => {
+    me.mockReturnValue(businessMe(5, "STAFF", true));
+    const view = deskView();
+    view.days[0].columns = view.days[0].columns.map((c) => ({ ...c, isMe: false }));
+    answer(view);
+    renderDesk();
+    fireEvent.click(paperButton() as HTMLElement);
+    expect(picker()).toEqual(["Olga*", "Ana", "Bor", "Cene"]);
+  });
+
+  it("is not offered on a phone, in „Teden“ or in „Urnik“", () => {
+    isPhone.mockReturnValue(true);
+    renderDesk();
+    expect(paperButton()).toBeNull();
+    cleanup();
+    isPhone.mockReturnValue(false);
+    renderDesk("?view=week");
+    expect(paperButton()).toBeNull();
+    cleanup();
+    renderDesk("?view=roster");
+    expect(paperButton()).toBeNull();
+  });
+
+  it("another view ends it: back in „Dan“ the calendar shows", () => {
+    renderDesk();
+    fireEvent.click(paperButton() as HTMLElement);
+    fireEvent.click(screen.getByRole("radio", { name: "Teden" }));
+    expect(table()).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Dan" }));
+    expect(table()).toBeNull();
+    expect(headers()).toHaveLength(5);
+  });
+
+  it("another date keeps it open, with the desk's loading text in between", () => {
+    dayQuery.mockImplementation((input: { date: string }) => ({
+      data: input.date === "2026-11-17" ? undefined : deskView({}, input.date),
+      dataUpdatedAt: NOW.getTime(),
+      refetch,
+      isPending: false,
+      error: null,
+    }));
+    renderDesk();
+    fireEvent.click(paperButton() as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Naslednji dan" }));
+    expect(screen.getByText("Nalaganje...")).toBeInTheDocument();
+    expect(table()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Naslednji dan" }));
+    expect(table()).toBeInTheDocument();
+  });
+
+  it("ends move mode on entry", () => {
+    renderDesk();
+    fireEvent.click(screen.getByTestId("desk-booking-101").querySelector('[data-kind="busy"]') as HTMLElement);
+    startCalendarMove();
+    expect(screen.getByTestId("desk-move-banner")).toBeInTheDocument();
+    fireEvent.click(paperButton() as HTMLElement);
+    expect(screen.queryByTestId("desk-move-banner")).toBeNull();
+    expect(table()).toBeInTheDocument();
+  });
+});

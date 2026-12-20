@@ -142,6 +142,22 @@ const U28_KEYS = [
   "flowko_desk_history_copied",
   "flowko_desk_no_contact",
   "flowko_desk_no_contact_hint",
+  // Flowko U32c: „Prepis iz zvezka“.
+  "flowko_desk_paper_button",
+  "flowko_desk_paper_intro",
+  "flowko_desk_paper_hint",
+  "flowko_desk_paper_customer_placeholder",
+  "flowko_desk_paper_cell",
+  "flowko_desk_paper_saving",
+  "flowko_desk_paper_saved",
+  "flowko_desk_paper_failed",
+  "flowko_desk_paper_bad_time",
+  "flowko_desk_paper_bad_service",
+  "flowko_desk_paper_bad_phone",
+  "flowko_desk_paper_no_shift",
+  "flowko_desk_paper_duplicate",
+  "flowko_desk_paper_remove",
+  "flowko_desk_paper_done",
 ];
 
 const placeholders = (text: string): string[] =>
