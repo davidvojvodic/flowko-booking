@@ -756,7 +756,8 @@ type NoShowProps = {
   isBookingInPast: boolean;
 };
 
-const Attendee = (
+// Flowko U32b: exported for the test of what „Copy“ copies
+export const Attendee = (
   attendeeProps: BookingAttendee &
     NoShowProps & {
       hideOrganizerEmail?: boolean;
@@ -797,6 +798,9 @@ const Attendee = (
   const isTeamMemberOrHost =
     email === organizerEmail || eventTypeHosts?.some((host) => host.user?.email === email);
   const shouldHideEmail = hideOrganizerEmail && isTeamMemberOrHost;
+  // Flowko U32b: a real e-mail, else the phone; nothing to copy for a customer with a name only
+  const copyableEmail = isSmsCalEmail(email) || shouldHideEmail ? null : email;
+  const copyable = copyableEmail || phoneNumber;
 
   return (
     <Dropdown open={openDropdown} onOpenChange={setOpenDropdown}>
@@ -830,19 +834,21 @@ const Attendee = (
             </DropdownMenuItem>
           )}
 
-          <DropdownMenuItem className="focus:outline-none">
-            <DropdownItem
-              StartIcon={isCopied ? "clipboard-check" : "clipboard"}
-              onClick={(e) => {
-                e.preventDefault();
-                const isEmailCopied = isSmsCalEmail(email);
-                copyToClipboard(isEmailCopied ? email : (phoneNumber ?? ""));
-                setOpenDropdown(false);
-                showToast(isEmailCopied ? t("email_copied") : t("phone_number_copied"), "success");
-              }}>
-              {!isCopied ? t("copy") : t("copied")}
-            </DropdownItem>
-          </DropdownMenuItem>
+          {/* Flowko U32b: hidden when there is nothing to copy */}
+          {copyable && (
+            <DropdownMenuItem className="focus:outline-none">
+              <DropdownItem
+                StartIcon={isCopied ? "clipboard-check" : "clipboard"}
+                onClick={(e) => {
+                  e.preventDefault();
+                  copyToClipboard(copyable);
+                  setOpenDropdown(false);
+                  showToast(copyableEmail ? t("email_copied") : t("phone_number_copied"), "success");
+                }}>
+                {!isCopied ? t("copy") : t("copied")}
+              </DropdownItem>
+            </DropdownMenuItem>
+          )}
 
           {isBookingInPast && (
             <DropdownMenuItem className="focus:outline-none">

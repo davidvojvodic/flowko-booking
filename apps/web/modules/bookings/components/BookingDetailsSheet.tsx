@@ -9,6 +9,7 @@ import { formatToLocalizedTimezone } from "@calcom/lib/dayjs";
 import { getPlaceholderAvatar } from "@calcom/lib/defaultAvatarImage";
 import { getUserAvatarUrl } from "@calcom/lib/getAvatarUrl";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
+import isSmsCalEmail from "@calcom/lib/isSmsCalEmail"; // Flowko U32b
 import { getEveryFreqFor } from "@calcom/lib/recurringStrings";
 import { BookingStatus } from "@calcom/prisma/enums";
 import {
@@ -572,7 +573,8 @@ function DisplayTimestamp({
   );
 }
 
-function WhoSection({ booking }: { booking: BookingOutput }) {
+// Flowko U32b: exported for the test of the placeholder address
+export function WhoSection({ booking }: { booking: BookingOutput }) {
   const { t } = useLocale();
   return (
     <Section title={t("who")}>
@@ -633,7 +635,10 @@ function WhoSection({ booking }: { booking: BookingOutput }) {
                 {attendee.phoneNumber && (
                   <p className="text-default truncate text-sm leading-[1.2]">{attendee.phoneNumber}</p>
                 )}
-                <p className="text-default truncate text-sm leading-[1.2]">{attendee.email}</p>
+                {/* Flowko U32b: never the placeholder address of a customer without an e-mail */}
+                {!isSmsCalEmail(attendee.email) && (
+                  <p className="text-default truncate text-sm leading-[1.2]">{attendee.email}</p>
+                )}
               </div>
             </div>
           );

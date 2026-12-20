@@ -523,7 +523,10 @@ export default function Success(props: PageProps & { isEmbed?: boolean }) {
               ? { ...bookingInfo.user, email: null }
               : bookingInfo.user
           }
-          attendees={bookingInfo.attendees}
+          // Flowko U32b: nor a customer's placeholder address
+          attendees={bookingInfo.attendees.map((attendee) =>
+            attendee.email && isSmsCalEmail(attendee.email) ? { ...attendee, email: null } : attendee
+          )}
           location={locationToDisplay}
           description={bookingInfo.description}
           status={status}
