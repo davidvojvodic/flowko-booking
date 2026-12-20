@@ -279,6 +279,7 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
                         timeZone={timeZone}
                         value={moveTime}
                         onPick={setMoveTime}
+                        movingBookingId={booking.bookingId}
                       />
                     )
                   )}

@@ -213,7 +213,7 @@ describe("BookingDetailsSheet (U28)", () => {
     expect((screen.getByLabelText("Datum") as HTMLInputElement).value).toBe("2026-11-16");
     expect((screen.getByLabelText("Čas") as HTMLInputElement).value).toBe("");
     expect(deskTrpc.freeStartsQuery).toHaveBeenLastCalledWith(
-      { date: "2026-11-16", serviceIds: [1] },
+      { date: "2026-11-16", serviceIds: [1], movingBookingId: 101 },
       expect.objectContaining({ enabled: true })
     );
     // Ana's starts, not Bor's.
@@ -245,7 +245,7 @@ describe("BookingDetailsSheet (U28)", () => {
     fireEvent.click(button("Prestavi") as HTMLElement);
     fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2026-11-24" } });
     expect(deskTrpc.freeStartsQuery).toHaveBeenLastCalledWith(
-      { date: "2026-11-24", serviceIds: [1] },
+      { date: "2026-11-24", serviceIds: [1], movingBookingId: 101 },
       expect.objectContaining({ enabled: true })
     );
     fireEvent.change(screen.getByLabelText("Čas"), { target: { value: "12:00" } });

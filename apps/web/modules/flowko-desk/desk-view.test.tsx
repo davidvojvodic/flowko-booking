@@ -1424,3 +1424,60 @@ describe("DeskView cancelled bookings and names (U29e E6, E10.1)", () => {
     );
   });
 });
+
+// Flowko U32a: „Natisni dan“.
+describe("DeskView: print the day (Flowko U32a)", () => {
+  const print = vi.fn();
+  const printButton = () => screen.queryByRole("button", { name: "Natisni dan" });
+  const printedNames = () =>
+    screen.getAllByTestId("desk-print-worker").map((l) => l.querySelector("b")?.textContent);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDeskTrpc();
+    window.localStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    vi.stubGlobal("print", print);
+    isPhone.mockReturnValue(false);
+    me.mockReturnValue(businessMe(OLGA, "OWNER", true));
+    answer(deskView());
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("one tap on „Natisni dan“ prints once; the sheet is on the page", () => {
+    renderDesk();
+    fireEvent.click(printButton() as HTMLElement);
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(printedNames()).toEqual(["Olga", "Ana", "Bor", "Cene", "Dan (zaklenjeno)"]);
+  });
+
+  it("waits for the day before it can print", () => {
+    answer(undefined);
+    renderDesk();
+    expect(printButton()).toBeDisabled();
+    expect(screen.queryByTestId("desk-print")).toBeNull();
+  });
+
+  it("a phone has no button, but its browser print still holds every worker", () => {
+    isPhone.mockReturnValue(true);
+    renderDesk();
+    expect(printButton()).toBeNull();
+    expect(printedNames()).toHaveLength(5);
+  });
+
+  it("„Teden“ and „Urnik“ have neither the button nor the sheet", () => {
+    deskTrpc.weekQuery.mockReturnValue({ data: weekViewOf(), dataUpdatedAt: NOW.getTime(), error: null });
+    renderDesk("?view=week");
+    expect(printButton()).toBeNull();
+    expect(screen.queryByTestId("desk-print")).toBeNull();
+    cleanup();
+    renderDesk("?view=roster");
+    expect(printButton()).toBeNull();
+    expect(screen.queryByTestId("desk-print")).toBeNull();
+  });
+});

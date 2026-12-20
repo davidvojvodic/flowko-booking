@@ -11,6 +11,7 @@
 // chip and the worker pickers hide, move mode ends on entry, and „today“ comes from roster.week. The Urnik draft and
 // its leave guard live here (keyed by week + mode, so a date inside the week and a resize keep it); a date change
 // into another week, a view change, a mode change and a day-header tap run through the guard.
+// Flowko U32a: „Natisni dan“ (from md up, „Dan“ only) prints the day: DayPrint, hidden on screen, is mounted with it.
 "use client";
 
 // Flowko U29e (E10.1): the phone worker option and the move banners pass RAW (a name or a customer shows once).
@@ -31,6 +32,7 @@ import { BookingSheet } from "./BookingSheet";
 import { ConfirmProblemsDialog } from "./ConfirmProblemsDialog";
 import { DateBar, type DeskViewKind, type RosterModeKind, useDeskParams } from "./DateBar";
 import { DayGrid } from "./DayGrid";
+import { DayPrint } from "./DayPrint"; // Flowko U32a
 import type { DeskContextValue } from "./DeskContext";
 import { DeskContext } from "./DeskContext";
 import { RosterView } from "./RosterView";
@@ -213,7 +215,15 @@ export default function DeskView() {
             onViewChange={onViewChange}
           />
           {/* Flowko U29b (S1): no chip in Urnik: roster writes record the signed-in user. */}
-          {me?.sharedDevice === true && !inRoster && <ActorChip actor={actor} />}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Flowko U32a: a phone prints nothing from here (the browser's own print still gives the day). */}
+            {!isPhone && !weekMode && !inRoster && (
+              <Button color="secondary" disabled={!view} onClick={() => window.print()}>
+                {t("flowko_desk_print_button")}
+              </Button>
+            )}
+            {me?.sharedDevice === true && !inRoster && <ActorChip actor={actor} />}
+          </div>
         </div>
         {inRoster && !roster.view && roster.error ? (
           <div className="flex flex-col items-center gap-3 py-12">
@@ -318,6 +328,7 @@ export default function DeskView() {
         )}
       </div>
       {unsavedDialog}
+      {view && !weekMode && !inRoster && <DayPrint view={view} />}
       {view && bookTarget && (
         <BookingSheet
           key={`${bookTarget.memberId}-${bookTarget.start}`}

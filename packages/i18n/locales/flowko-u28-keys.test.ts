@@ -129,6 +129,16 @@ const U28_KEYS = [
   "flowko_desk_price_partial",
   // Flowko U29i: C1 (an absence that covers the whole day is worded without clock times).
   "flowko_desk_problem_time_off_all_day",
+  // Flowko U32a: the printed day.
+  "flowko_desk_print_button",
+  "flowko_desk_print_stamp",
+  "flowko_desk_print_shift",
+  "flowko_desk_print_no_shift",
+  "flowko_desk_print_none",
+  "flowko_desk_print_waiting",
+  "flowko_desk_print_all_day",
+  "flowko_desk_print_col_notes",
+  "flowko_desk_print_privacy",
 ];
 
 const placeholders = (text: string): string[] =>

@@ -62,7 +62,12 @@ const cases: Case[] = [
     name: "freeStarts",
     service: m.getFreeStarts,
     run: () => handlers.freeStartsHandler({ ctx, input: { date: "2026-11-16", serviceIds: [1, 2] } }),
-    args: [m.prisma, 7, { date: "2026-11-16", serviceIds: [1, 2] }, expect.any(Date)],
+    args: [
+      m.prisma,
+      7,
+      { date: "2026-11-16", serviceIds: [1, 2], movingBookingId: undefined },
+      expect.any(Date),
+    ],
   },
   {
     name: "create",
@@ -153,6 +158,23 @@ describe("viewer.flowko.bookings handlers (Flowko U27)", () => {
     await expect(c.run()).resolves.toBe("result");
     expect(c.service).toHaveBeenCalledTimes(1);
     expect(c.service.mock.calls[0]).toEqual(c.args);
+  });
+
+  it("freeStarts passes on the booking being moved (Flowko U32a)", async () => {
+    m.getFreeStarts.mockResolvedValueOnce({ workers: [] });
+    await handlers.freeStartsHandler({
+      ctx,
+      input: { date: "2026-11-16", serviceIds: [1], movingBookingId: 9 },
+    });
+    expect(m.getFreeStarts).toHaveBeenCalledWith(
+      m.prisma,
+      7,
+      { date: "2026-11-16", serviceIds: [1], movingBookingId: 9 },
+      expect.any(Date)
+    );
+    expect(schemas.ZFreeStartsInput.safeParse({ date: "2026-11-16", serviceIds: [1], movingBookingId: 0 }).success).toBe(
+      false
+    );
   });
 
   it("create and move hand the service a Date for start, not a string", async () => {

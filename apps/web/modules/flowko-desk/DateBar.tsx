@@ -61,7 +61,8 @@ export function deskPickerLocale(language: string | undefined): Locale {
   return (language ?? "sl").startsWith("sl") ? sl : enUS;
 }
 
-function formatDateLabel(date: string, language: string): string {
+// Flowko U32a: exported for the printed day's heading.
+export function formatDateLabel(date: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     weekday: "long",
     day: "numeric",

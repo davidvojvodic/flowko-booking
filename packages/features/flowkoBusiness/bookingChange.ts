@@ -16,11 +16,8 @@
 // Flowko U30: create, cancel, customer cancel and move end with runGoogleSync (the worker's Google step events);
 // a move's fit leaves the booking's own busy steps out of Google busy (they are its own events).
 import {
-  busyIntervals, // Flowko U30: R6
   type Interval,
   placeSteps,
-  type ServiceStep,
-  subtract, // Flowko U30: R6
   totalMinutes,
 } from "@calcom/lib/flowkoSalon";
 import { IdempotencyKeyService } from "@calcom/lib/idempotencyKey/idempotencyKeyService";
@@ -49,6 +46,7 @@ import {
   type WriteResult,
   type WriterDeps,
 } from "./bookingWriter";
+import { stepsFromCopy, withoutOwnGoogle } from "./bookingDay"; // Flowko U32a
 import { type FlowkoDb, withFlowkoTx } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { type BusinessBookingRef, businessBookingById, businessBookingByUid } from "./mirror";
@@ -269,24 +267,6 @@ export async function cancelBusinessBookingAsCustomer(
   return { status: "cancelled" };
 }
 
-type StepRow = {
-  index: number;
-  kind: "busy" | "processing";
-  startTime: Date;
-  endTime: Date;
-  serviceId: number | null;
-  serviceName: string;
-};
-
-/** The booking's own step copy as engine steps (serviceRef = the row's index), in index order. */
-function stepsFromCopy(rows: StepRow[]): ServiceStep[] {
-  return rows.map((row) => ({
-    kind: row.kind,
-    minutes: Math.round((row.endTime.getTime() - row.startTime.getTime()) / MINUTE_MS),
-    serviceRef: String(row.index),
-  }));
-}
-
 /**
  * The booking's status, start and step copy (index order); the move reads it again under the lock. Flowko U28:
  * a booking that has ended (endTime ≤ now) is booking_not_active (R6), checked again under the lock.
@@ -349,15 +329,10 @@ async function moveInTx(
   const end = target.start + totalMinutes(steps) * MINUTE_MS;
   // Flowko U30: R6 — the booking's own busy steps are in Google as its own events; they are not external busy time
   // (unless Google could not be read: then the whole day stands in for the failure and stays as it is).
-  const ownBusy = busyIntervals(
-    rows.map((row) => ({
-      index: row.index,
-      kind: row.kind,
-      start: row.startTime.getTime(),
-      end: row.endTime.getTime(),
-    }))
-  );
-  const googleBusy = target.googleUnavailable ? target.googleBusy : subtract(target.googleBusy, ownBusy);
+  const googleBusy = withoutOwnGoogle(
+    { busy: target.googleBusy, unavailable: target.googleUnavailable },
+    rows
+  ).busy;
   if (end > target.dayEnd) throw new FlowkoBusinessError("bad_booking");
 
   // W3 under the lock, the booking itself left out.

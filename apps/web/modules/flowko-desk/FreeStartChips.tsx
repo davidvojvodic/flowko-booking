@@ -15,13 +15,19 @@ export function FreeStartChips(props: {
   /** The sheet's current time ("HH:mm"): its chip shows pressed. */
   value: string;
   onPick: (time: string) => void;
+  /** Flowko U32a: the booking being moved; its own time then counts as free. */
+  movingBookingId?: number;
 }) {
   const { t } = useLocale();
   // A half-typed date in the sheet would be refused by the route: ask only with a real date.
   const enabled =
     props.serviceIds.length > 0 && props.memberId !== null && localDateSchema.safeParse(props.date).success;
   const query = trpc.viewer.flowko.bookings.freeStarts.useQuery(
-    { date: props.date, serviceIds: props.serviceIds },
+    {
+      date: props.date,
+      serviceIds: props.serviceIds,
+      ...(props.movingBookingId !== undefined && { movingBookingId: props.movingBookingId }),
+    },
     { enabled, staleTime: 15_000 }
   );
   const worker = enabled ? query.data?.workers.find((w) => w.memberId === props.memberId) : undefined;

@@ -10,7 +10,14 @@ const serviceIdsSchema = z.array(idSchema).min(1).max(5);
 const startSchema = z.string().datetime();
 const actorMemberIdSchema = idSchema.nullish();
 
-export const ZFreeStartsInput = z.object({ date: localDateSchema, serviceIds: serviceIdsSchema }).strict();
+export const ZFreeStartsInput = z
+  .object({
+    date: localDateSchema,
+    serviceIds: serviceIdsSchema,
+    // Flowko U32a: the booking being moved; it and its own Google events are left out.
+    movingBookingId: idSchema.optional(),
+  })
+  .strict();
 export type TFreeStartsInput = z.infer<typeof ZFreeStartsInput>;
 
 export const ZCreateBookingInput = z
