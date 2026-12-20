@@ -482,7 +482,10 @@ describe("desk input schemas (Flowko U28)", () => {
     expect(ok({ name: "Ana", email: "e".repeat(255) })).toBe(false);
     expect(ok({ name: "Ana", phone: "1".repeat(33) })).toBe(false);
     expect(ok({ name: "Ana", noContact: true })).toBe(false);
-    expect(ok({ email: "ana@example.si" })).toBe(false);
+    // Left out = unchanged, null = removed.
+    expect(ok({ email: "ana@example.si" })).toBe(true);
+    expect(ok({ phone: null })).toBe(true);
+    expect(ok({ name: null })).toBe(false);
   });
 
   it("create customer caps (R17): name 80, e-mail 254, phone 32; one over fails", () => {

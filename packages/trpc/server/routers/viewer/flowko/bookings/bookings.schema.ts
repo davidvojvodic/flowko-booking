@@ -77,13 +77,14 @@ export const ZNoShowInput = z
   .strict();
 export type TNoShowInput = z.infer<typeof ZNoShowInput>;
 
-// Flowko U32d: the customer's details as they should be from now on (the caps of `create`); an empty contact is removed.
+// Flowko U32d: the customer's details to change (the caps of `create`): one left out stays as stored, null or an empty
+// contact is removed.
 export const ZCorrectInput = z
   .object({
     bookingId: idSchema,
     customer: z
       .object({
-        name: z.string().max(80),
+        name: z.string().max(80).optional(),
         email: z.string().max(254).nullish(),
         phone: z.string().max(32).nullish(),
       })

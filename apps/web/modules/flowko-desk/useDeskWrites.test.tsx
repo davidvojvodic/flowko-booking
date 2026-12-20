@@ -293,6 +293,7 @@ describe("useDeskWrites (U28 R9, R13)", () => {
   it("deskErrorCode reads the Flowko code, then the tRPC code", () => {
     expect(deskErrorCode(trpcError("worker_locked"))).toBe("worker_locked");
     expect(deskErrorCode(trpcError("Rate limit", "TOO_MANY_REQUESTS"))).toBe("TOO_MANY_REQUESTS");
+    expect(deskErrorCode(trpcError("UNAUTHORIZED", "UNAUTHORIZED"))).toBe("UNAUTHORIZED"); // Flowko U32c
     expect(deskErrorCode(new Error("nope"))).toBe("unknown");
     expect(deskErrorCode(null)).toBe("unknown");
   });

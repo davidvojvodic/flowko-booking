@@ -272,24 +272,44 @@ describe("correctBusinessCustomer (U32d)", () => {
 
   it("a cleared contact's key is gone from the answers", async () => {
     await correct(f.users.olga, f.ana, { ...MARIJA, email: "marija@example.com" });
-    await correct(f.users.olga, f.ana, { name: "Marija Novak", phone: "", email: "marija@example.com" });
+    await correct(f.users.olga, f.ana, { phone: "" });
     const onlyEmail = await stored(f.ana);
     expect(onlyEmail).toMatchObject({ phone: null, email: "marija@example.com" });
     expect(onlyEmail.responses).toEqual({ name: "Marija Novak", email: "marija@example.com" });
 
-    await correct(f.users.olga, f.ana, MARIJA);
+    await correct(f.users.olga, f.ana, { phone: MARIJA.phone, email: null });
     const onlyPhone = await stored(f.ana);
     expect(onlyPhone.responses).toEqual({ name: "Marija Novak", attendeePhoneNumber: "+38641123456" });
     expect(onlyPhone.email).toMatch(/@sms\.cal\.com$/);
   });
 
+  it("a field left out stays as stored: an old view that changes one field overwrites nothing newer", async () => {
+    await correct(f.users.olga, f.ana, { email: "nova@example.com" });
+    const { uid } = await stored(f.ana);
+    await correct(f.users.rok, f.ana, { name: "Marija N." });
+    await correct(f.users.rok, f.ana, { phone: "031 555 666" });
+    expect(await stored(f.ana)).toMatchObject({
+      uid,
+      title: "Barvanje med Ana in Marija N.",
+      name: "Marija N.",
+      phone: "+38631555666",
+      email: "nova@example.com",
+      responses: { name: "Marija N.", email: "nova@example.com", attendeePhoneNumber: "+38631555666" },
+    });
+    expect((await corrections(f.ana)).map((a) => a.details)).toEqual([
+      { corrected: ["email"] },
+      { corrected: ["name"] },
+      { corrected: ["phone"] },
+    ]);
+  });
+
   it("clearing both contacts is refused; a name-only customer keeps the placeholder when the name changes", async () => {
-    await expectCode(correct(f.users.olga, f.ana, { name: "Marija Novak" }), "bad_customer");
+    await expectCode(correct(f.users.olga, f.ana, { phone: null }), "bad_customer");
     expect(await stored(f.ana)).toMatchObject({ phone: "+38641123456" });
     expect(await corrections(f.ana)).toEqual([]);
 
     const before = await stored(f.bor);
-    await correct(f.users.olga, f.bor, { name: "Jan Kos", phone: null, email: null });
+    await correct(f.users.olga, f.bor, { name: "Jan Kos" });
     expect(await stored(f.bor)).toEqual({
       ...before,
       name: "Jan Kos",

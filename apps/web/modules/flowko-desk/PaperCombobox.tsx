@@ -1,7 +1,8 @@
 // Flowko U32c: a text cell of „Prepis iz zvezka“ with a list below it (services, earlier customers). Focus stays in the
 // text; the arrows move through the list, Enter or Tab takes the marked row, Escape closes it. With `firstIsActive` a
 // typed text marks the first row by itself (services); without it nothing is taken unless the desk marks it (customers:
-// what is typed always wins). Enter with no marked row is the line's Enter.
+// what is typed always wins). Enter with no marked row is the line's Enter. A row that was marked and is gone because the
+// list changed is never skipped silently: Enter and Tab then do nothing until the list is there, and once more after it.
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -17,6 +18,10 @@ export function PaperCombobox(props: {
   value: string;
   options: PaperOption[];
   firstIsActive?: boolean;
+  /** The list for the text is on its way. */
+  loading?: boolean;
+  /** Which capitals a tablet's keyboard makes by itself. */
+  capitals: "off" | "words";
   placeholder?: string;
   maxLength?: number;
   invalid: boolean;
@@ -40,6 +45,8 @@ export function PaperCombobox(props: {
   const shown = open && options.length > 0;
   const marked = options.findIndex((o) => o.key === markedKey);
   const active = !shown ? -1 : marked >= 0 ? marked : props.firstIsActive && value.trim() !== "" ? 0 : -1;
+
+  const markGone = open && markedKey !== null && marked < 0;
 
   useEffect(() => {
     if (active >= 0) listRef.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
@@ -65,15 +72,19 @@ export function PaperCombobox(props: {
       const from = active < 0 && event.key === "ArrowUp" ? 0 : active;
       const step = event.key === "ArrowDown" ? 1 : -1;
       setMarkedKey(options[(from + step + options.length) % options.length].key);
+    } else if (markGone && (event.key === "Enter" || event.key === "Tab")) {
+      event.preventDefault();
+      if (!props.loading) setMarkedKey(null);
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (active >= 0) pickActive();
       else props.onEnter();
     } else if (event.key === "Tab") {
       pickActive();
-    } else if (event.key === "Escape" && shown) {
+    } else if (event.key === "Escape" && (shown || markGone)) {
       event.preventDefault();
       setOpen(false);
+      setMarkedKey(null);
     }
   };
 
@@ -91,6 +102,8 @@ export function PaperCombobox(props: {
         aria-invalid={props.invalid || undefined}
         aria-describedby={props.describedBy}
         autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize={props.capitals}
         spellCheck={false}
         placeholder={props.placeholder}
         maxLength={props.maxLength}

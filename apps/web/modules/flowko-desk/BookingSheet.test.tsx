@@ -298,7 +298,7 @@ describe("BookingSheet customer section (U28b B2)", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Marija Novak/ }, { timeout: 2000 }));
     const card = screen.getByTestId("desk-customer-card");
     expect(card.textContent).toContain("Marija Novak");
-    expect(card.textContent).toContain("+38641123456");
+    expect(card.textContent).toContain("041 123 456");
     expect(card.textContent).toContain("marija@example.com");
     expect(screen.queryByLabelText("Ime ali telefon")).toBeNull();
     expect(customerFields()).toEqual([null, null, null]);
@@ -569,9 +569,9 @@ describe("BookingSheet re-enter with another worker (U28 R12)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Zamenjaj" }));
     fireEvent.change(field("Ime ali telefon"), { target: { value: "Ana" } });
     fireEvent.click(screen.getByRole("button", { name: "Nova stranka" }));
-    expect(screen.getByText("Stranka ne prejme sporočil in opomnika.")).toBeInTheDocument();
+    expect(screen.getByText("Stranka ne prejme niti sporočil niti opomnika.")).toBeInTheDocument();
     fireEvent.change(field("Telefon"), { target: { value: "041 12" } });
-    expect(screen.queryByText("Stranka ne prejme sporočil in opomnika.")).toBeNull();
+    expect(screen.queryByText("Stranka ne prejme niti sporočil niti opomnika.")).toBeNull();
     save();
     await waitFor(() => expect(deskTrpc.create).toHaveBeenCalledTimes(1));
     expect(deskTrpc.create.mock.calls[0][0].customer).toEqual({ name: "Ana", phone: "041 12", email: null });

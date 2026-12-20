@@ -25,8 +25,11 @@ export type CustomerText =
 const NAME_MAX = 80;
 // The constructor form: the es5 tsconfig target refuses a `u` literal.
 const LETTER = new RegExp("\\p{L}", "u");
-/** Digits with the usual phone separators between them; starts with +, ( or a digit and ends with a digit. */
-const DIGIT_RUN = /[+(]{0,2}\d(?:[\d\s\-()/.]*\d)?/g;
+/** Digits with the usual phone separators between them; starts with +, ( or a digit and ends with a digit and its
+ * punctuation. */
+const DIGIT_RUN = /[+(]{0,2}\d(?:[\d\s\-()/.]*\d)?[.,;:]*/g;
+/** A phone number has begun: 0, + or ( at the start of a word. */
+const PHONE_START = /(?:^|\s)[0+(]/;
 const emailSchema = z.string().email().max(254);
 
 const digitsIn = (text: string) => text.replace(/\D/g, "").length;
@@ -36,10 +39,25 @@ function phoneIn(run: string): string | null {
   return parsed?.isValid() ? parsed.number : null;
 }
 
+/** „(041 123 456“ opens a bracket that closes outside the number; it stays, to be removed as a pair. */
+const openBracket = (run: string) => (run.split("(").length > run.split(")").length ? "(" : "");
+
+/** What is left of the text without its phone and e-mail: no empty or single brackets, no separators at the ends. */
+function tidyName(text: string): string {
+  const name = text
+    .replace(/\s+/g, " ")
+    .replace(/[\s,;:]+(?=[)\]])/g, "")
+    .replace(/([([])\s+/g, "$1")
+    .replace(/\(\)|\[\]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,;:\-–/]+|[\s,;:\-–/([]+$/g, "");
+  return /[([]/.test(name) ? name : name.replace(/[)\]]/g, "").trim();
+}
+
 /**
  * „Ana Novak 041 123 456“ → name and phone; „Ana ana@example.com“ → name and e-mail. One or two digits belong to the
- * name („Ana 2“); from three on they are a phone number, which must be a whole valid one, so a half-typed number
- * never ends as „no contact“. The phone rules are the server's (customer.ts).
+ * name („Ana 2“), unless they begin as a phone number does („Ana 04“); from three on they are a phone number. It must
+ * be a whole valid one, so a half-typed number never ends as „no contact“. The phone rules are the server's (customer.ts).
  */
 export function parseCustomerText(text: string): CustomerText {
   const words = text.split(/\s+/).filter(Boolean);
@@ -49,21 +67,27 @@ export function parseCustomerText(text: string): CustomerText {
   let rest = words.filter((w) => !w.includes("@")).join(" ");
 
   const phones: Array<string | null> = [];
-  rest = rest.replace(DIGIT_RUN, (run) => {
-    if (digitsIn(run) < 3) return run;
+  rest = rest.replace(DIGIT_RUN, (text) => {
+    const run = text.replace(/[.,;:]+$/, "");
+    const bracket = openBracket(run);
+    if (digitsIn(run) < 3) {
+      if (!PHONE_START.test(run)) return text;
+      phones.push(null);
+      return ` ${bracket}`;
+    }
     const phone = phoneIn(run);
     if (phone) {
       phones.push(phone);
-      return " ";
+      return ` ${bracket}`;
     }
     // „Ana 2 041 123 456“: a short number in front belongs to the name when the rest is a whole phone number.
     const short = /^(\d{1,2})\s+(.+)$/.exec(run);
     const after = short ? phoneIn(short[2]) : null;
     phones.push(after);
-    return short && after ? `${short[1]} ` : " ";
+    return short && after ? `${short[1]} ${bracket}` : ` ${bracket}`;
   });
 
-  const name = rest.replace(/\s+/g, " ").replace(/^[\s,;:\-–/]+|[\s,;:\-–/]+$/g, "");
+  const name = tidyName(rest);
   if (phones.length > 1 || phones[0] === null) return { ok: false, problem: "bad_phone", name };
   const email = emails[0] ?? null;
   if (
@@ -86,7 +110,8 @@ const plain = (text: string) =>
     .replace(/đ/g, "d")
     .trim();
 
-/** The services this worker does whose name has every typed word (č š ž optional); names that begin with it first. */
+/** The services this worker does whose name has every typed word (č š ž optional); the name that is the text
+ * first, then those that begin with it. */
 export function matchServices<S extends { name: string; workerMemberIds: number[] }>(
   text: string,
   services: S[],
@@ -97,8 +122,17 @@ export function matchServices<S extends { name: string; workerMemberIds: number[
   const found = services.filter(
     (s) => s.workerMemberIds.includes(memberId) && words.every((w) => plain(s.name).includes(w))
   );
-  const first = found.filter((s) => plain(s.name).startsWith(query));
-  return [...first, ...found.filter((s) => !first.includes(s))];
+  const rank = (s: S) => (plain(s.name) === query ? 0 : plain(s.name).startsWith(query) ? 1 : 2);
+  return found.sort((a, b) => rank(a) - rank(b));
+}
+
+/** The one service the text can only mean: the only match, or the one with exactly this name. */
+export function onlyService<S extends { name: string }>(text: string, matches: S[]): S | undefined {
+  const query = plain(text);
+  if (query === "") return undefined;
+  const same = matches.filter((s) => plain(s.name) === query);
+  const named = same.length > 0 ? same : matches;
+  return named.length === 1 ? named[0] : undefined;
 }
 
 type Contact = { name: string; phone?: string | null; email?: string | null };

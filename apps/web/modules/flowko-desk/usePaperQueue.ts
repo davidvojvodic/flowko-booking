@@ -2,7 +2,7 @@
 // in page order (the server then sees the earlier lines of the same page), while the desk types on. The last line is
 // always the one to type in: a line that is sent gets a new empty one after it at once. A warning or an error stays on
 // its own line and the others go on; any change makes it a draft again. Only `confirm` sends the override.
-// A lost answer (code "unknown") may have been saved: the day is read at once and before every retry, and the same
+// A lost answer (code "unknown", or none for 45 s) may have been saved: the day is read at once and before every retry, and the same
 // appointment there makes the line saved. Until that is clear the line cannot be changed, only retried or removed.
 // Each line keeps the `create` of the moment it was sent, so it is recorded for the person chosen at that moment.
 // The lines belong to one page (date and worker). A page with open lines stays, whatever the desk shows meanwhile
@@ -37,6 +37,16 @@ export type PaperLineData = PaperCells & {
   message?: string;
 };
 
+/** A save or a read of the day that has not answered by then counts as a lost answer. */
+const ANSWER_MS = 45_000;
+const orAfter = <T>(answer: Promise<T>, late: T): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(late), ANSWER_MS);
+  });
+  return Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
+};
+
 /** What becomes of a line; its typed cells stay. */
 type LineChange = Partial<PaperLineData> & Pick<PaperLineData, "state">;
 type Waiting = { id: number; payload: PaperPayload; create: DeskWrites["create"]; answerLost: boolean };
@@ -69,6 +79,8 @@ export type PaperQueue = {
   lines: PaperLineData[];
   saved: number;
   open: number;
+  /** Lines are open and all of them are on their way: nothing to ask yet. */
+  settling: boolean;
   edit: (id: number, cells: Partial<PaperCells>) => void;
   /** False = not taken: the line is on its way, saved, or its answer was lost. */
   submit: (id: number, payload: PaperPayload) => boolean;
@@ -115,13 +127,17 @@ export function usePaperQueue(props: {
   };
 
   const readDay = () =>
-    Promise.resolve()
-      .then(() => latest.current.readDay())
-      .catch(() => null);
+    orAfter(
+      Promise.resolve()
+        .then(() => latest.current.readDay())
+        .catch(() => null),
+      null
+    );
 
   /** One save with its look at the day; what the line becomes. */
   async function save({ payload, create, answerLost }: Waiting): Promise<LineChange> {
-    const unclear: LineChange = { state: "error", payload, code: "unknown", message: "something_went_wrong" };
+    const unknown = (message: string): LineChange => ({ state: "error", payload, code: "unknown", message });
+    const unclear = unknown("flowko_desk_paper_unclear");
     if (answerLost) {
       const bookings = await readDay();
       // Not known whether it is there: sending it again could double it.
@@ -129,14 +145,19 @@ export function usePaperQueue(props: {
       if (isAlreadySaved(bookings, payload)) return { state: "saved" };
     }
     const { end: _end, ...input } = payload;
-    const outcome = await create(input, { toasts: "none", refresh: false });
+    const outcome = await orAfter(create(input, { toasts: "none", refresh: false }), {
+      kind: "error",
+      code: "unknown",
+      message: "something_went_wrong",
+    });
     if (outcome.kind === "done") return { state: "saved" };
     const lost = outcome.kind === "error" && outcome.code === "unknown";
     // The day is fresh before „Vseeno shrani“ shows. After a lost answer any refusal can be the first try itself.
     if (lost || answerLost || outcome.kind === "confirm") {
       const bookings = await readDay();
       if ((lost || answerLost) && bookings && isAlreadySaved(bookings, payload)) return { state: "saved" };
-      if (lost || (answerLost && !bookings)) return unclear;
+      if ((lost || answerLost) && !bookings) return unclear;
+      if (lost) return unknown(outcome.message);
     }
     if (outcome.kind === "confirm") {
       const { problems, googleUnavailable } = outcome;
@@ -179,13 +200,15 @@ export function usePaperQueue(props: {
     return true;
   }
 
+  const open = sheet.lines.filter(isOpen);
   const lineOf = (id: number) => current().lines.find((l) => l.id === id);
 
   return {
     page: sheet.page,
     lines: sheet.lines,
     saved: sheet.lines.filter((l) => l.state === "saved").length,
-    open: sheet.lines.filter(isOpen).length,
+    open: open.length,
+    settling: open.length > 0 && open.every((l) => l.state === "saving"),
     edit: (id, cells) => {
       const line = lineOf(id);
       if (line && !isLocked(line)) replace(current(), id, { state: "draft", ...cells });

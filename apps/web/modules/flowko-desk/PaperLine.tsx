@@ -6,7 +6,13 @@ import type { KeyboardEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { DeskService } from "@calcom/features/flowkoBusiness/desk";
-import { matchServices, parseCustomerText, parseTimeText } from "@calcom/lib/flowkoBusiness/paperEntry";
+import {
+  matchServices,
+  onlyService,
+  parseCustomerText,
+  parseTimeText,
+} from "@calcom/lib/flowkoBusiness/paperEntry";
+import { printPhone } from "@calcom/lib/flowkoBusiness/printDay";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import { useDebounce } from "@calcom/lib/hooks/useDebounce";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -34,9 +40,15 @@ const CUSTOMER_MESSAGE = {
 const RETRY_CODES: ReadonlyArray<PaperLineData["code"]> = [
   "unknown",
   "TOO_MANY_REQUESTS",
+  "UNAUTHORIZED",
   "needs_actor",
   "forbidden",
 ];
+/** Codes whose usual text does not fit a line. */
+const PAPER_MESSAGE: Partial<Record<NonNullable<PaperLineData["code"]>, string>> = {
+  duplicate_time: "flowko_desk_paper_duplicate",
+  UNAUTHORIZED: "flowko_desk_paper_signed_out",
+};
 /** The name, a phone and an e-mail together; the server's own caps are checked when the line is read. */
 const MAX_CUSTOMER_TEXT = 380;
 
@@ -71,13 +83,14 @@ function readLine(
   };
 }
 
-/** The customer as understood: „Ana Novak +38641123456“ or „Ana Brez kontakta“. */
+/** The customer as understood: „Ana Novak 041 123 456“ or „Ana Brez kontakta“. */
 function CustomerRead(props: { text: string; withName: boolean }) {
   const { t } = useLocale();
   const customer = parseCustomerText(props.text);
   if (!customer.ok) return null;
   const { name, phone, email } = customer;
-  const tags = phone || email ? [phone, email].filter(Boolean) : [t("flowko_desk_no_contact")];
+  const tags =
+    phone || email ? [phone && printPhone(phone), email].filter(Boolean) : [t("flowko_desk_no_contact")];
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {(props.withName || phone || email) && <span className="break-words">{name}</span>}
@@ -95,7 +108,7 @@ export function PaperLine(props: {
   line: PaperLineData;
   /** The line to type in: it cannot be removed. */
   last: boolean;
-  /** A new number above 0 puts the focus into the time cell. */
+  /** A new number above 0 puts the focus into the first empty cell. */
   focusKey: number;
   memberId: number;
   date: string;
@@ -117,7 +130,19 @@ export function PaperLine(props: {
   const [inCustomer, setInCustomer] = useState(false);
 
   useEffect(() => {
-    if (focusKey > 0) timeRef.current?.focus();
+    if (focusKey === 0) return;
+    const { time, serviceIds, serviceText, customer } = line;
+    const empty =
+      time.trim() === ""
+        ? timeRef
+        : serviceIds.length === 0 && serviceText.trim() === ""
+          ? serviceRef
+          : customer.trim() === ""
+            ? customerRef
+            : timeRef;
+    empty.current?.focus();
+    // Only a new number moves the focus, never a typed letter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey]);
 
   // Earlier customers: asked by the typed name (or a number alone) while the cell has the focus; a name with its
@@ -142,6 +167,13 @@ export function PaperLine(props: {
   const edit = (cells: Partial<PaperCells>) => {
     setError(null);
     props.onEdit(cells);
+  };
+  /** Left by a tap, the text becomes the service it can only mean; a mistake shown in another cell stays. */
+  const leaveServices = () => {
+    const only = onlyService(line.serviceText, offered);
+    if (!only) return;
+    setError((shown) => (shown?.cell === "service" ? null : shown));
+    props.onEdit({ serviceIds: [...line.serviceIds, only.id], serviceText: "" });
   };
   const enter = () => {
     const minutes = chosen.reduce((sum, s) => sum + s.totalMinutes, 0);
@@ -178,7 +210,8 @@ export function PaperLine(props: {
     line.state === "warning"
       ? problemLines(line.problems ?? [], line.googleUnavailable ?? false, stepNamesOf(chosen), timeZone, t)
       : [];
-  const reason = line.code === "duplicate_time" ? "flowko_desk_paper_duplicate" : line.message;
+  const unclear = line.message === "flowko_desk_paper_unclear";
+  const reason = (line.code && PAPER_MESSAGE[line.code]) ?? line.message;
   const cellClass = "border-subtle border align-top";
 
   return (
@@ -211,6 +244,9 @@ export function PaperLine(props: {
               aria-invalid={error?.cell === "time" || undefined}
               aria-describedby={error?.cell === "time" ? `${id}-error` : undefined}
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               maxLength={5}
               value={line.time}
               className={classNames(PAPER_INPUT_CLASS, "tabular-nums")}
@@ -240,7 +276,7 @@ export function PaperLine(props: {
                     <button
                       type="button"
                       tabIndex={-1}
-                      aria-label={`${t("remove")}: ${s.name}`}
+                      aria-label={label(`${t("remove")}: ${s.name}`)}
                       onClick={() => {
                         edit({ serviceIds: line.serviceIds.filter((serviceId) => serviceId !== s.id) });
                         serviceRef.current?.focus();
@@ -256,6 +292,7 @@ export function PaperLine(props: {
               value={line.serviceText}
               options={offered.map((s) => ({ key: String(s.id), label: s.name }))}
               firstIsActive
+              capitals="off"
               invalid={error?.cell === "service"}
               describedBy={describedBy("service")}
               inputRef={serviceRef}
@@ -263,6 +300,7 @@ export function PaperLine(props: {
               onChange={(serviceText) => edit({ serviceText })}
               onPick={(key) => edit({ serviceIds: [...line.serviceIds, Number(key)], serviceText: "" })}
               onEnter={enter}
+              onFocusChange={(focused) => !focused && leaveServices()}
               onKey={serviceKeys}>
               {cellError("service")}
             </PaperCombobox>
@@ -274,8 +312,12 @@ export function PaperLine(props: {
               options={customers.map((c) => ({
                 key: customerKey(c),
                 label: c.name,
-                hint: [c.phone, c.email].filter(Boolean).join(" · ") || t("flowko_desk_no_contact"),
+                hint:
+                  [c.phone && printPhone(c.phone), c.email].filter(Boolean).join(" · ") ||
+                  t("flowko_desk_no_contact"),
               }))}
+              loading={lookup.isFetching}
+              capitals="words"
               placeholder={t("flowko_desk_paper_customer_placeholder")}
               invalid={error?.cell === "customer"}
               describedBy={describedBy("customer")}
@@ -294,10 +336,11 @@ export function PaperLine(props: {
         </>
       )}
       <td className={classNames(cellClass, "px-2 py-2.5")}>
-        {/* Read out as one: which line, then what became of it. */}
+        {/* Read out as one: which appointment, then what became of it. Not the line's number: a removed line changes
+            the others' numbers, and each would be read out again. */}
         <div aria-live="polite" aria-atomic="true" className="break-words">
           {line.state !== "draft" && (
-            <span className="sr-only">{`${t("flowko_desk_paper_line", { number: props.number })} `}</span>
+            <span className="sr-only">{`${parseTimeText(line.time) ?? line.time} ${customer.name}: `}</span>
           )}
           {line.state === "saving" && <span className="text-subtle">{t("flowko_desk_paper_saving")}</span>}
           {line.state === "saved" && (
@@ -308,20 +351,24 @@ export function PaperLine(props: {
           ))}
           {line.state === "error" && (
             <p>
-              {t("flowko_desk_paper_failed")}
-              {reason ? `. ${t(reason)}` : ""}
+              {!unclear && t("flowko_desk_paper_failed")}
+              {reason ? `${unclear ? "" : ". "}${t(reason)}` : ""}
             </p>
           )}
         </div>
         {!sent && !props.last && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {line.state === "warning" && (
-              <Button color="secondary" size="sm" onClick={props.onConfirm}>
+              <Button
+                color="secondary"
+                size="sm"
+                aria-label={label(t("flowko_desk_confirm_save"))}
+                onClick={props.onConfirm}>
                 {t("flowko_desk_confirm_save")}
               </Button>
             )}
             {line.state === "error" && RETRY_CODES.includes(line.code) && (
-              <Button color="secondary" size="sm" onClick={props.onRetry}>
+              <Button color="secondary" size="sm" aria-label={label(t("try_again"))} onClick={props.onRetry}>
                 {t("try_again")}
               </Button>
             )}
@@ -330,7 +377,7 @@ export function PaperLine(props: {
               size="sm"
               variant="icon"
               StartIcon="trash-2"
-              aria-label={t("flowko_desk_paper_remove")}
+              aria-label={label(t("flowko_desk_paper_remove"))}
               onClick={props.onRemove}
             />
           </div>

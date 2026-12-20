@@ -107,7 +107,7 @@ describe("CustomerCard (U28b B2)", () => {
     render(<CustomerCard customer={marija} onChange={onChange} />);
     const card = screen.getByTestId("desk-customer-card");
     expect(card.textContent).toContain("Marija Novak");
-    expect(card.textContent).toContain("+38641123456");
+    expect(card.textContent).toContain("041 123 456");
     expect(card.textContent).toContain("marija@example.com");
     fireEvent.click(screen.getByRole("button", { name: "Zamenjaj" }));
     expect(onChange).toHaveBeenCalled();

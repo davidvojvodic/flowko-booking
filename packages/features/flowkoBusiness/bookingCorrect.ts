@@ -21,7 +21,7 @@ import {
   runGoogleSync,
   type WriterDeps,
 } from "./bookingWriter";
-import { type Customer, parseCustomer } from "./customer";
+import { parseCustomer } from "./customer";
 import { type FlowkoDb, withFlowkoTx } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { type BusinessBookingRef, businessBookingById } from "./mirror";
@@ -30,18 +30,18 @@ type Tx = Prisma.TransactionClient;
 
 const MINUTE_MS = 60_000;
 
-/** The three fields as they should be from now on; an empty contact is removed. */
+/** Only the fields to change: one left out stays as stored, an empty contact is removed. */
 export type CorrectCustomerInput = ActorRef & {
   bookingId: number;
-  customer: { name: string; phone?: string | null; email?: string | null };
+  customer: { name?: string; phone?: string | null; email?: string | null };
 };
 export type CorrectedField = "name" | "phone" | "email";
 
 type CorrectWrite = {
   ref: BusinessBookingRef;
-  customer: Customer;
-  /** The stored title with the new name; used only when the name changed. */
-  title: string;
+  customer: CorrectCustomerInput["customer"];
+  /** The stored title with the new name; null when no name was given. */
+  title: string | null;
   actor: { memberId: number; name: string };
   actorUserId: number;
 };
@@ -103,7 +103,9 @@ async function correctInTx(tx: Tx, write: CorrectWrite): Promise<{ previousUid?:
 
   const storedEmail = isSmsCalEmail(attendee.email) ? null : attendee.email;
   const storedPhone = attendee.phoneNumber || null;
-  const next = { ...customer };
+  // What was left out is filled in from the row just read, never from what a desk showed some time ago.
+  const { name = attendee.name, phone = storedPhone, email = storedEmail } = customer;
+  const next = parseCustomer({ name, phone, email, noContact: isBlank(phone) && isBlank(email) });
   if (next.email === null && next.phone === null) {
     // Only a customer who has a name only may stay without a contact; the booking keeps its own placeholder.
     if (storedEmail !== null || storedPhone !== null) throw new FlowkoBusinessError("bad_customer");
@@ -111,7 +113,7 @@ async function correctInTx(tx: Tx, write: CorrectWrite): Promise<{ previousUid?:
   }
 
   const corrected: CorrectedField[] = [];
-  if (next.name !== attendee.name) corrected.push("name");
+  if (customer.name !== undefined && next.name !== attendee.name) corrected.push("name");
   if (next.phone !== storedPhone) corrected.push("phone");
   if (next.email !== (storedEmail?.toLowerCase() ?? null)) corrected.push("email");
   if (corrected.length === 0) return null;
@@ -123,7 +125,7 @@ async function correctInTx(tx: Tx, write: CorrectWrite): Promise<{ previousUid?:
     where: { id: ref.bookingId, status: BookingStatus.ACCEPTED },
     data: {
       responses: { ...answers, ...customerResponses(next) },
-      ...(corrected.includes("name") && { title: write.title }),
+      ...(corrected.includes("name") && write.title !== null && { title: write.title }),
       ...(newUid && { uid: short().generate() }),
     },
   });
@@ -148,9 +150,10 @@ async function correctInTx(tx: Tx, write: CorrectWrite): Promise<{ previousUid?:
 
 /**
  * Corrects the customer of one appointment; the customer's other appointments stay. Order: act access (missing =
- * foreign = forbidden) → business booking (else not_business_booking) → actor (W6) → the customer rules of a new
- * appointment (else bad_customer; without any contact only when there was none) → transaction: ACCEPTED (else
- * booking_not_active), the writes. The same values again: success without a write.
+ * foreign = forbidden) → business booking (else not_business_booking) → actor (W6) → transaction: ACCEPTED (else
+ * booking_not_active), the customer rules of a new appointment on the stored details with the given fields in place
+ * (else bad_customer; without any contact only when there was none), the writes. The same values again: success
+ * without a write.
  */
 export async function correctBusinessCustomer(
   db: FlowkoDb,
@@ -164,9 +167,8 @@ export async function correctBusinessCustomer(
   if (!ref) throw new FlowkoBusinessError("not_business_booking");
   if (ref.businessId !== access.businessId) throw new FlowkoBusinessError("forbidden");
   const actor = await resolveActor(db, access, input.actorMemberId);
-  const { name, phone, email } = input.customer;
-  const customer = parseCustomer({ name, phone, email, noContact: isBlank(phone) && isBlank(email) });
-  const title = await titleFor(db, ref, customer.name);
+  const { customer } = input;
+  const title = customer.name === undefined ? null : await titleFor(db, ref, customer.name.trim());
 
   const written = await withFlowkoTx(db, (tx) =>
     correctInTx(tx, { ref, customer, title, actor, actorUserId })

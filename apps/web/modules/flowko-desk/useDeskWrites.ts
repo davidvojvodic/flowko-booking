@@ -30,6 +30,7 @@ export const DESK_WRITE_CODES = [
   "booking_not_started",
   "forbidden",
   "TOO_MANY_REQUESTS",
+  "UNAUTHORIZED", // Flowko U32c: the sign-in has expired; the copying screen has its own text
 ] as const;
 export type DeskWriteCode = (typeof DESK_WRITE_CODES)[number];
 
@@ -78,9 +79,9 @@ export type DeskWrites = {
     input: { bookingId: number; noShow: boolean },
     opts?: DeskWriteOptions
   ) => Promise<DeskWriteOutcome<Written>>;
-  /** Flowko U32d: the customer's details from now on; an empty contact is removed. */
+  /** Flowko U32d: only the customer's details to change; one left out stays, null removes a contact. */
   correct: (
-    input: { bookingId: number; customer: { name: string; phone: string | null; email: string | null } },
+    input: { bookingId: number; customer: { name?: string; phone?: string | null; email?: string | null } },
     opts?: DeskWriteOptions
   ) => Promise<DeskWriteOutcome<Written>>;
 };
@@ -98,7 +99,7 @@ export function deskErrorCode(error: unknown): DeskWriteCode | "unknown" {
 }
 
 const errorKey = (code: DeskWriteCode | "unknown") =>
-  code === "unknown" ? "something_went_wrong" : `flowko_desk_error_${code}`;
+  code === "unknown" || code === "UNAUTHORIZED" ? "something_went_wrong" : `flowko_desk_error_${code}`;
 
 const needsConfirm = (result: Written): result is NeedsConfirm => result.status === "needs_confirm";
 

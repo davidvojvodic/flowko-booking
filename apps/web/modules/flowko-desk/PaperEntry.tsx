@@ -17,6 +17,9 @@ import { PaperLine } from "./PaperLine";
 import { WorkerPicker } from "./WorkerPicker";
 import type { PaperQueue } from "./usePaperQueue";
 
+/** A second click within this time is the same click: the lines have moved under the pointer meanwhile. */
+const DOUBLE_CLICK_MS = 500;
+
 function PaperTable(props: {
   date: string;
   timeZone: string;
@@ -27,14 +30,34 @@ function PaperTable(props: {
 }) {
   const { t } = useLocale();
   const { queue } = props;
-  // Every save, „Vseeno shrani“ and removal goes on in the last line; an answer from the server never moves the focus.
+  // Enter goes on in the last line, a line's button in the cell that had the focus last (gone with its line: also in the
+  // last line). An answer from the server never moves the focus.
   const [focusKey, setFocusKey] = useState(props.focusFirst ? 1 : 0);
   const goOn = () => setFocusKey((key) => key + 1);
+  const lastCell = useRef<HTMLInputElement | null>(null);
+  const [backKey, setBackKey] = useState(0);
+  useEffect(() => {
+    if (backKey === 0) return;
+    if (lastCell.current?.isConnected) lastCell.current.focus();
+    else goOn();
+  }, [backKey]);
+  const clickedAt = useRef(0);
+  const onButton = (act: () => unknown) => {
+    if (Date.now() - clickedAt.current < DOUBLE_CLICK_MS) return;
+    clickedAt.current = Date.now();
+    act();
+    setBackKey((key) => key + 1);
+  };
   const head = "text-subtle px-2 pb-1 text-left text-xs font-semibold";
 
   return (
     <div>
-      <table aria-labelledby="flowko-desk-paper-title" className="w-full table-fixed border-collapse">
+      <table
+        aria-labelledby="flowko-desk-paper-title"
+        className="w-full table-fixed border-collapse"
+        onFocus={(e) => {
+          if (e.target instanceof HTMLInputElement) lastCell.current = e.target;
+        }}>
         <thead>
           <tr>
             <th scope="col" className={`${head} w-16`}>
@@ -69,16 +92,9 @@ function PaperTable(props: {
                 onSubmit={(payload) => {
                   if (queue.submit(line.id, payload)) goOn();
                 }}
-                onConfirm={() => {
-                  if (queue.confirm(line.id)) goOn();
-                }}
-                onRetry={() => {
-                  if (queue.retry(line.id)) goOn();
-                }}
-                onRemove={() => {
-                  queue.remove(line.id);
-                  goOn();
-                }}
+                onConfirm={() => onButton(() => queue.confirm(line.id))}
+                onRetry={() => onButton(() => queue.retry(line.id))}
+                onRemove={() => onButton(() => queue.remove(line.id))}
               />
             );
           })}
@@ -175,7 +191,8 @@ export function PaperEntry(props: {
               </>
             )}
           </div>
-          <div className="min-w-0">
+          {/* Stays beside a long table, under the page's own sticky heading. */}
+          <div data-testid="paper-day" className="min-w-0 lg:sticky lg:top-20 lg:self-start">
             <DayGrid
               view={view}
               date={date}

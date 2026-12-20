@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAlreadySaved, matchServices, parseCustomerText, parseTimeText } from "./paperEntry";
+import { isAlreadySaved, matchServices, onlyService, parseCustomerText, parseTimeText } from "./paperEntry";
 
 // Flowko U32c: what one line of „Prepis iz zvezka“ means. The examples are the ones agreed for the screen.
 
@@ -56,12 +56,30 @@ describe("parseCustomerText (U32c)", () => {
       "Ana 041123456 Ana.1990@Example.com",
       { name: "Ana", phone: "+38641123456", email: "ana.1990@example.com" },
     ],
+    ["Ana (041 123 456)", { name: "Ana", phone: "+38641123456", email: null }],
+    ["Ana [041 123 456]", { name: "Ana", phone: "+38641123456", email: null }],
+    ["Ana (041) 123 456", { name: "Ana", phone: "+38641123456", email: null }],
+    ["Ana 041.123.456.", { name: "Ana", phone: "+38641123456", email: null }],
+    ["Ana N. 041 123 456.", { name: "Ana N.", phone: "+38641123456", email: null }],
+    ["Ana (mama, 041 123 456)", { name: "Ana (mama)", phone: "+38641123456", email: null }],
+    [
+      "Ana (+386 41 123 456, ana@example.com)",
+      { name: "Ana", phone: "+38641123456", email: "ana@example.com" },
+    ],
+    ["Ana (041 123 456", { name: "Ana", phone: "+38641123456", email: null }],
+    ["Ana 041 123 456)", { name: "Ana", phone: "+38641123456", email: null }],
+    ["Ana 2.", { name: "Ana 2.", phone: null, email: null }],
   ])("splits %j", (text, customer) => {
     expect(parseCustomerText(text)).toEqual({ ok: true, ...customer });
   });
 
   it.each([
     ["Ana 041 12", "bad_phone"],
+    ["Ana 0", "bad_phone"],
+    ["Ana 04", "bad_phone"],
+    ["Ana (04", "bad_phone"],
+    ["Ana +38", "bad_phone"],
+    ["Ana 2 0", "bad_phone"],
     ["Ana 041", "bad_phone"],
     ["Ana 041 123 45", "bad_phone"],
     ["Ana 041 123 4567", "bad_phone"],
@@ -103,6 +121,27 @@ describe("matchServices (U32c)", () => {
 
   it("a name that begins with the letters comes first, then the list's own order", () => {
     expect(names("strizenje")).toEqual(["Striženje otrok", "Moško striženje", "Žensko striženje"]);
+  });
+
+  it("the whole name comes before a longer one that begins with it", () => {
+    const list = ["Feniranje", "Fen"].map((name) => ({ name, workerMemberIds: [1] }));
+    expect(matchServices("fen", list, 1).map((s) => s.name)).toEqual(["Fen", "Feniranje"]);
+    expect(matchServices("feni", list, 1).map((s) => s.name)).toEqual(["Feniranje"]);
+  });
+
+  it.each([
+    ["barv", "Barvanje"],
+    ["strizenje otrok", "Striženje otrok"],
+    ["stri", undefined],
+    ["xyz", undefined],
+    ["  ", undefined],
+  ])("%j left in the cell names one service or none: %s", (text, name) => {
+    expect(onlyService(text, matchServices(text, services, 2))?.name).toBe(name);
+  });
+
+  it("a whole name is that service, also beside a longer one", () => {
+    const list = ["Feniranje", "Fen"].map((name) => ({ name, workerMemberIds: [1] }));
+    expect(onlyService("fen", matchServices("fen", list, 1))?.name).toBe("Fen");
   });
 
   it("every typed word must be in the name, in any order", () => {

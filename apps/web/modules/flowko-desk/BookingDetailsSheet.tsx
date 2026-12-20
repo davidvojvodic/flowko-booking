@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import dayjs from "@calcom/dayjs";
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk";
+import { printPhone } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U32c
 import { localDateSchema, todayIn } from "@calcom/lib/flowkoBusiness/roster";
 import type { Ms } from "@calcom/lib/flowkoSalon";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
@@ -208,7 +209,7 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
             <p className="text-default text-sm">{booking.customer.name}</p>
             {booking.customer.phone && (
               <a className="text-default text-sm underline" href={`tel:${booking.customer.phone}`}>
-                {booking.customer.phone}
+                {printPhone(booking.customer.phone)}
               </a>
             )}
             {booking.customer.email && (

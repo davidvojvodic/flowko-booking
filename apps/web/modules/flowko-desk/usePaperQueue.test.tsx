@@ -2,7 +2,7 @@
 // types on, a problem stays on its own line, only „Vseeno shrani“ sends the override, a lost answer is looked up on
 // the day before anything is sent again, and a page with open lines is never swapped for another one.
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 
@@ -21,7 +21,7 @@ const overlap = (from: string, to: string): Outcome => ({
 });
 const warning = overlap("10:00", "10:30");
 const lost: Outcome = { kind: "error", code: "unknown", message: "something_went_wrong" };
-const refused = (code: "in_past" | "duplicate_time" | "TOO_MANY_REQUESTS"): Outcome => ({
+const refused = (code: "in_past" | "duplicate_time" | "TOO_MANY_REQUESTS" | "UNAUTHORIZED"): Outcome => ({
   kind: "error",
   code,
   message: `flowko_desk_error_${code}`,
@@ -229,7 +229,8 @@ describe("usePaperQueue (U32c)", () => {
       enter("Bor");
       await answer(lost);
       expect(states()).toEqual(["error", "saving", "draft"]);
-      expect(queue().lines[0].code).toBe("unknown");
+      // The day was read and it is not there, so „Ni shranjeno“ is right.
+      expect(queue().lines[0]).toMatchObject({ code: "unknown", message: "something_went_wrong" });
       await answer(done);
       log.length = 0;
       act(() => void queue().retry(id(1)));
@@ -288,9 +289,11 @@ describe("usePaperQueue (U32c)", () => {
       enter("Ana");
       await answer(lost);
       expect(states()).toEqual(["error", "draft"]);
+      const unclear = { code: "unknown", message: "flowko_desk_paper_unclear" };
+      expect(queue().lines[0]).toMatchObject(unclear);
       await act(async () => void queue().retry(id(1)));
       expect(states()).toEqual(["error", "draft"]);
-      expect(queue().lines[0]).toMatchObject({ code: "unknown", message: "something_went_wrong" });
+      expect(queue().lines[0]).toMatchObject(unclear);
       expect(create).toHaveBeenCalledTimes(1);
       day.bookings = [];
       await act(async () => void queue().retry(id(1)));
@@ -315,12 +318,63 @@ describe("usePaperQueue (U32c)", () => {
     });
   });
 
-  it("too many requests: the line stays and can be sent again; nothing needs to be looked up", async () => {
+  describe("no answer at all", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+    it("after 45 s a save is a lost answer: the day is read and the lines below go on", async () => {
+      vi.useFakeTimers();
+      const { create, enter, log, queue, states } = setup();
+      enter("Ana");
+      enter("Bor");
+      await pass(44_999);
+      expect(states()).toEqual(["saving", "saving", "draft"]);
+      await pass(1);
+      expect(states()).toEqual(["error", "saving", "draft"]);
+      expect(queue().lines[0]).toMatchObject({ code: "unknown", message: "something_went_wrong" });
+      expect(log).toEqual(["Olga:Ana", "read", "Olga:Bor"]);
+      expect(create).toHaveBeenCalledTimes(2);
+    });
+
+    it("a day that is never read either: it is not clear", async () => {
+      vi.useFakeTimers();
+      const { enter, queue, readDay } = setup();
+      readDay.mockReturnValue(new Promise(() => undefined));
+      enter("Ana");
+      await pass(90_000);
+      expect(queue().lines[0]).toMatchObject({ state: "error", message: "flowko_desk_paper_unclear" });
+    });
+  });
+
+  it("settling: every open line is on its way; typed text, a warning or an error ends it", async () => {
+    const { answer, enter, queue, id } = setup();
+    expect(queue().settling).toBe(false);
+    enter("A");
+    enter("B");
+    expect(queue().settling).toBe(true);
+    act(() => queue().edit(id(3), { time: "9" }));
+    expect(queue().settling).toBe(false);
+    act(() => queue().edit(id(3), { time: "" }));
+    expect(queue().settling).toBe(true);
+    await answer(warning);
+    expect(queue().settling).toBe(false);
+    act(() => queue().remove(id(1)));
+    expect(queue().settling).toBe(true);
+    await answer(done);
+    expect(queue().settling).toBe(false);
+  });
+
+  it.each([
+    "TOO_MANY_REQUESTS",
+    "UNAUTHORIZED",
+  ] as const)("%s: the line stays and can be sent again; nothing needs to be looked up", async (code) => {
     const { answer, create, enter, queue, states, readDay, id } = setup();
     enter("Ana");
-    await answer(refused("TOO_MANY_REQUESTS"));
+    await answer(refused(code));
     expect(states()).toEqual(["error", "draft"]);
-    expect(queue().lines[0]).toMatchObject({ customer: "Ana", code: "TOO_MANY_REQUESTS" });
+    expect(queue().lines[0]).toMatchObject({ customer: "Ana", code });
     act(() => void queue().retry(id(1)));
     expect(create.mock.calls[1][0]).toEqual(input("Ana"));
     await answer(done);

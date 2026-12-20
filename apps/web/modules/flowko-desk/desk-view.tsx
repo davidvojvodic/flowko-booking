@@ -155,7 +155,13 @@ export default function DeskView() {
       draft.discard();
       paperQueue.discard();
     },
-    paperBusy ? { params: ["view", "date", "worker"], body: t("flowko_desk_paper_unsaved") } : undefined
+    paperBusy
+      ? {
+          params: ["view", "date", "worker"],
+          body: t("flowko_desk_paper_unsaved"),
+          settling: paperQueue.settling,
+        }
+      : undefined
   );
   const togglePaper = () => {
     if (!paperOpen && moving) moveMode.stop();

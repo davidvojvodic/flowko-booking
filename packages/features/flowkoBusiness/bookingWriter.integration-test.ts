@@ -23,7 +23,7 @@ import { dueCandidatesWhere, dueReminders } from "@lib/flowko/attendeeReminders"
 import type { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cancelBusinessBooking, cancelBusinessBookingAsCustomer, moveBusinessBooking } from "./bookingChange";
-import { correctBusinessCustomer } from "./bookingCorrect"; // Flowko U32d
+import { type CorrectCustomerInput, correctBusinessCustomer } from "./bookingCorrect"; // Flowko U32d
 import { getFreeStarts } from "./bookingDay";
 import { setBusinessNoShow } from "./bookingNoShow"; // Flowko U28
 import {
@@ -1191,11 +1191,8 @@ describe("U32d: the customer's details corrected", () => {
   const address = (who: string) => `${who}-${RUN}@example.com`;
   const toCustomer = (email: string) =>
     transport.sent.filter((m) => (m.to as Array<{ address: string }>).some((t) => t.address === email));
-  const correct = (
-    bookingId: number,
-    customer: { name: string; phone?: string; email?: string },
-    db: FlowkoDb = prisma
-  ) => correctBusinessCustomer(db, fx.olga, { bookingId, customer });
+  const correct = (bookingId: number, customer: CorrectCustomerInput["customer"], db: FlowkoDb = prisma) =>
+    correctBusinessCustomer(db, fx.olga, { bookingId, customer });
   const stored = (bookingId: number) =>
     prisma.booking.findUniqueOrThrow({
       where: { id: bookingId },
@@ -1459,7 +1456,7 @@ describe("U32d: the customer's details corrected", () => {
     expect(await uidAfter({ name: "Tea V.", phone: "041 555 222", email: first.toUpperCase() })).toBe(uid);
     const replaced = await uidAfter({ name: "Tea V.", phone: "041 555 222", email: second });
     expect(replaced).not.toBe(uid);
-    const removed = await uidAfter({ name: "Tea V.", phone: "041 555 222" });
+    const removed = await uidAfter({ email: null });
     expect([uid, replaced]).not.toContain(removed);
   });
 
@@ -1550,17 +1547,32 @@ describe("U32d: the customer's details corrected", () => {
     expect(held()).toMatchObject(eventsOf(last.uid, "Barvanje – Eva K."));
   });
 
-  it("two corrections at once: the second sees the first, no field is lost", async () => {
-    const { bookingId } = await created(
-      create({ start: at(DAY, "11:00"), customer: { name: "Pia", noContact: true } })
+  it("two desks at once: the second, with the old view, changes the name only and keeps the first one's e-mail", async () => {
+    const [old, fresh] = [address("pia"), address("pia2")];
+    const { bookingId, uid } = await created(
+      create({ start: at(DAY, "11:00"), customer: { name: "Pia", email: old } })
     );
-    // The first one gives the name-only customer a phone; the second, typed against the old state, has no contact.
     const result = await overlapping(
-      (atCommit) => correct(bookingId, { name: "Pia", phone: "040 333 444" }, beforeHistory(atCommit)),
+      (atCommit) => correct(bookingId, { email: fresh }, beforeHistory(atCommit)),
       () => correct(bookingId, { name: "Pia Kralj" })
     );
-    expect(result).toMatchObject({ status: "rejected", reason: { code: "bad_customer" } });
-    expect((await stored(bookingId)).attendees).toMatchObject([{ name: "Pia", phoneNumber: "+38640333444" }]);
+    expect(result).toEqual({ status: "fulfilled", value: { status: "corrected" } });
+    const after = await stored(bookingId);
+    expect(after.attendees).toMatchObject([{ name: "Pia Kralj", email: fresh, phoneNumber: null }]);
+    expect(after.responses).toEqual({ name: "Pia Kralj", email: fresh });
+    expect(after.title).toContain("Pia Kralj");
+    expect(after.uid).not.toBe(uid);
+    expect(after.flowkoBookingActions.slice(1).map((a) => a.details)).toEqual([
+      { corrected: ["email"] },
+      { corrected: ["name"] },
+    ]);
+
+    // One person twice in a row, before the day is read again: the second correction knows nothing of the first.
+    await correct(bookingId, { phone: "040 333 444" });
+    await correct(bookingId, { name: "Pia K." });
+    const last = await stored(bookingId);
+    expect(last.uid).toBe(after.uid);
+    expect(last.attendees).toMatchObject([{ name: "Pia K.", email: fresh, phoneNumber: "+38640333444" }]);
   });
 });
 

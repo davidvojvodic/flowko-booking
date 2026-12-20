@@ -1658,7 +1658,7 @@ describe("DeskView „Prepis iz zvezka“ (U32c)", () => {
       openLine();
       leave();
       expect(dialog()?.textContent).toContain(
-        "Nekatere vrstice še niso shranjene. Če nadaljujete, bodo izgubljene."
+        "Prepis še ni v celoti shranjen. Če nadaljujete, bodo neshranjeni vnosi izgubljeni."
       );
       await stay();
       expect(left()).toBe(false);
@@ -1767,6 +1767,22 @@ describe("DeskView „Prepis iz zvezka“ (U32c)", () => {
       ]);
     });
 
+    it("Enter, then the next day at once: no question, the desk goes on when the line is saved", async () => {
+      let saved: (value: unknown) => void = () => undefined;
+      deskTrpc.create.mockImplementation(() => new Promise((resolve) => (saved = resolve)));
+      renderDesk();
+      fireEvent.click(paperButton() as HTMLElement);
+      enter(1, "11", "Ana");
+      press("Naslednji dan");
+      expect(dialog()).toBeNull();
+      expect(requestedDates()).not.toContain("2026-11-17");
+      saved({ status: "created", bookingId: 1, uid: "u" });
+      await waitFor(() => expect(requestedDates()).toContain("2026-11-17"));
+      expect(dialog()).toBeNull();
+      expect(table()).toBeInTheDocument();
+      expect(screen.queryByTestId("paper-line-2")).toBeNull();
+    });
+
     it("a lost answer is looked up on the day just read, never on an older answer", async () => {
       const there = deskView({
         bookings: [
@@ -1779,15 +1795,19 @@ describe("DeskView „Prepis iz zvezka“ (U32c)", () => {
       // react-query resolves a failed refetch with its last data.
       refetch.mockResolvedValue({ data: there, error: new Error("x"), dataUpdatedAt: NOW.getTime() });
       enter(1, "11", "Ana");
-      await line(1).findByText(/^Ni shranjeno/);
+      await line(1).findByText(/^Ni jasno/);
       // ... and a cancelled one without an error.
-      refetch.mockResolvedValue({ data: there, error: null, dataUpdatedAt: NOW.getTime() - 1 });
-      fireEvent.click(line(1).getByRole("button", { name: "Poskusi znova" }));
-      await line(1).findByText(/^Ni shranjeno/);
+      const later = (seconds: number) => {
+        vi.setSystemTime(NOW.getTime() + seconds * 1000);
+        return Date.now();
+      };
+      refetch.mockResolvedValue({ data: there, error: null, dataUpdatedAt: later(1) - 1 });
+      fireEvent.click(line(1).getByRole("button", { name: /^Poskusi znova/ }));
+      await line(1).findByText(/^Ni jasno/);
       expect(deskTrpc.create).toHaveBeenCalledTimes(1);
 
-      refetch.mockResolvedValue({ data: there, error: null, dataUpdatedAt: NOW.getTime() });
-      fireEvent.click(line(1).getByRole("button", { name: "Poskusi znova" }));
+      refetch.mockResolvedValue({ data: there, error: null, dataUpdatedAt: later(2) });
+      fireEvent.click(line(1).getByRole("button", { name: /^Poskusi znova/ }));
       await line(1).findByText("Shranjeno");
       expect(deskTrpc.create).toHaveBeenCalledTimes(1);
     });
