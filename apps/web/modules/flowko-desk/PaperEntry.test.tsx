@@ -1,16 +1,18 @@
 // Flowko U32c: „Prepis iz zvezka“ from the keyboard: a whole line, the lists below the cells, what stops a line, and
-// the read-only day beside the table. What each text means is tested in paperEntry.test.ts.
+// the read-only day beside the table; then a page of lines: what each line and the counter say while they are saved in
+// the background. What each text means is tested in paperEntry.test.ts, the queue's rules in usePaperQueue.test.tsx.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DeskView } from "@calcom/features/flowkoBusiness/desk";
+import type { DeskBooking, DeskView } from "@calcom/features/flowkoBusiness/desk";
 
 import { PaperEntry } from "./PaperEntry";
-import { ANA, BOR, CENE, DATE, NOW, at, deskView, iso, iv, localeT } from "./desk.fixture";
+import { ANA, BOR, CENE, DATE, NOW, at, booking, deskView, iso, iv, localeT } from "./desk.fixture";
 import { actorState, deskTrpc, resetDeskTrpc, trpcError } from "./desk.testDoubles";
 import { useDeskWrites } from "./useDeskWrites";
+import { usePaperQueue } from "./usePaperQueue";
 
 vi.mock("@calcom/lib/hooks/useLocale", () => ({
   useLocale: () => ({ t: localeT("sl"), i18n: { language: "sl" } }),
@@ -21,6 +23,7 @@ vi.mock("@calcom/ui/components/toast", () => ({ showToast: (...args: unknown[]) 
 
 const refetch = vi.fn().mockResolvedValue(undefined);
 const invalidate = vi.fn().mockResolvedValue(undefined);
+const readDay = vi.fn<() => Promise<DeskBooking[] | null>>();
 
 function Harness(props: {
   view: DeskView;
@@ -31,16 +34,22 @@ function Harness(props: {
 }) {
   const [memberId, setMemberId] = useState(props.memberId);
   const writes = useDeskWrites({ actor: actorState(), refetch, invalidate });
+  const workers = props.view.days[0].columns.filter((c) => !c.locked);
+  const column = workers.find((c) => c.memberId === memberId);
+  const queue = usePaperQueue({
+    page: column ? { date: props.date, column } : null,
+    create: writes.create,
+    readDay,
+    refresh: invalidate,
+  });
   return (
     <PaperEntry
       view={props.view}
       receivedAt={NOW.getTime()}
-      date={props.date}
       today={props.today}
-      workers={props.view.days[0].columns.filter((c) => !c.locked)}
-      memberId={memberId}
+      workers={workers}
+      queue={queue}
       onWorkerChange={setMemberId}
-      create={writes.create}
       onDone={props.onDone}
     />
   );
@@ -75,6 +84,7 @@ describe("PaperEntry (U32c)", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     deskTrpc.create.mockResolvedValue({ status: "created", bookingId: 7, uid: "u" });
+    readDay.mockResolvedValue([]);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -298,10 +308,12 @@ describe("PaperEntry (U32c)", () => {
 
   it("choosing another worker changes the day and the services offered, and starts a new table", async () => {
     const { user } = open();
-    await user.keyboard("9");
+    await user.keyboard("9{Tab}mosko{Tab}Jan{Enter}");
+    await within(line(1)).findByText("Shranjeno");
     await user.click(screen.getByRole("radio", { name: "Bor" }));
     expect(screen.getAllByTestId(/^desk-column-header-/).map((h) => h.textContent)).toEqual(["Bor"]);
     expect(time().value).toBe("");
+    expect(screen.queryByTestId("paper-line-2")).toBeNull();
     await user.click(service());
     expect(options()).toEqual(["Moško striženje", "Fen"]);
   });
@@ -342,6 +354,101 @@ describe("PaperEntry (U32c)", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Poskusi znova" }));
     expect(retry).toHaveBeenCalled();
+  });
+
+  describe("a page of lines", () => {
+    const progress = () => screen.getByTestId("paper-progress").textContent;
+    /** `create` answers in the test's order. */
+    const answers: Array<{ resolve: (value: unknown) => void; reject: (error: unknown) => void }> = [];
+    const saved = { status: "created", bookingId: 8, uid: "u" };
+    beforeEach(() => {
+      answers.length = 0;
+      deskTrpc.create.mockImplementation(
+        () => new Promise((resolve, reject) => answers.push({ resolve, reject }))
+      );
+    });
+
+    it("typing goes on while lines are saved; the counter and each line's own state follow", async () => {
+      const { user } = open();
+      expect(progress()).toBe("Shranjeno: 0 · Odprto: 0");
+      await user.keyboard("9{Tab}mosko{Tab}Ana{Enter}10{Tab}mosko{Tab}Bor{Enter}11{Tab}mos");
+      expect(deskTrpc.create).toHaveBeenCalledTimes(1);
+      expect(within(line(1)).getByText("Shranjujem …")).toBeInTheDocument();
+      expect(within(line(2)).getByText("Shranjujem …")).toBeInTheDocument();
+      expect(within(line(2)).queryByRole("button")).toBeNull();
+      expect(progress()).toBe("Shranjeno: 0 · Odprto: 3");
+
+      answers[0].resolve(saved);
+      const first = await within(line(1)).findByText("Shranjeno");
+      // Read out with the line's number, so two „Shranjeno“ can be told apart.
+      expect(first.closest("[aria-live]")?.textContent).toBe("1. vrstica: Shranjeno");
+      expect(first.closest("[aria-live]")).toHaveAttribute("aria-atomic", "true");
+      expect(progress()).toBe("Shranjeno: 1 · Odprto: 2");
+      // The answer took neither the focus nor the typed letters.
+      expect(service(3)).toHaveFocus();
+      expect(service(3).value).toBe("mos");
+
+      await waitFor(() => expect(deskTrpc.create).toHaveBeenCalledTimes(2));
+      expect(deskTrpc.create.mock.calls[1][0]).toMatchObject({
+        start: iso("10:00"),
+        customer: { name: "Bor" },
+      });
+      answers[1].resolve(saved);
+      await within(line(2)).findByText("Shranjeno");
+      expect(progress()).toBe("Shranjeno: 2 · Odprto: 1");
+      await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
+    });
+
+    it("a lost answer: „Ni shranjeno“ with „Poskusi znova“, not editable; the retry sends the same line", async () => {
+      const { user } = open();
+      await user.keyboard("11{Tab}mosko{Tab}Ana 041 123 456{Enter}");
+      answers[0].reject(new Error("Failed to fetch"));
+      await within(line(1)).findByText("Ni shranjeno. Nekaj je šlo narobe.");
+      expect(within(line(1)).queryByRole("textbox")).toBeNull();
+      expect(within(line(1)).queryByRole("combobox")).toBeNull();
+      expect(within(line(1)).getByText("+38641123456")).toBeInTheDocument();
+      expect(within(line(1)).getByRole("button", { name: "Odstrani vrstico" })).toBeInTheDocument();
+      await user.click(within(line(1)).getByRole("button", { name: "Poskusi znova" }));
+      await waitFor(() => expect(deskTrpc.create).toHaveBeenCalledTimes(2));
+      expect(deskTrpc.create.mock.calls[1]).toEqual(deskTrpc.create.mock.calls[0]);
+      expect(time(2)).toHaveFocus();
+      answers[1].resolve(saved);
+      expect(await within(line(1)).findByText("Shranjeno")).toBeInTheDocument();
+    });
+
+    it("a lost answer, but the appointment is on the day (with the end of both services): „Shranjeno“", async () => {
+      const { user } = open();
+      await user.keyboard("11{Tab}mosko+fen{Tab}Ana 041 123 456{Enter}");
+      readDay.mockResolvedValue([
+        booking({
+          bookingId: 900,
+          memberId: ANA,
+          end: iso("11:50"),
+          customer: { name: "Ana", phone: "+38641123456", email: null },
+        }),
+      ]);
+      answers[0].reject(new Error("Failed to fetch"));
+      expect(await within(line(1)).findByText("Shranjeno")).toBeInTheDocument();
+      expect(deskTrpc.create).toHaveBeenCalledTimes(1);
+    });
+
+    it("too many requests: the line stays as typed and can be sent again", async () => {
+      const { user } = open();
+      await user.keyboard("11{Tab}mosko{Tab}Ana{Enter}");
+      answers[0].reject(trpcError("Rate limit exceeded.", "TOO_MANY_REQUESTS"));
+      await within(line(1)).findByText("Ni shranjeno. Preveč zahtev. Poskusite znova čez trenutek.");
+      expect(customer(1).value).toBe("Ana");
+      await user.click(within(line(1)).getByRole("button", { name: "Poskusi znova" }));
+      expect(deskTrpc.create).toHaveBeenCalledTimes(2);
+    });
+
+    it("a line the server refused for what it says has no „Poskusi znova“", async () => {
+      const { user } = open();
+      await user.keyboard("11{Tab}mosko{Tab}Ana{Enter}");
+      answers[0].reject(trpcError("in_past"));
+      await within(line(1)).findByText(/^Ni shranjeno\./);
+      expect(within(line(1)).queryByRole("button", { name: "Poskusi znova" })).toBeNull();
+    });
   });
 
   it("„Končaj“ ends the copying", async () => {

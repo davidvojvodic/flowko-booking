@@ -100,3 +100,25 @@ export function matchServices<S extends { name: string; workerMemberIds: number[
   const first = found.filter((s) => plain(s.name).startsWith(query));
   return [...first, ...found.filter((s) => !first.includes(s))];
 }
+
+type Contact = { name: string; phone?: string | null; email?: string | null };
+
+/**
+ * True when the day already holds this line: an accepted appointment of the same worker, start, end and customer.
+ * Asked after a lost answer. The name counts too, because a customer may have nothing else.
+ */
+export function isAlreadySaved(
+  bookings: Array<{ memberId: number; status: string; start: string; end: string; customer: Contact }>,
+  line: { workerMemberId: number; start: string; end: string; customer: Contact }
+): boolean {
+  const same = (a: Contact, b: Contact) =>
+    a.name === b.name && (a.phone ?? null) === (b.phone ?? null) && (a.email ?? null) === (b.email ?? null);
+  return bookings.some(
+    (b) =>
+      b.status === "ACCEPTED" &&
+      b.memberId === line.workerMemberId &&
+      b.start === line.start &&
+      b.end === line.end &&
+      same(b.customer, line.customer)
+  );
+}

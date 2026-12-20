@@ -18,8 +18,8 @@ vi.mock("@calcom/lib/hooks/useLocale", () => ({
 const onDiscard = vi.fn();
 const action = vi.fn();
 
-function Harness({ dirty }: { dirty: boolean }) {
-  const { guard, dialog } = useUnsavedGuard(dirty, onDiscard);
+function Harness({ dirty, options }: { dirty: boolean; options?: Parameters<typeof useUnsavedGuard>[2] }) {
+  const { guard, dialog } = useUnsavedGuard(dirty, onDiscard, options);
   return (
     <div>
       <a href="/bookings/upcoming">Termini</a>
@@ -115,6 +115,24 @@ describe("useUnsavedGuard (U29b S13)", () => {
     fireEvent.click(screen.getByText("Naslednji teden"));
     expect(passed).toEqual([true]);
     expect(dialogNamed()).toBeNull();
+    window.history.replaceState(null, "", "/");
+  });
+
+  // Flowko U32c: the copying screen: its lines belong to the date and the worker in the address too.
+  it("with `params` a link to another date asks too, the same address does not; `body` is the dialog's text", async () => {
+    window.history.replaceState(null, "", "/koledar?view=roster&date=2026-11-16");
+    const options = { params: ["view", "date", "worker"], body: "Nekatere vrstice še niso shranjene." };
+    const { rerender } = render(<Harness dirty options={options} />);
+    fireEvent.click(screen.getByText("Naslednji teden"));
+    expect(passed).toEqual([]);
+    const dialog = await screen.findByRole("dialog", { name: "Neshranjene spremembe" });
+    expect(dialog.textContent).toContain("Nekatere vrstice še niso shranjene.");
+    expect(dialog.textContent).not.toContain("urnika");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ostani" }));
+    window.history.replaceState(null, "", "/koledar?view=roster&date=2026-11-23");
+    rerender(<Harness dirty options={options} />);
+    fireEvent.click(screen.getByText("Naslednji teden"));
+    expect(passed).toEqual([true]);
     window.history.replaceState(null, "", "/");
   });
 

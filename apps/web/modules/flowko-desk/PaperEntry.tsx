@@ -1,7 +1,8 @@
 // Flowko U32c: „Prepis iz zvezka“ (design A, David 20 Dec 2026): a table to type one page of the paper notebook into,
 // with the chosen worker's day beside it, read only. Time, services, customer, Enter; nobody is mailed (`copied`).
-// The date and the worker come from the desk; another date or worker starts a new table (keyed). A past date has no
-// lines; a worker without a shift that day gets one note above the table instead of a surprise on every line.
+// The lines and their saving (usePaperQueue) live in the desk, so they outlive this screen when the window gets narrow.
+// The page (date and worker) is the queue's; another one starts a new table (keyed). A past date has no lines; a worker
+// without a shift that day gets one note above the table instead of a surprise on every line.
 import { useEffect, useRef, useState } from "react";
 
 import type { DeskColumn, DeskService, DeskView } from "@calcom/features/flowkoBusiness/desk";
@@ -14,19 +15,18 @@ import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { DayGrid } from "./DayGrid";
 import { PaperLine } from "./PaperLine";
 import { WorkerPicker } from "./WorkerPicker";
-import type { DeskWrites } from "./useDeskWrites";
-import { usePaperQueue } from "./usePaperQueue";
+import type { PaperQueue } from "./usePaperQueue";
 
 function PaperTable(props: {
   date: string;
   timeZone: string;
   memberId: number;
   services: DeskService[];
-  create: DeskWrites["create"];
+  queue: PaperQueue;
   focusFirst: boolean;
 }) {
   const { t } = useLocale();
-  const queue = usePaperQueue(props.create);
+  const { queue } = props;
   // Every save, „Vseeno shrani“ and removal goes on in the last line; an answer from the server never moves the focus.
   const [focusKey, setFocusKey] = useState(props.focusFirst ? 1 : 0);
   const goOn = () => setFocusKey((key) => key + 1);
@@ -72,6 +72,9 @@ function PaperTable(props: {
                 onConfirm={() => {
                   if (queue.confirm(line.id)) goOn();
                 }}
+                onRetry={() => {
+                  if (queue.retry(line.id)) goOn();
+                }}
                 onRemove={() => {
                   queue.remove(line.id);
                   goOn();
@@ -90,17 +93,15 @@ export function PaperEntry(props: {
   /** Undefined while another date loads (the desk shows its own loading and error texts). */
   view: DeskView | undefined;
   receivedAt: number;
-  date: string;
   today: string;
   /** The columns this user may book in. */
   workers: DeskColumn[];
-  memberId: number | null;
+  queue: PaperQueue;
   onWorkerChange: (memberId: number) => void;
-  create: DeskWrites["create"];
   onDone: () => void;
 }) {
   const { t } = useLocale();
-  const { view, date, memberId } = props;
+  const { view, queue } = props;
   const servicesQuery = trpc.viewer.flowko.business.services.useQuery(undefined, { staleTime: 60_000 });
   const services = servicesQuery.data;
   // Opening the screen puts the focus into the first cell; a later date or worker change leaves it where it is.
@@ -109,7 +110,8 @@ export function PaperEntry(props: {
     opening.current = false;
   }, []);
 
-  const column = props.workers.find((w) => w.memberId === memberId);
+  const column = queue.page?.column;
+  const date = queue.page?.date ?? props.today;
   const past = date < props.today;
   const noShift =
     column !== undefined &&
@@ -122,7 +124,16 @@ export function PaperEntry(props: {
           {t("flowko_desk_paper_button")}
         </h2>
         {props.workers.length > 0 && (
-          <WorkerPicker workers={props.workers} value={memberId} onChange={props.onWorkerChange} />
+          <WorkerPicker
+            workers={props.workers}
+            value={column?.memberId ?? null}
+            onChange={props.onWorkerChange}
+          />
+        )}
+        {column && !past && (
+          <span data-testid="paper-progress" className="text-subtle text-sm tabular-nums">
+            {t("flowko_desk_paper_progress", { saved: queue.saved, open: queue.open })}
+          </span>
         )}
         <Button color="secondary" className="ml-auto" onClick={props.onDone}>
           {t("flowko_desk_paper_done")}
@@ -158,7 +169,7 @@ export function PaperEntry(props: {
                   timeZone={view.timeZone}
                   memberId={column.memberId}
                   services={services ?? []}
-                  create={props.create}
+                  queue={queue}
                   focusFirst={opening.current}
                 />
               </>

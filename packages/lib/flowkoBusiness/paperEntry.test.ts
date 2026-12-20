@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchServices, parseCustomerText, parseTimeText } from "./paperEntry";
+import { isAlreadySaved, matchServices, parseCustomerText, parseTimeText } from "./paperEntry";
 
 // Flowko U32c: what one line of „Prepis iz zvezka“ means. The examples are the ones agreed for the screen.
 
@@ -113,5 +113,48 @@ describe("matchServices (U32c)", () => {
   it("offers only what this worker does; no text gives all of it", () => {
     expect(names("fen")).toEqual([]);
     expect(names("", 3)).toEqual(["Moško striženje", "Fen"]);
+  });
+});
+
+describe("isAlreadySaved (U32c): is a line whose answer was lost on the day", () => {
+  const onDay = {
+    memberId: 2,
+    status: "ACCEPTED",
+    start: "2026-11-16T09:00:00.000Z",
+    end: "2026-11-16T09:30:00.000Z",
+    customer: { name: "Ana Novak", phone: "+38641123456", email: null },
+  };
+  const line = {
+    workerMemberId: 2,
+    start: "2026-11-16T09:00:00.000Z",
+    end: "2026-11-16T09:30:00.000Z",
+    customer: { name: "Ana Novak", phone: "+38641123456" },
+  };
+  const nameOnly = (name: string) => ({ name, phone: null, email: null });
+
+  it("the same worker, start, end and customer: saved", () => {
+    expect(isAlreadySaved([onDay], line)).toBe(true);
+    expect(
+      isAlreadySaved([{ ...onDay, customer: nameOnly("Ana") }], { ...line, customer: { name: "Ana" } })
+    ).toBe(true);
+    expect(isAlreadySaved([], line)).toBe(false);
+  });
+
+  it.each([
+    ["another worker", { memberId: 3 }],
+    ["another start", { start: "2026-11-16T08:45:00.000Z" }],
+    ["another end", { end: "2026-11-16T09:45:00.000Z" }],
+    ["a cancelled appointment", { status: "CANCELLED" }],
+    ["another name", { customer: { ...onDay.customer, name: "Bor Novak" } }],
+    ["another phone", { customer: { ...onDay.customer, phone: "+38641999999" } }],
+    ["an e-mail the line does not have", { customer: { ...onDay.customer, email: "ana@example.com" } }],
+  ])("%s: not saved", (_what, over) => {
+    expect(isAlreadySaved([{ ...onDay, ...over }], line)).toBe(false);
+  });
+
+  it("two customers with a name only are told apart by the name", () => {
+    expect(
+      isAlreadySaved([{ ...onDay, customer: nameOnly("Ana") }], { ...line, customer: { name: "Bor" } })
+    ).toBe(false);
   });
 });

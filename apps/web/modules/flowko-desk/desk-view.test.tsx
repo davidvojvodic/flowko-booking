@@ -20,6 +20,7 @@ import {
   NOW,
   OLGA,
   at,
+  booking,
   businessMe,
   deskView,
   iso,
@@ -1597,11 +1598,197 @@ describe("DeskView „Prepis iz zvezka“ (U32c)", () => {
 
   it("ends move mode on entry", () => {
     renderDesk();
-    fireEvent.click(screen.getByTestId("desk-booking-101").querySelector('[data-kind="busy"]') as HTMLElement);
+    fireEvent.click(
+      screen.getByTestId("desk-booking-101").querySelector('[data-kind="busy"]') as HTMLElement
+    );
     startCalendarMove();
     expect(screen.getByTestId("desk-move-banner")).toBeInTheDocument();
     fireEvent.click(paperButton() as HTMLElement);
     expect(screen.queryByTestId("desk-move-banner")).toBeNull();
     expect(table()).toBeInTheDocument();
+  });
+
+  describe("with open lines", () => {
+    const time = (n = 1) => screen.getByLabelText(`Čas, ${n}. vrstica`) as HTMLInputElement;
+    const dialog = () => screen.queryByRole("dialog", { name: "Neshranjene spremembe" });
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const radio = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+    const stay = async () => {
+      fireEvent.click(within(dialog() as HTMLElement).getByRole("button", { name: "Ostani" }));
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(time().value).toBe("09:00"); // read when the dialog took the focus
+    };
+    const line = (n: number) => within(screen.getByTestId(`paper-line-${n}`));
+    const enter = (n: number, at: string, name: string) => {
+      fireEvent.change(time(n), { target: { value: at } });
+      const services = screen.getByRole("combobox", { name: `Storitve, ${n}. vrstica` });
+      fireEvent.focus(services);
+      fireEvent.change(services, { target: { value: "mosko" } });
+      fireEvent.keyDown(services, { key: "+" });
+      const customer = screen.getByRole("combobox", { name: `Stranka, ${n}. vrstica` });
+      fireEvent.change(customer, { target: { value: name } });
+      fireEvent.keyDown(customer, { key: "Enter" });
+    };
+    /** An open copying screen with one typed letter on its way to a line. */
+    const openLine = (search = "") => {
+      const view = renderDesk(search);
+      fireEvent.click(paperButton() as HTMLElement);
+      fireEvent.change(time(), { target: { value: "9" } });
+      return view;
+    };
+    beforeEach(() => {
+      dayQuery.mockImplementation((input: { date: string }) => ({
+        data: deskView({}, input.date),
+        dataUpdatedAt: NOW.getTime(),
+        refetch,
+        isPending: false,
+        error: null,
+      }));
+    });
+
+    it.each([
+      ["the date", () => press("Naslednji dan"), () => requestedDates().includes("2026-11-17")],
+      ["the worker", () => radio("Bor"), () => headers().join() === "Bor"],
+      ["„Teden“", () => radio("Teden"), () => table() === null],
+      ["„Urnik“", () => radio("Urnik"), () => table() === null],
+      ["„Končaj“", () => press("Končaj"), () => table() === null],
+      ["the „Prepis iz zvezka“ button", () => press("Prepis iz zvezka"), () => table() === null],
+    ])("%s asks first; „Ostani“ keeps the line, „Zavrzi in nadaljuj“ goes on", async (_what, leave, left) => {
+      openLine();
+      leave();
+      expect(dialog()?.textContent).toContain(
+        "Nekatere vrstice še niso shranjene. Če nadaljujete, bodo izgubljene."
+      );
+      await stay();
+      expect(left()).toBe(false);
+      leave();
+      fireEvent.click(within(dialog() as HTMLElement).getByRole("button", { name: "Zavrzi in nadaljuj" }));
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(left()).toBe(true);
+      expect(screen.queryByDisplayValue("09:00")).toBeNull();
+    });
+
+    it("a link asks, also one that only changes the date; closing the tab does too", async () => {
+      // NuqsTestingAdapter keeps the address for itself; the guard reads the window's.
+      window.history.replaceState(null, "", "/koledar?date=2026-11-18");
+      const link = document.createElement("a");
+      link.href = "/koledar";
+      document.body.append(link);
+      openLine("?date=2026-11-18");
+      expect(fireEvent.click(link)).toBe(false);
+      await waitFor(() => expect(dialog()).not.toBeNull());
+      await stay();
+      const closing = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(closing);
+      expect(closing.defaultPrevented).toBe(true);
+      link.remove();
+      window.history.replaceState(null, "", "/");
+    });
+
+    it("an empty page and the chosen worker never ask", () => {
+      renderDesk();
+      fireEvent.click(paperButton() as HTMLElement);
+      press("Naslednji dan");
+      expect(dialog()).toBeNull();
+      fireEvent.change(time(), { target: { value: "9" } });
+      fireEvent.click(screen.getByRole("radio", { name: "Olga" }));
+      expect(dialog()).toBeNull();
+      expect(time().value).toBe("9");
+    });
+
+    it("a narrow window hides the table and keeps its lines; the phone's worker select asks", async () => {
+      const { rerender } = openLine();
+      isPhone.mockReturnValue(true);
+      rerender(deskTree());
+      expect(table()).toBeNull();
+      fireEvent.change(screen.getByLabelText("Delavec"), { target: { value: String(BOR) } });
+      expect(dialog()).not.toBeNull();
+      fireEvent.click(within(dialog() as HTMLElement).getByRole("button", { name: "Ostani" }));
+      await waitFor(() => expect(dialog()).toBeNull());
+      isPhone.mockReturnValue(false);
+      rerender(deskTree());
+      expect(time().value).toBe("9");
+    });
+
+    it("midnight: the page and its date stay until no line is open, then the desk goes to the new day", () => {
+      const { rerender } = openLine();
+      vi.setSystemTime(new Date("2026-11-16T23:30:00Z"));
+      dayQuery.mockImplementation((input: { date: string }) => ({
+        data: { ...deskView({}, input.date), now: "2026-11-16T23:30:00.000Z" },
+        dataUpdatedAt: Date.now(),
+        refetch,
+        isPending: false,
+        error: null,
+      }));
+      dayQuery.mockClear();
+      rerender(deskTree());
+      expect(time().value).toBe("9");
+      expect(new Set(requestedDates())).toEqual(new Set(["2026-11-16"]));
+      fireEvent.change(time(), { target: { value: "" } });
+      expect(requestedDates()[requestedDates().length - 1]).toBe("2026-11-17");
+      expect(table()).toBeInTheDocument();
+    });
+
+    it("the worker is locked on another device: the lines stay", () => {
+      const { rerender } = openLine(`?worker=${ANA}`);
+      const view = deskView();
+      view.days[0].columns = view.days[0].columns.filter((c) => c.memberId !== ANA);
+      answer(view);
+      rerender(deskTree(`?worker=${ANA}`));
+      expect(picker()).toEqual(["Olga", "Bor", "Cene"]);
+      expect(time().value).toBe("9");
+    });
+
+    it("a person chosen while lines wait is recorded only for the lines entered after that", async () => {
+      const answers: Array<(value: unknown) => void> = [];
+      deskTrpc.create.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      renderDesk();
+      fireEvent.click(paperButton() as HTMLElement);
+      enter(1, "11", "Ana");
+      enter(2, "12", "Bor");
+      press("Ste: Olga");
+      fireEvent.click(await screen.findByTestId(`desk-actor-option-${CENE}`));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      enter(3, "13", "Jan");
+      for (let n = 1; n <= 3; n++) {
+        await waitFor(() => expect(answers).toHaveLength(n));
+        answers[n - 1]({ status: "created", bookingId: n, uid: "u" });
+        await line(n).findByText("Shranjeno");
+      }
+      const recorded = deskTrpc.create.mock.calls.map(([input]) => [
+        input.customer.name,
+        input.actorMemberId,
+      ]);
+      expect(recorded).toEqual([
+        ["Ana", OLGA],
+        ["Bor", OLGA],
+        ["Jan", CENE],
+      ]);
+    });
+
+    it("a lost answer is looked up on the day just read, never on an older answer", async () => {
+      const there = deskView({
+        bookings: [
+          booking({ bookingId: 900, memberId: OLGA, customer: { name: "Ana", phone: null, email: null } }),
+        ],
+      });
+      deskTrpc.create.mockRejectedValue(new Error("Failed to fetch"));
+      renderDesk();
+      fireEvent.click(paperButton() as HTMLElement);
+      // react-query resolves a failed refetch with its last data.
+      refetch.mockResolvedValue({ data: there, error: new Error("x"), dataUpdatedAt: NOW.getTime() });
+      enter(1, "11", "Ana");
+      await line(1).findByText(/^Ni shranjeno/);
+      // ... and a cancelled one without an error.
+      refetch.mockResolvedValue({ data: there, error: null, dataUpdatedAt: NOW.getTime() - 1 });
+      fireEvent.click(line(1).getByRole("button", { name: "Poskusi znova" }));
+      await line(1).findByText(/^Ni shranjeno/);
+      expect(deskTrpc.create).toHaveBeenCalledTimes(1);
+
+      refetch.mockResolvedValue({ data: there, error: null, dataUpdatedAt: NOW.getTime() });
+      fireEvent.click(line(1).getByRole("button", { name: "Poskusi znova" }));
+      await line(1).findByText("Shranjeno");
+      expect(deskTrpc.create).toHaveBeenCalledTimes(1);
+    });
   });
 });

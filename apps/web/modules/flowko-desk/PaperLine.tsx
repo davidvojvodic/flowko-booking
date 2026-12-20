@@ -1,7 +1,7 @@
 // Flowko U32c: one line of „Prepis iz zvezka“: time, services, customer, state. What was understood (the phone or
 // e-mail split off the name, „Brez kontakta“) shows below the customer before it is saved. Enter reads the whole line:
 // the first cell with a mistake gets the focus and its text, and nothing is sent. A line that is being saved or is
-// saved is plain text; one with a warning or an error can still be edited.
+// saved is plain text; one with a warning or an error can still be edited, except after a lost answer: it may be saved.
 import type { KeyboardEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -20,8 +20,7 @@ import { MAX_SERVICES } from "./BookingSheet";
 import { problemLines, stepNamesOf } from "./ConfirmProblemsDialog";
 import { LOOKUP_DEBOUNCE_MS } from "./CustomerField";
 import { PAPER_INPUT_CLASS, PaperCombobox } from "./PaperCombobox";
-import type { DeskCreateInput } from "./useDeskWrites";
-import type { PaperCells, PaperLineData } from "./usePaperQueue";
+import type { PaperCells, PaperLineData, PaperPayload } from "./usePaperQueue";
 
 type Cell = "time" | "service" | "customer";
 type CellError = { cell: Cell; message: string };
@@ -31,6 +30,13 @@ const CUSTOMER_MESSAGE = {
   bad_phone: "flowko_desk_paper_bad_phone",
   bad_customer: "flowko_desk_error_bad_customer",
 } as const;
+/** Errors that can be gone on the next try without a change of the line. */
+const RETRY_CODES: ReadonlyArray<PaperLineData["code"]> = [
+  "unknown",
+  "TOO_MANY_REQUESTS",
+  "needs_actor",
+  "forbidden",
+];
 /** The name, a phone and an e-mail together; the server's own caps are checked when the line is read. */
 const MAX_CUSTOMER_TEXT = 380;
 
@@ -40,8 +46,8 @@ const customerKey = (c: { name: string; phone: string | null; email: string | nu
 /** The line as one save, or the first cell that cannot be read. */
 function readLine(
   line: PaperCells,
-  at: { date: string; timeZone: string; memberId: number }
-): { payload: DeskCreateInput } | { error: CellError } {
+  at: { date: string; timeZone: string; memberId: number; minutes: number }
+): { payload: PaperPayload } | { error: CellError } {
   const time = parseTimeText(line.time);
   if (!time) return { error: { cell: "time", message: "flowko_desk_paper_bad_time" } };
   if (line.serviceIds.length === 0 || line.serviceText.trim() !== "") {
@@ -52,11 +58,13 @@ function readLine(
   const customer = parseCustomerText(line.customer);
   if (!customer.ok) return { error: { cell: "customer", message: CUSTOMER_MESSAGE[customer.problem] } };
   const { name, phone, email } = customer;
+  const start = wallClockToMs(at.date, time, at.timeZone);
   return {
     payload: {
       workerMemberId: at.memberId,
       serviceIds: line.serviceIds,
-      start: new Date(wallClockToMs(at.date, time, at.timeZone)).toISOString(),
+      start: new Date(start).toISOString(),
+      end: new Date(start + at.minutes * 60_000).toISOString(),
       customer: phone || email ? { name, phone, email } : { name, noContact: true },
       copied: true,
     },
@@ -94,8 +102,9 @@ export function PaperLine(props: {
   timeZone: string;
   services: DeskService[];
   onEdit: (cells: Partial<PaperCells>) => void;
-  onSubmit: (payload: DeskCreateInput) => void;
+  onSubmit: (payload: PaperPayload) => void;
   onConfirm: () => void;
+  onRetry: () => void;
   onRemove: () => void;
 }) {
   const { t } = useLocale();
@@ -135,7 +144,8 @@ export function PaperLine(props: {
     props.onEdit(cells);
   };
   const enter = () => {
-    const read = readLine(line, { date: props.date, timeZone, memberId });
+    const minutes = chosen.reduce((sum, s) => sum + s.totalMinutes, 0);
+    const read = readLine(line, { date: props.date, timeZone, memberId, minutes });
     if ("payload" in read) {
       setError(null);
       props.onSubmit(read.payload);
@@ -163,6 +173,7 @@ export function PaperLine(props: {
   };
 
   const sent = line.state === "saving" || line.state === "saved";
+  const plain = sent || line.code === "unknown";
   const lines =
     line.state === "warning"
       ? problemLines(line.problems ?? [], line.googleUnavailable ?? false, stepNamesOf(chosen), timeZone, t)
@@ -178,7 +189,7 @@ export function PaperLine(props: {
         "text-emphasis text-sm",
         (line.state === "warning" || line.state === "error") && "bg-semantic-attention-subtle"
       )}>
-      {sent ? (
+      {plain ? (
         <>
           <td className={classNames(cellClass, "px-2 py-2.5 tabular-nums")}>
             {parseTimeText(line.time) ?? line.time}
@@ -283,7 +294,11 @@ export function PaperLine(props: {
         </>
       )}
       <td className={classNames(cellClass, "px-2 py-2.5")}>
-        <div aria-live="polite" className="break-words">
+        {/* Read out as one: which line, then what became of it. */}
+        <div aria-live="polite" aria-atomic="true" className="break-words">
+          {line.state !== "draft" && (
+            <span className="sr-only">{`${t("flowko_desk_paper_line", { number: props.number })} `}</span>
+          )}
           {line.state === "saving" && <span className="text-subtle">{t("flowko_desk_paper_saving")}</span>}
           {line.state === "saved" && (
             <span className="text-semantic-success font-medium">{t("flowko_desk_paper_saved")}</span>
@@ -303,6 +318,11 @@ export function PaperLine(props: {
             {line.state === "warning" && (
               <Button color="secondary" size="sm" onClick={props.onConfirm}>
                 {t("flowko_desk_confirm_save")}
+              </Button>
+            )}
+            {line.state === "error" && RETRY_CODES.includes(line.code) && (
+              <Button color="secondary" size="sm" onClick={props.onRetry}>
+                {t("try_again")}
               </Button>
             )}
             <Button

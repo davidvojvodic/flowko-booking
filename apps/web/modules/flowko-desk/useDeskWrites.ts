@@ -11,6 +11,7 @@
 // given, so an ordinary cancel's payload is unchanged.
 // Flowko U32b: `create` takes `copied` (copied from the notebook: no mail) and `customer.noContact` (a name only); both
 // sent only when true, so ordinary saves keep working against an older server.
+// Flowko U32c: `refresh: false` = the caller refreshes the day (the copying screen, once per pause and not per line).
 import type { FitProblem } from "@calcom/lib/flowkoSalon";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
@@ -45,6 +46,8 @@ export type DeskWriteOptions = {
   fieldCodes?: readonly DeskWriteCode[];
   /** Which toasts this hook shows (default all); the caller says the rest (re-enter). */
   toasts?: "all" | "errors" | "none";
+  /** Flowko U32c: false = no refetch and no invalidate here, the caller does both. */
+  refresh?: false;
 };
 
 export type DeskWriteDeps = Pick<DeskContextValue, "actor" | "refetch" | "invalidate">;
@@ -131,7 +134,7 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
       result = await send(chosen.memberId);
     } catch (error) {
       const code = deskErrorCode(error);
-      await refresh();
+      if (opts.refresh !== false) await refresh(); // Flowko U32c
       // Flowko U28b (B1): forget the stored choice (back to the signed-in member), no picker.
       if (code === "forbidden") actor.clear();
       // A WORKER is fixed to herself: no picker to offer, so her text does not ask her to choose.
@@ -142,12 +145,14 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
     }
     if (needsConfirm(result)) {
       // No blind „Vseeno shrani“ over a booking this desk has not drawn yet.
-      await refresh();
+      if (opts.refresh !== false) await refresh(); // Flowko U32c
       return { kind: "confirm", problems: result.problems, googleUnavailable: result.googleUnavailable };
     }
-    void Promise.resolve()
-      .then(() => invalidate())
-      .catch(() => undefined);
+    if (opts.refresh !== false) {
+      void Promise.resolve()
+        .then(() => invalidate())
+        .catch(() => undefined);
+    }
     if ((opts.toasts ?? "all") === "all") showToast(t(successKey), "success");
     return { kind: "done", result };
   }

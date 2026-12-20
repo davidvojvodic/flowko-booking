@@ -95,6 +95,29 @@ describe("useDeskWrites (U28 R9, R13)", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
+  // Flowko U32c: the copying screen saves line after line and refreshes the day itself.
+  it("refresh: false leaves every refresh to the caller: on success, on a warning and on an error", async () => {
+    deskTrpc.create.mockResolvedValueOnce({ status: "created", bookingId: 7, uid: "u" });
+    deskTrpc.create.mockResolvedValueOnce({
+      status: "needs_confirm",
+      problems: [],
+      googleUnavailable: false,
+    });
+    deskTrpc.create.mockRejectedValueOnce(trpcError("forbidden", "FORBIDDEN"));
+    const { writes, refetch, invalidate, actor } = setup();
+    const kinds: string[] = [];
+    await act(async () => {
+      for (let i = 0; i < 3; i++) {
+        kinds.push((await writes().create(createInput, { toasts: "none", refresh: false })).kind);
+      }
+    });
+    expect(kinds).toEqual(["done", "confirm", "error"]);
+    expect(refetch).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(deskTrpc.refetchFreeStarts).not.toHaveBeenCalled();
+    expect(actor.clear).toHaveBeenCalled();
+  });
+
   it("with the actor not known yet (member list loading) sends nothing and opens no picker", async () => {
     const actor = actorState({ actor: null });
     const { writes } = setup(actor);

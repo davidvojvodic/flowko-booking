@@ -11,6 +11,7 @@
 // Flowko U28: the logged no-show writes the attendee flag and its NO_SHOW action in one transaction (a failed
 // action insert leaves the flag unchanged).
 
+import { isAlreadySaved, parseCustomerText, parseTimeText } from "@calcom/lib/flowkoBusiness/paperEntry"; // Flowko U32c
 import type { ShiftEntry, WeekHours } from "@calcom/lib/flowkoBusiness/roster";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import { IdempotencyKeyService } from "@calcom/lib/idempotencyKey/idempotencyKeyService";
@@ -34,6 +35,7 @@ import {
 } from "./bookingWriter";
 import { addLoginMember, createBusiness, createDeskOnlyWorker } from "./business";
 import type { FlowkoDb } from "./db";
+import { getDeskDay } from "./desk"; // Flowko U32c
 import type { FlowkoBusinessError } from "./errors";
 import { stepEventId } from "./googleStepEvents"; // Flowko U30
 import { type StepCalendar, syncBookingStepEvents } from "./googleStepSync"; // Flowko U30
@@ -1110,6 +1112,73 @@ describe("U32b: copied from the notebook, and a customer with a name only", () =
     expect(await prisma.flowkoAttendeeReminder.count({ where: { bookingId: { in: ids } } })).toBe(2);
     expect(await sweep()).toEqual({ due: 0, sent: 0, failed: 0, skipped: 0 });
     expect(transport.sent).toHaveLength(1);
+  });
+});
+
+// Flowko U32c: a whole notebook page, read from typed text as the copying screen reads it, one save after another.
+describe("U32c: a page of twenty lines", () => {
+  it("20 lines → 20 bookings, 20 CREATED actions, 0 mails; each is found on the day and cannot land twice", async () => {
+    vi.stubEnv("INTEGRATION_TEST_MODE", "false");
+    const dates = ["2026-11-23", "2026-11-24"];
+    const contacts = ["", " 041 123 456", ` stranka-${RUN}@example.com`];
+    // Ten lines a day, 07:00 to 11:30, for Ana, who has a login and would be mailed.
+    const page = Array.from({ length: 20 }, (_, i) => {
+      const half = i % 10;
+      return {
+        date: dates[i < 10 ? 0 : 1],
+        time: `${7 + Math.floor(half / 2)}${half % 2 === 0 ? "" : ".30"}`,
+        customer: `Stranka ${"ABCDEFGHIJKLMNOPQRST"[i]}${contacts[i % 3]}`,
+      };
+    });
+    const inputs = page.map((line) => {
+      const time = parseTimeText(line.time);
+      const customer = parseCustomerText(line.customer);
+      if (!time || !customer.ok) throw new Error(`unreadable line ${line.time} ${line.customer}`);
+      const { name, phone, email } = customer;
+      return {
+        workerMemberId: fx.members.ana,
+        start: at(line.date, time),
+        customer: phone || email ? { name, phone, email } : { name, noContact: true },
+        copied: true,
+      };
+    });
+    const syncGoogle = vi.fn(async () => undefined);
+    const deps: WriterDeps = { googleBusy: noGoogle, syncGoogle };
+    const ids: number[] = [];
+    for (const input of inputs) ids.push((await created(create(input, deps))).bookingId);
+
+    expect(new Set(ids).size).toBe(20);
+    for (const date of dates) expect(await acceptedOn(fx.users.ana, date)).toHaveLength(10);
+    const actions = await prisma.flowkoBookingAction.findMany({ where: { bookingId: { in: ids } } });
+    expect(actions).toHaveLength(20);
+    for (const action of actions)
+      expect(action).toMatchObject({ action: "CREATED", details: { copied: true } });
+    expect(transport.sent).toHaveLength(0);
+
+    // What the desk looks for after a lost answer, in what the real day read gives.
+    const onDays = await Promise.all(
+      dates.map((date) => getDeskDay(prisma, fx.olga, { date }, NOW, { googleBusy: noGoogle }))
+    );
+    const bookings = onDays.flatMap((view) => view.days[0].bookings);
+    for (const { workerMemberId, start, customer } of inputs) {
+      const line = {
+        workerMemberId,
+        customer,
+        start: start.toISOString(),
+        end: new Date(start.getTime() + HOUR_MS / 2).toISOString(),
+      };
+      expect(isAlreadySaved(bookings, line)).toBe(true);
+      expect(isAlreadySaved(bookings, { ...line, customer: { ...customer, name: "Nihče" } })).toBe(false);
+    }
+
+    // The same line sent again: a warning about itself, and even „Vseeno shrani“ is refused.
+    expect((await create(inputs[0], deps)).status).toBe("needs_confirm");
+    await expectCode(create({ ...inputs[0], confirmOverride: true }, deps), "duplicate_time");
+    expect(await acceptedOn(fx.users.ana, dates[0])).toHaveLength(10);
+
+    // Positive control: the same save without `copied` does mail.
+    await created(create({ ...inputs[0], start: at(dates[0], "13:00"), copied: undefined }, deps));
+    expect(transport.sent.length).toBeGreaterThan(0);
   });
 });
 
