@@ -839,6 +839,7 @@ Lines marked *planned* are not on `flowko` yet; each is updated when its change 
   - *Packages:* nodemailer 7.0.12 → 10.6.7 (`apps/web`, `packages/features/auth`), sharp 0.33.5 → 0.35.5 (`apps/web`, `packages/lib`; the version Next already brings, so one copy), dompurify 3.3.2 → 3.5.1 (`apps/web`, `packages/platform/atoms`, and the copy under mermaid), markdown-it 14.1.1 → 14.3.4. `@types/nodemailer` is gone, because nodemailer 10 ships its own types. next-auth 4.24.15 still names nodemailer `^7.0.7` as a peer, so yarn prints a warning; it only calls `createTransport`, and only when `sendVerificationRequest` is not overridden (ours is).
   - *Mail (`packages/emails/templates/_base-email.ts`):* nodemailer 10 has a third setup timer, "TLS handshake timed out". It fires before the message is handed over, so it counts as definitely not sent. `_base-email.test.ts` pins the new source markers; re-check on the next upgrade.
   - *Confirm (`confirm.handler.ts`):* decides only a PENDING booking, whoever calls it. The e-mailed link already did (U8e); the bookings page now does too.
+  - *Rollback to U31:* `railway service source connect --image ghcr.io/davidvojvodic/flowko-booking:50d37b57d65c2ac2660170fa8fca294059ba39b6 --service web`. Nothing to undo.
 
 ## API v2 must not be deployed
 
