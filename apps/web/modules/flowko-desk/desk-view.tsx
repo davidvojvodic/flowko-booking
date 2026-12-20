@@ -328,7 +328,8 @@ export default function DeskView() {
         )}
       </div>
       {unsavedDialog}
-      {view && !weekMode && !inRoster && <DayPrint view={view} />}
+      {/* By the view in the address, not by width: paper is narrow, and „Teden“ must not print as „Dan“. */}
+      {view && params.state.view === "day" && <DayPrint view={view} receivedAt={day.receivedAt} />}
       {view && bookTarget && (
         <BookingSheet
           key={`${bookTarget.memberId}-${bookTarget.start}`}

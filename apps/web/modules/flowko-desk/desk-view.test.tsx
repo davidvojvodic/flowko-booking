@@ -1470,6 +1470,12 @@ describe("DeskView: print the day (Flowko U32a)", () => {
     expect(printedNames()).toHaveLength(5);
   });
 
+  it("„Teden“ narrowed to paper width never brings in the day's sheet", () => {
+    isPhone.mockReturnValue(true);
+    renderDesk("?view=week");
+    expect(screen.queryByTestId("desk-print")).toBeNull();
+  });
+
   it("„Teden“ and „Urnik“ have neither the button nor the sheet", () => {
     deskTrpc.weekQuery.mockReturnValue({ data: weekViewOf(), dataUpdatedAt: NOW.getTime(), error: null });
     renderDesk("?view=week");

@@ -3,6 +3,7 @@
 // directly under <body> (a portal): in print everything else on the page is hidden, open sheets and menus included.
 // A list that fits on one page is never split, and every list names the date, so loose pages stay clear.
 // The sheet has its own plain CSS, so the app's dark theme and grid never reach the paper. No e-mail addresses.
+import dayjs from "@calcom/dayjs";
 import type { DeskView } from "@calcom/features/flowkoBusiness/desk";
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk";
 import { holidayLabel } from "@calcom/lib/flowkoBusiness/holidays";
@@ -12,6 +13,7 @@ import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { useMemo } from "react";
 import { createPortal } from "react-dom";
 import { formatDateLabel } from "./DateBar";
+import { deskNowMs } from "./NowLine";
 
 /** Rows for appointments written in by hand. */
 const EMPTY_ROWS = ["empty-1", "empty-2", "empty-3"];
@@ -82,7 +84,7 @@ function WorkerList(props: { worker: PrintWorker; date: string }) {
   const shift =
     worker.shifts.length > 0
       ? t("flowko_desk_print_shift", { list: worker.shifts.join(", "), ...RAW })
-      : t("flowko_desk_print_no_shift");
+      : t(worker.absent ? "flowko_desk_time_off" : "flowko_desk_print_no_shift");
   const notes = [
     shift,
     worker.googleUnavailable ? t("flowko_desk_google_unavailable") : null,
@@ -145,12 +147,23 @@ function WorkerList(props: { worker: PrintWorker; date: string }) {
   );
 }
 
-export function DayPrint(props: { view: DeskView }) {
+export function DayPrint(props: {
+  view: DeskView;
+  /** When the answer arrived on this device (react-query dataUpdatedAt). */
+  receivedAt: number;
+}) {
   const { t, i18n } = useLocale();
   const { view } = props;
   const workers = useMemo(() => printDayModel(view), [view]);
   const day = view.days[0];
   if (!day) return null;
+  // `view.now` is rounded down to the booking grid; the device clock names the minute within that slot (R18).
+  const readAt = deskNowMs(
+    new Date(view.now).getTime(),
+    props.receivedAt,
+    view.slotStepMinutes,
+    props.receivedAt
+  );
   const date = formatDateLabel(day.date, i18n.language ?? "sl");
 
   return createPortal(
@@ -160,7 +173,9 @@ export function DayPrint(props: { view: DeskView }) {
         <h1>{date}</h1>
         <p>
           {t("flowko_desk_print_stamp", {
-            time: formatHm(new Date(view.now).getTime(), view.timeZone),
+            // The day the answer was read, not the printed day: tomorrow's list is often printed the evening before.
+            date: dayjs(readAt).tz(view.timeZone).format("D. M. YYYY"),
+            time: formatHm(readAt, view.timeZone),
             ...RAW,
           })}
         </p>

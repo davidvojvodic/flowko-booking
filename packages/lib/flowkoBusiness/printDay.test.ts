@@ -99,7 +99,7 @@ describe("printDayModel (Flowko U32a)", () => {
     expect(ana.rows).toMatchObject([{ key: "booking-2", noShow: true }]);
   });
 
-  it("busy time and an absence are rows with times only; one over the whole day has no times", () => {
+  it("busy time and a short absence are rows with times only; busy all day has no times", () => {
     const [ana] = model({
       columns: [column({ otherBusy: [iv("12:00", "13:00")], timeOff: [iv("08:00", "09:00")] })],
     });
@@ -107,8 +107,18 @@ describe("printDayModel (Flowko U32a)", () => {
       { kind: "time_off", key: `time_off-${iv("08:00", "09:00").start}`, time: "08:00–09:00" },
       { kind: "busy", key: `busy-${iv("12:00", "13:00").start}`, time: "12:00–13:00" },
     ]);
-    const [away] = model({ columns: [column({ shifts: [], timeOff: [wholeDay()] })] });
-    expect(away.rows).toMatchObject([{ kind: "time_off", time: null }]);
+    const [busy] = model({ columns: [column({ otherBusy: [wholeDay()] })] });
+    expect(busy.rows).toMatchObject([{ kind: "busy", time: null }]);
+  });
+
+  it("a whole day of absence hides the usual shift: one line, or the bookings still on that day", () => {
+    const absence = { timeOff: [wholeDay()], otherBusy: [iv("12:00", "13:00")] };
+    const [away, booked] = model({
+      columns: [column(absence), column({ ...absence, memberId: 2 })],
+      bookings: [booking({ memberId: 2 })],
+    });
+    expect(away).toMatchObject({ absent: true, away: true, shifts: [], rows: [] });
+    expect(booked).toMatchObject({ absent: true, away: false, shifts: [], rows: [{ key: "booking-1" }] });
   });
 
   it("an interval up to midnight ends at 24:00", () => {
@@ -151,8 +161,8 @@ describe("printDayModel (Flowko U32a)", () => {
       },
       day
     );
-    expect(ana.shifts).toEqual(["08:00–16:00"]);
-    expect(ana.rows).toMatchObject([{ kind: "time_off", time: null }, { time: "09:00–09:30" }]);
+    expect(ana.absent).toBe(true);
+    expect(ana.rows).toMatchObject([{ time: "09:00–09:30" }]);
   });
 });
 

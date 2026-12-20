@@ -46,7 +46,7 @@ import {
   type WriteResult,
   type WriterDeps,
 } from "./bookingWriter";
-import { stepsFromCopy, withoutOwnGoogle } from "./bookingDay"; // Flowko U32a
+import { readMovable, stepsFromCopy, withoutOwnGoogle } from "./bookingDay"; // Flowko U32a
 import { type FlowkoDb, withFlowkoTx } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { type BusinessBookingRef, businessBookingById, businessBookingByUid } from "./mirror";
@@ -265,39 +265,6 @@ export async function cancelBusinessBookingAsCustomer(
   }
   await runGoogleSync(db, deps, ref.bookingId); // Flowko U30
   return { status: "cancelled" };
-}
-
-/**
- * The booking's status, start and step copy (index order); the move reads it again under the lock. Flowko U28:
- * a booking that has ended (endTime ≤ now) is booking_not_active (R6), checked again under the lock.
- */
-async function readMovable(db: FlowkoDb, bookingId: number, now: Date) {
-  const booking = await db.booking.findUnique({
-    where: { id: bookingId },
-    select: {
-      status: true,
-      startTime: true,
-      endTime: true, // Flowko U28
-      flowkoBookingSteps: {
-        select: {
-          index: true,
-          kind: true,
-          startTime: true,
-          endTime: true,
-          serviceId: true,
-          serviceName: true,
-        },
-        orderBy: { index: "asc" },
-      },
-    },
-  });
-  if (!booking || booking.status !== BookingStatus.ACCEPTED) {
-    throw new FlowkoBusinessError("booking_not_active");
-  }
-  if (booking.endTime.getTime() <= now.getTime()) throw new FlowkoBusinessError("booking_not_active");
-  // Every business booking is written with its step copy (W1).
-  if (booking.flowkoBookingSteps.length === 0) throw new Error("Flowko U27: business booking without steps");
-  return { fromStart: booking.startTime, rows: booking.flowkoBookingSteps };
 }
 
 type MoveTarget = {

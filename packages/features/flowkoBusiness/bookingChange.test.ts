@@ -15,6 +15,7 @@ import { Prisma } from "@calcom/prisma/client";
 import { BookingStatus, FlowkoBusinessRole, FlowkoMemberStatus } from "@calcom/prisma/enums";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { cancelBusinessBooking, cancelBusinessBookingAsCustomer, moveBusinessBooking } from "./bookingChange";
+import { getFreeStarts } from "./bookingDay";
 import * as bookingMail from "./bookingMail";
 import { type CreateBookingInput, createBusinessBooking, type WriterDeps } from "./bookingWriter";
 import { addLoginMember, addStaffWithoutLogin, createBusiness, createDeskOnlyWorker } from "./business";
@@ -1324,5 +1325,28 @@ describe("moveBusinessBooking: the booking's own step events are not external bu
     googleBusy.mockImplementation(async (_userId, day) => ({ busy: [day], unavailable: true }));
     const refused = await move(f.users.olga, f.ana.bookingId, at("09:15"));
     expect(refused).toMatchObject({ status: "needs_confirm", googleUnavailable: true });
+  });
+});
+
+// Flowko U32a: the move panel offers exactly the starts the save takes without a warning (its current one aside).
+describe("moveBusinessBooking and the move panel's free starts (U32a)", () => {
+  it("agree on every quarter hour of the day", async () => {
+    const panel = await getFreeStarts(
+      db,
+      f.users.olga,
+      { date: DATE, movingBookingId: f.ana.bookingId },
+      NOW,
+      { googleBusy: async () => ({ busy: [], unavailable: false }) }
+    );
+    const saved: string[] = [];
+    for (let minutes = 6 * 60; minutes < 21 * 60; minutes += 15) {
+      const time = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+      const result = await move(f.users.olga, f.ana.bookingId, at(time));
+      if (result.status !== "moved") continue;
+      saved.push(at(time).toISOString());
+      await move(f.users.olga, f.ana.bookingId, at("09:00"), { confirmOverride: true });
+    }
+    expect(saved).toContain(at("09:15").toISOString());
+    expect(panel.workers[0].starts).toEqual(saved.filter((start) => start !== at("09:00").toISOString()));
   });
 });

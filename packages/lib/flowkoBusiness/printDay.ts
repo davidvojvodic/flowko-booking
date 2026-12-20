@@ -53,7 +53,9 @@ export type PrintWorker = {
   locked: boolean;
   shifts: string[];
   rows: PrintRow[];
-  /** No shift and nothing on the day: one line on paper. */
+  /** Absent the whole day (the usual shift is not shown then). */
+  absent: boolean;
+  /** Not in and nobody booked: one line on paper. */
   away: boolean;
   googleUnavailable: boolean;
 };
@@ -101,9 +103,11 @@ export function printDayModel(view: PrintDayInput): PrintWorker[] {
         };
         return { start: interval.start, row };
       });
+    // A day of absence keeps the usual shift in the desk's answer; on paper only the absence counts.
+    const absent = column.timeOff.some((i) => i.start <= bounds.start && i.end >= bounds.end);
     const rows = [
-      ...column.timeOff.map((i) => block("time_off", i)),
-      ...column.otherBusy.map((i) => block("busy", i)),
+      ...(absent ? [] : column.timeOff.map((i) => block("time_off", i))),
+      ...(absent ? [] : column.otherBusy.map((i) => block("busy", i))),
       ...bookings,
     ]
       .sort((a, b) => a.start - b.start)
@@ -112,9 +116,10 @@ export function printDayModel(view: PrintDayInput): PrintWorker[] {
       memberId: column.memberId,
       name: column.displayName,
       locked: column.locked,
-      shifts: column.shifts.map(span),
+      shifts: absent ? [] : column.shifts.map(span),
       rows,
-      away: column.shifts.length === 0 && rows.length === 0,
+      absent,
+      away: (absent || column.shifts.length === 0) && rows.length === 0,
       googleUnavailable: column.googleUnavailable,
     };
   });

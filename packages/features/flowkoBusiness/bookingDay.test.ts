@@ -467,9 +467,15 @@ describe("getFreeStarts", () => {
       return id;
     }
     const ask = (movingBookingId: number | undefined, googleBusy = noGoogle, actor = f.users.olga) =>
-      getFreeStarts(db, actor, { date: DATE, serviceIds: [f.servicesA.mens], movingBookingId }, NOW, {
-        googleBusy,
-      });
+      getFreeStarts(
+        db,
+        actor,
+        movingBookingId === undefined
+          ? { date: DATE, serviceIds: [f.servicesA.mens] }
+          : { date: DATE, movingBookingId },
+        NOW,
+        { googleBusy }
+      );
 
     it("offers the starts its own time covers, never its current start", async () => {
       const id = await anasCut();
@@ -509,20 +515,27 @@ describe("getFreeStarts", () => {
       expect(starts).not.toContain(iso(DATE, "10:30"));
     });
 
-    it("refuses a booking of another business, one that is not a business booking and an unknown id", async () => {
+    it("still offers starts after its service was deleted, as the save still moves it", async () => {
       const id = await anasCut();
-      await expect(
-        getFreeStarts(
-          db,
-          f.users.zala,
-          { date: DATE, serviceIds: [f.serviceB], movingBookingId: id },
-          NOW,
-          { googleBusy: noGoogle }
-        )
-      ).rejects.toMatchObject({ code: "bad_booking" });
+      await prismock.flowkoService.delete({ where: { id: f.servicesA.mens } });
+      expect((await ask(id)).workers[0].starts).toContain(iso(DATE, "09:15"));
+    });
+
+    it("refuses what the save refuses: no right to act, not a business booking, ended or cancelled", async () => {
+      const id = await anasCut();
+      for (const actor of [f.users.zala, f.users.stranger, f.users.bor]) {
+        await expect(ask(id, noGoogle, actor)).rejects.toMatchObject({ code: "forbidden" });
+      }
+      await expect(ask(999_999)).rejects.toMatchObject({ code: "forbidden" });
       const plain = await makeBooking(f.users.ana, at(DATE, "13:00"), at(DATE, "13:30"));
       await expect(ask(plain)).rejects.toMatchObject({ code: "bad_booking" });
-      await expect(ask(999_999)).rejects.toMatchObject({ code: "bad_booking" });
+      await expect(
+        getFreeStarts(db, f.users.olga, { date: DATE, movingBookingId: id }, new Date(at(DATE, "09:30")), {
+          googleBusy: noGoogle,
+        })
+      ).rejects.toMatchObject({ code: "booking_not_active" });
+      await prismock.booking.update({ where: { id }, data: { status: BookingStatus.CANCELLED } });
+      await expect(ask(id)).rejects.toMatchObject({ code: "booking_not_active" });
     });
   });
 });
