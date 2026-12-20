@@ -78,6 +78,11 @@ export type DeskWrites = {
     input: { bookingId: number; noShow: boolean },
     opts?: DeskWriteOptions
   ) => Promise<DeskWriteOutcome<Written>>;
+  /** Flowko U32d: the customer's details from now on; an empty contact is removed. */
+  correct: (
+    input: { bookingId: number; customer: { name: string; phone: string | null; email: string | null } },
+    opts?: DeskWriteOptions
+  ) => Promise<DeskWriteOutcome<Written>>;
 };
 
 const isCode = (value: unknown): value is DeskWriteCode =>
@@ -105,6 +110,7 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
   const moveMutation = trpc.viewer.flowko.bookings.move.useMutation();
   const cancelMutation = trpc.viewer.flowko.bookings.cancel.useMutation();
   const noShowMutation = trpc.viewer.flowko.bookings.noShow.useMutation();
+  const correctMutation = trpc.viewer.flowko.bookings.correct.useMutation(); // Flowko U32d
 
   // R13: the day is fresh before any dialog or message; a failed refetch must not hide the write's answer.
   // Flowko U28b (B3): the shown free starts (an open booking sheet's chips) are refetched with the day.
@@ -195,6 +201,13 @@ export function useDeskWrites(deps: DeskWriteDeps): DeskWrites {
       run(
         (actorMemberId) => noShowMutation.mutateAsync({ ...input, actorMemberId }),
         input.noShow ? "flowko_desk_no_show_marked" : "flowko_desk_no_show_undone",
+        opts
+      ),
+    // Flowko U32d
+    correct: (input, opts) =>
+      run(
+        (actorMemberId) => correctMutation.mutateAsync({ ...input, actorMemberId }),
+        "flowko_desk_corrected",
         opts
       ),
   };

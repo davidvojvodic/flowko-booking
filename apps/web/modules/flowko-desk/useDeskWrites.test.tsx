@@ -7,7 +7,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BOR, iso, localeT } from "./desk.fixture";
+import { BOR, iso, localeT, OLGA } from "./desk.fixture";
 import { actorState, deskTrpc, resetDeskTrpc, trpcError } from "./desk.testDoubles";
 import { deskErrorCode, useDeskWrites } from "./useDeskWrites";
 
@@ -266,6 +266,28 @@ describe("useDeskWrites (U28 R9, R13)", () => {
       await writes().noShow({ bookingId: 101, noShow: false });
     });
     expect(toast).toHaveBeenLastCalledWith("Oznaka neprihoda je odstranjena.", "success");
+  });
+
+  // Flowko U32d
+  it("correct sends the three fields with the actor, refreshes and says so; bad_customer can stay at the form", async () => {
+    deskTrpc.correct.mockResolvedValue({ status: "corrected" });
+    const { writes, invalidate } = setup();
+    const input = { bookingId: 101, customer: { name: "Marija Novak", phone: "041 222 333", email: null } };
+    await act(async () => {
+      await writes().correct(input);
+    });
+    expect(deskTrpc.correct).toHaveBeenCalledWith({ ...input, actorMemberId: OLGA });
+    expect(invalidate).toHaveBeenCalled();
+    expect(toast).toHaveBeenLastCalledWith("Podatki stranke so popravljeni.", "success");
+
+    toast.mockClear();
+    deskTrpc.correct.mockRejectedValue(trpcError("bad_customer"));
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await writes().correct(input, { fieldCodes: ["bad_customer"] });
+    });
+    expect(outcome).toMatchObject({ kind: "error", message: "flowko_desk_error_bad_customer" });
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("deskErrorCode reads the Flowko code, then the tRPC code", () => {

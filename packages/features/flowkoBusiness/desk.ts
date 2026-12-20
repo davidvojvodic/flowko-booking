@@ -36,6 +36,7 @@ import {
   FlowkoMemberStatus,
 } from "@calcom/prisma/enums";
 import { type BusinessAccess, listMembers, mayOnBooking, requireBusinessAccess } from "./access";
+import type { CorrectedField } from "./bookingCorrect"; // Flowko U32d
 import { type GoogleBusy, googleBusyFor, HOLDING_STATUSES, toExistingBooking } from "./bookingDay";
 import type { FlowkoDb } from "./db";
 import { FlowkoBusinessError } from "./errors";
@@ -53,6 +54,8 @@ const CUSTOMER_SCAN_LIMIT = 200;
 /** R17: the longest lookup query (the route's zod caps it too). */
 const MAX_QUERY_LENGTH = 80;
 const MAX_INT4 = 2_147_483_647;
+/** Flowko U32d */
+const CORRECTED_FIELDS: CorrectedField[] = ["name", "phone", "email"];
 const COLUMN_ROLES: FlowkoBusinessRole[] = [FlowkoBusinessRole.OWNER, FlowkoBusinessRole.WORKER];
 
 type GoogleDeps = { googleBusy?: typeof googleBusyFor };
@@ -73,6 +76,8 @@ export type DeskBooking = {
   mayMove: boolean;
   mayNoShow: boolean;
   mayReenter: boolean;
+  /** Flowko U32d: the customer's details may be corrected (also once the appointment is over). */
+  mayCorrect: boolean;
   actions: DeskAction[];
   /** Flowko U29e: E6 — null on a live row; on a cancelled row who cancelled it and when (R9). */
   cancelled: DeskCancelled | null;
@@ -101,6 +106,8 @@ export type DeskActionDetails = {
   noShow?: boolean;
   /** Flowko U32b: on CREATED only: the booking was copied from the paper notebook. */
   copied?: boolean;
+  /** Flowko U32d: on GUESTS_ADDED only: which of the customer's fields were corrected, never their values. */
+  corrected?: CorrectedField[];
 };
 export type DeskColumn = {
   memberId: number;
@@ -296,8 +303,9 @@ function cancelledOf(booking: BookingRow): DeskCancelled | null {
 
 /**
  * Flowko U28: a whitelist of the stored action details: `fromStart`/`toStart` (strings), `overrides` (string[]),
- * `noShow` (boolean), `copied` (true, U32b); any other key or a wrong type is dropped; nothing left → null. Keeps a uid, an e-mail or a
- * user id a writer might store out of the read (RF1).
+ * `noShow` (boolean), `copied` (true, U32b), `corrected` (the known field names, U32d); any other key or a wrong
+ * type is dropped; nothing left → null. Keeps a uid, an e-mail or a user id a writer might store out of the read
+ * (RF1).
  */
 function deskActionDetails(details: unknown): DeskActionDetails | null {
   if (typeof details !== "object" || details === null || Array.isArray(details)) return null;
@@ -310,6 +318,10 @@ function deskActionDetails(details: unknown): DeskActionDetails | null {
   }
   if (typeof d.noShow === "boolean") out.noShow = d.noShow;
   if (d.copied === true) out.copied = true; // Flowko U32b
+  // Flowko U32d
+  const { corrected } = d;
+  const fields = Array.isArray(corrected) ? CORRECTED_FIELDS.filter((field) => corrected.includes(field)) : [];
+  if (fields.length > 0) out.corrected = fields;
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -320,7 +332,7 @@ function rowFlags(
   worker: MemberRow,
   act: boolean,
   now: Date
-): Pick<DeskBooking, "mayCancel" | "mayMove" | "mayNoShow" | "mayReenter"> {
+): Pick<DeskBooking, "mayCancel" | "mayMove" | "mayNoShow" | "mayReenter" | "mayCorrect"> {
   const nowMs = now.getTime();
   const notOver = booking.endTime.getTime() > nowMs;
   const accepted = booking.status === BookingStatus.ACCEPTED;
@@ -331,6 +343,7 @@ function rowFlags(
     mayNoShow: act && accepted && booking.startTime.getTime() <= nowMs,
     mayReenter:
       mayCancel && (access.role === FlowkoBusinessRole.OWNER || access.role === FlowkoBusinessRole.STAFF),
+    mayCorrect: act && accepted, // Flowko U32d
   };
 }
 

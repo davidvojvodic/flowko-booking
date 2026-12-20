@@ -253,7 +253,8 @@ export async function cancelBusinessBookingAsCustomer(
     cancelInTx(
       tx,
       ref,
-      { startTime: { gt: now } },
+      // Flowko U32d: the link still has to name the booking at the write (a correction may just have renewed the uid).
+      { startTime: { gt: now }, uid: ref.uid },
       reason,
       { actorMemberId: null, actorName, userId: sessionUserId },
       { by: "customer" } // Flowko U29e: E6, R9 (survives a member SetNull)

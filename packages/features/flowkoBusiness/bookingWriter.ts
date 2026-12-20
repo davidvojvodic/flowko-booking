@@ -98,7 +98,8 @@ export type WriterDeps = {
   googleBusy?: typeof googleBusyFor;
   sendMails?: boolean;
   /** Flowko U30: runs after the commit and the mails; default syncGoogleAfterCommit with the writer's own db. */
-  syncGoogle?: (bookingId: number) => Promise<unknown>;
+  // Flowko U32d: `previousUid` only when the booking has just got a new uid.
+  syncGoogle?: (bookingId: number, previousUid?: string) => Promise<unknown>;
 };
 
 /** D1: true for a unique violation of Booking.idempotencyKey, in the classic and in the driver-adapter form. */
@@ -159,11 +160,18 @@ export async function sendMailAfterCommit(kind: BusinessMailKind, bookingId: num
  * Flowko U30: brings the worker's Google calendar in line with a committed business booking (googleStepSync.ts).
  * Uses the writer's own `db`, never the global client. Loading the module and syncing sit inside one try/catch: a
  * failure is logged (booking id, error class) and never rejects the writer's call, whose booking is committed.
+ * Flowko U32d: with a `previousUid` the events written under it are removed first.
  */
-export async function syncGoogleAfterCommit(db: FlowkoDb, bookingId: number): Promise<void> {
+export async function syncGoogleAfterCommit(
+  db: FlowkoDb,
+  bookingId: number,
+  previousUid?: string
+): Promise<void> {
   try {
     const sync = await import("./googleStepSync");
-    await sync.syncBookingStepEvents(db, bookingId, new Date());
+    const now = new Date();
+    if (previousUid !== undefined) await sync.removeStepEventsOfUid(db, bookingId, previousUid, now);
+    await sync.syncBookingStepEvents(db, bookingId, now);
   } catch (error) {
     log.error("google step events not synced", {
       bookingId,
@@ -183,14 +191,16 @@ const GOOGLE_SYNC_WAIT_MS = 10_000;
 export async function runGoogleSync(
   db: FlowkoDb,
   deps: Pick<WriterDeps, "syncGoogle">,
-  bookingId: number
+  bookingId: number,
+  previousUid?: string // Flowko U32d
 ): Promise<void> {
+  const args: [number, string?] = previousUid === undefined ? [bookingId] : [bookingId, previousUid];
   const sync =
     deps.syncGoogle === undefined
-      ? syncGoogleAfterCommit(db, bookingId)
+      ? syncGoogleAfterCommit(db, ...args)
       : (async () => {
           try {
-            await deps.syncGoogle?.(bookingId);
+            await deps.syncGoogle?.(...args);
           } catch (error) {
             log.error("google step events not synced", {
               bookingId,
@@ -298,10 +308,11 @@ export async function loadBookableWorker(
 }
 
 /** M3: Cal's default title in the worker's language: „Barvanje + Moško striženje med Ana in Marija Novak“. */
-async function bookingTitle(
-  worker: BookableWorker,
-  services: ServiceForBooking[],
-  customer: Customer,
+// Flowko U32d: exported with only the fields it reads; a corrected name rebuilds the title (bookingCorrect.ts).
+export async function bookingTitle(
+  worker: Pick<BookableWorker, "name" | "locale">,
+  services: Pick<ServiceForBooking, "name">[],
+  customer: Pick<Customer, "name">,
   minutes: number
 ) {
   return getEventName({
@@ -311,6 +322,17 @@ async function bookingTitle(
     eventDuration: minutes,
     t: await getTranslation(worker.locale ?? DEFAULT_TITLE_LOCALE, "common"),
   });
+}
+
+/** Flowko U32d: the customer as the booking's answers; shared by the create and the correction. */
+export function customerResponses(customer: Customer) {
+  return {
+    name: customer.name,
+    ...(customer.email !== null && { email: customer.email }),
+    ...(customer.phone !== null && { attendeePhoneNumber: customer.phone }),
+    // Flowko U32b: mail building (the worker's later mails, the reminder) refuses answers without any contact.
+    ...(customer.email === null && customer.phone === null && { email: customer.attendeeEmail }),
+  };
 }
 
 /** Each problem kind once, in the engine's order. */
@@ -492,13 +514,7 @@ async function writeInTx(
       endTime: new Date(visit.end),
       status: BookingStatus.ACCEPTED,
       userPrimaryEmail: worker.email,
-      responses: {
-        name: customer.name,
-        ...(customer.email !== null && { email: customer.email }),
-        ...(customer.phone !== null && { attendeePhoneNumber: customer.phone }),
-        // Flowko U32b: mail building (the worker's later mails, the reminder) refuses answers without any contact.
-        ...(customer.email === null && customer.phone === null && { email: customer.attendeeEmail }),
-      },
+      responses: customerResponses(customer),
       location: visit.location,
       metadata: {},
       oneTimePassword: null,

@@ -166,6 +166,34 @@ async function runAll(
   return errors;
 }
 
+/** The customer's name as Google shows it: the form's name, else the first attendee's. */
+function customerNameOf(booking: { responses: unknown; attendees: Array<{ name: string }> }): string {
+  const { responses } = booking;
+  const formName =
+    typeof responses === "object" && responses !== null && !Array.isArray(responses)
+      ? (responses as Record<string, unknown>).name
+      : undefined;
+  return typeof formName === "string" && formName.trim() !== ""
+    ? formName
+    : (booking.attendees[0]?.name ?? "");
+}
+
+/** Deletes every step event written under `uid`. Returns the errors of the failed deletes. */
+function deleteStepEvents(
+  target: StepCalendar,
+  uid: string,
+  steps: Array<{ index: number }>,
+  bookingId: number
+): Promise<unknown[]> {
+  return runAll(
+    allStepEventIds(uid, steps).map((id) => ({
+      label: "google step event not removed",
+      run: () => deleteEvent(target, id),
+    })),
+    bookingId
+  );
+}
+
 /**
  * R3/R4: brings Google in line with one booking. Not a business booking, or a worker without a valid Google
  * credential: "none". An ACCEPTED booking that has not ended: every busy step's event is put (a processing step
@@ -173,6 +201,8 @@ async function runAll(
  * the others ("failed" at the end). An ACCEPTED booking that has ended: "none". Never throws.
  * Flowko U30: two changes to one booking can run at the same time; when the booking's state or start changed while
  * the events were being put, the sync runs once more (`attempt`: private, at most one re-run).
+ * Flowko U32d: the same for a corrected customer: a new name is put again, and after a new uid the events this pass
+ * wrote under the earlier one are removed first.
  */
 export async function syncBookingStepEvents(
   db: FlowkoDb,
@@ -209,13 +239,7 @@ export async function syncBookingStepEvents(
 
     const steps = booking.flowkoBookingSteps;
     if (!accepted) {
-      const errors = await runAll(
-        allStepEventIds(booking.uid, steps).map((id) => ({
-          label: "google step event not removed",
-          run: () => deleteEvent(target, id),
-        })),
-        bookingId
-      );
+      const errors = await deleteStepEvents(target, booking.uid, steps, bookingId);
       return errors.length > 0 ? "failed" : "synced";
     }
 
@@ -224,19 +248,11 @@ export async function syncBookingStepEvents(
       select: { name: true, timeZone: true },
     });
     if (!business) return "none";
-    const responses = booking.responses;
-    const formName =
-      typeof responses === "object" && responses !== null && !Array.isArray(responses)
-        ? (responses as Record<string, unknown>).name
-        : undefined;
     const events = stepEventsFor({
       uid: booking.uid,
       businessName: business.name,
       timeZone: business.timeZone,
-      customerName:
-        typeof formName === "string" && formName.trim() !== ""
-          ? formName
-          : (booking.attendees[0]?.name ?? ""),
+      customerName: customerNameOf(booking),
       steps,
       deskUrl: `${WEBAPP_URL}/koledar`,
     });
@@ -248,21 +264,65 @@ export async function syncBookingStepEvents(
       bookingId
     );
     // Flowko U30: a change that landed while the events were being put: once more with the current state.
-    if (attempt === 0) {
-      const after = await db.booking.findUnique({
-        where: { id: bookingId },
-        select: { status: true, startTime: true },
-      });
-      if (
-        after &&
-        (after.status !== BookingStatus.ACCEPTED || after.startTime.getTime() !== booking.startTime.getTime())
-      ) {
-        return syncBookingStepEvents(db, bookingId, now, deps, 1);
-      }
+    const after = await db.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        uid: true,
+        status: true,
+        startTime: true,
+        responses: true,
+        attendees: { select: { name: true }, orderBy: { id: "asc" }, take: 1 },
+      },
+    });
+    // Flowko U32d: nobody looks for the earlier uid's events any more, so also the second pass takes its own back.
+    if (after && after.uid !== booking.uid) {
+      errors.push(...(await deleteStepEvents(target, booking.uid, steps, bookingId)));
+    }
+    if (
+      attempt === 0 &&
+      after &&
+      (after.status !== BookingStatus.ACCEPTED ||
+        after.startTime.getTime() !== booking.startTime.getTime() ||
+        after.uid !== booking.uid ||
+        customerNameOf(after) !== customerNameOf(booking))
+    ) {
+      return syncBookingStepEvents(db, bookingId, now, deps, 1);
     }
     return errors.length > 0 ? "failed" : "synced";
   } catch (error) {
     log.error("google step sync failed", { bookingId, ...loggable(error) });
+    return "failed";
+  }
+}
+
+/**
+ * Flowko U32d: a replaced e-mail gives the booking a new uid, and with it new event ids: removes the events written
+ * under the earlier uid (the caller then runs the normal sync). An appointment that has ended keeps the events it has,
+ * as in the sync, which would not write new ones. Never throws; failures are logged.
+ */
+export async function removeStepEventsOfUid(
+  db: FlowkoDb,
+  bookingId: number,
+  uid: string,
+  now: Date,
+  deps: TargetDeps = {}
+): Promise<GoogleSyncResult> {
+  try {
+    const booking = await db.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        userId: true,
+        endTime: true,
+        flowkoBookingSteps: { select: { index: true }, orderBy: { index: "asc" } },
+      },
+    });
+    if (!booking || booking.userId === null || booking.endTime.getTime() <= now.getTime()) return "none";
+    const target = await (deps.target ?? googleTargetFor)(db, booking.userId);
+    if (!target) return "none";
+    const errors = await deleteStepEvents(target, uid, booking.flowkoBookingSteps, bookingId);
+    return errors.length > 0 ? "failed" : "synced";
+  } catch (error) {
+    log.error("google step removal failed", { bookingId, ...loggable(error) });
     return "failed";
   }
 }

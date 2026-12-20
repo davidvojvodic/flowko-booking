@@ -96,6 +96,34 @@ describe("DayPrint (Flowko U32a)", () => {
     expect(text(screen.getByTestId("desk-print"))).not.toContain("Odpovedana Stranka");
   });
 
+  // Flowko U32d
+  it("a customer with neither phone nor e-mail reads „Brez kontakta“; with an e-mail only the cell stays empty", () => {
+    const row = (bookingId: number, at: string, name: string, phone: string | null, email: string | null) =>
+      booking({
+        bookingId,
+        memberId: ANA,
+        start: iso(`${at}:00`),
+        end: iso(`${at}:30`),
+        customer: { name, phone, email },
+      });
+    const view = gridView({
+      bookings: [
+        row(1, "09", "Jan", null, null),
+        row(2, "10", "Eva", null, "eva@example.com"),
+        row(3, "11", "Ana", "+38641123456", null),
+      ],
+    });
+    render(<DayPrint view={view} receivedAt={READ_AT} />);
+    const cells = within(lists()[1])
+      .getAllByTestId("desk-print-row")
+      .map((r) => Array.from(r.querySelectorAll("td"), (c) => c.textContent).slice(1, 3));
+    expect(cells.slice(0, 3)).toEqual([
+      ["Jan", "Brez kontakta"],
+      ["Eva", ""],
+      ["Ana", "041 123 456"],
+    ]);
+  });
+
   it("shows „&“ in names once and marks a no-show", () => {
     const view = gridView({
       bookings: [

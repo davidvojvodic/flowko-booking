@@ -11,7 +11,14 @@ import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 
 import { BookingDetailsSheet, historyLines } from "./BookingDetailsSheet";
 import { ANA, BOR, OLGA, TZ, at, barvanje, iso, localeT } from "./desk.fixture";
-import { DeskTestProvider, contextValue, deskTrpc, moveModeState, resetDeskTrpc } from "./desk.testDoubles";
+import {
+  contextValue,
+  DeskTestProvider,
+  deskTrpc,
+  moveModeState,
+  resetDeskTrpc,
+  trpcError,
+} from "./desk.testDoubles";
 
 vi.mock("@calcom/trpc/react", async () => (await import("./desk.testDoubles")).trpcModule);
 vi.mock("@calcom/lib/hooks/useLocale", () => ({ useLocale: () => ({ t: localeT("sl") }) }));
@@ -19,8 +26,8 @@ const toast = vi.fn();
 vi.mock("@calcom/ui/components/toast", () => ({ showToast: (...args: unknown[]) => toast(...args) }));
 
 const t = localeT("sl");
-const all = { mayCancel: true, mayMove: true, mayNoShow: true, mayReenter: true };
-const none = { mayCancel: false, mayMove: false, mayNoShow: false, mayReenter: false };
+const all = { mayCancel: true, mayMove: true, mayNoShow: true, mayReenter: true, mayCorrect: true };
+const none = { mayCancel: false, mayMove: false, mayNoShow: false, mayReenter: false, mayCorrect: false };
 
 function renderDetails(booking: DeskBooking, over: Parameters<typeof contextValue>[0] = {}) {
   const ctx = contextValue(over);
@@ -120,6 +127,18 @@ describe("historyLines (U28 history)", () => {
     expect(
       historyLines([{ ...created, details: { copied: true, overrides: ["outside_shift"] } }], TZ, t)
     ).toEqual(["Prepisano iz zvezka: Olga · 15. 11. 2026 11:00", "Shranjeno kljub opozorilom: zunaj izmene"]);
+  });
+
+  // Flowko U32d: an existing kind that had no line; only a correction has `corrected`.
+  it("a correction names who, which details and when", () => {
+    const action = { kind: "GUESTS_ADDED" as const, actorName: "Olga", at: "2026-11-15T10:00:00.000Z" };
+    const corrected = (details: DeskBooking["actions"][number]["details"]) =>
+      historyLines([{ ...action, details, byCustomer: false }], TZ, t);
+    expect(corrected({ corrected: ["name", "phone", "email"] })).toEqual([
+      "Popravljeno: Olga · ime, telefon, e-pošta · 15. 11. 2026 11:00",
+    ]);
+    expect(corrected({ corrected: ["phone"] })).toEqual(["Popravljeno: Olga · telefon · 15. 11. 2026 11:00"]);
+    expect(corrected(null)).toEqual([]);
   });
 
   it("skips actions it has no line for", () => {
@@ -414,6 +433,132 @@ describe("BookingDetailsSheet (U28)", () => {
     await waitFor(() =>
       expect(deskTrpc.cancel).toHaveBeenCalledWith({ bookingId: 101, reason: null, actorMemberId: OLGA })
     );
+  });
+});
+
+// Flowko U32d: „Popravi podatke“, a form in the sheet like the move panel.
+describe("BookingDetailsSheet: correcting the customer (U32d)", () => {
+  beforeEach(() => {
+    resetDeskTrpc();
+    toast.mockReset();
+  });
+
+  const open = (over: Partial<DeskBooking> = {}) => {
+    const result = renderDetails({ ...barvanje, ...all, ...over });
+    fireEvent.click(button("Popravi podatke") as HTMLElement);
+    return { ...result, panel: screen.getByTestId("desk-correct-panel") };
+  };
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const MARIJA = { name: "Marija Novak", phone: "+38641123456", email: "marija@example.com" };
+
+  it("offered when the flag says so, also when nothing else may be done any more", () => {
+    renderDetails({ ...barvanje, ...none, mayCorrect: true });
+    expect(button("Popravi podatke")).not.toBeNull();
+    expect(screen.queryByTestId("desk-correct-panel")).toBeNull();
+  });
+
+  it("not offered without the flag (a cancelled one, a colleague's)", () => {
+    renderDetails({ ...barvanje, ...all, mayCorrect: false });
+    expect(button("Popravi podatke")).toBeNull();
+  });
+
+  it("opens with today's values, the focus on its heading, and says that nobody is mailed", () => {
+    const { panel } = open();
+    expect(screen.getByLabelText("Ime in priimek")).toHaveValue(MARIJA.name);
+    expect(screen.getByLabelText("Telefon")).toHaveValue(MARIJA.phone);
+    expect(screen.getByLabelText("E-pošta")).toHaveValue(MARIJA.email);
+    expect(document.activeElement).toBe(within(panel).getByRole("heading", { name: "Popravi podatke" }));
+    expect(within(panel).getByText("Stranka ob popravku ne prejme sporočila.")).toBeInTheDocument();
+  });
+
+  it("saves the three fields with the actor, closes the form and keeps the sheet open", async () => {
+    deskTrpc.correct.mockResolvedValue({ status: "corrected" });
+    const { onClose, panel } = open();
+    type("Ime in priimek", " Marija Novakova ");
+    type("E-pošta", "");
+    fireEvent.submit(panel);
+    await waitFor(() =>
+      expect(deskTrpc.correct).toHaveBeenCalledWith({
+        bookingId: 101,
+        customer: { name: "Marija Novakova", phone: MARIJA.phone, email: null },
+        actorMemberId: OLGA,
+      })
+    );
+    await waitFor(() => expect(screen.queryByTestId("desk-correct-panel")).toBeNull());
+    expect(toast).toHaveBeenCalledWith("Podatki stranke so popravljeni.", "success");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("an empty name or both contacts cleared: the line says what is missing, nothing is sent", () => {
+    const { panel } = open();
+    type("Ime in priimek", " ");
+    fireEvent.click(button("Shrani popravek") as HTMLElement);
+    expect(within(panel).getByRole("alert")).toHaveTextContent("Vpišite ime stranke.");
+    type("Ime in priimek", "Marija");
+    type("Telefon", "");
+    type("E-pošta", "");
+    fireEvent.click(button("Shrani popravek") as HTMLElement);
+    expect(within(panel).getByRole("alert")).toHaveTextContent("Vpišite telefon ali e-pošto.");
+    expect(deskTrpc.correct).not.toHaveBeenCalled();
+  });
+
+  it("a name-only customer: the name alone can be saved", async () => {
+    deskTrpc.correct.mockResolvedValue({ status: "corrected" });
+    open({ customer: { name: "Jan", phone: null, email: null } });
+    type("Ime in priimek", "Jan Kos");
+    fireEvent.click(button("Shrani popravek") as HTMLElement);
+    await waitFor(() =>
+      expect(deskTrpc.correct).toHaveBeenCalledWith({
+        bookingId: 101,
+        customer: { name: "Jan Kos", phone: null, email: null },
+        actorMemberId: OLGA,
+      })
+    );
+  });
+
+  it("the server's bad_customer stays at the form, without a toast; the typed values stay", async () => {
+    deskTrpc.correct.mockRejectedValue(trpcError("bad_customer"));
+    const { panel } = open();
+    type("Telefon", "041 12");
+    fireEvent.submit(panel);
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Preverite podatke stranke");
+    expect(screen.getByLabelText("Telefon")).toHaveValue("041 12");
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("fields left alone follow the calendar: another desk's correction meanwhile is not overwritten", async () => {
+    deskTrpc.correct.mockResolvedValue({ status: "corrected" });
+    const sheet = (booking: DeskBooking) => (
+      <DeskTestProvider value={contextValue()}>
+        <BookingDetailsSheet booking={booking} onClose={vi.fn()} />
+      </DeskTestProvider>
+    );
+    const { rerender } = render(sheet({ ...barvanje, ...all }));
+    fireEvent.click(button("Popravi podatke") as HTMLElement);
+    type("Ime in priimek", "Marija N.");
+    rerender(sheet({ ...barvanje, ...all, customer: { ...MARIJA, phone: "+38631555666" } }));
+    fireEvent.click(button("Shrani popravek") as HTMLElement);
+    await waitFor(() =>
+      expect(deskTrpc.correct).toHaveBeenCalledWith(
+        expect.objectContaining({ customer: { ...MARIJA, name: "Marija N.", phone: "+38631555666" } })
+      )
+    );
+  });
+
+  it("„Prekliči“ forgets what was typed; only one of the two panels is open", () => {
+    const { panel } = open();
+    type("Ime in priimek", "Nekdo");
+    fireEvent.click(within(panel).getByRole("button", { name: "Prekliči" }));
+    expect(screen.queryByTestId("desk-correct-panel")).toBeNull();
+    expect(document.activeElement).toBe(button("Popravi podatke"));
+    fireEvent.click(button("Popravi podatke") as HTMLElement);
+    expect(screen.getByLabelText("Ime in priimek")).toHaveValue(MARIJA.name);
+
+    fireEvent.click(button("Prestavi") as HTMLElement);
+    expect(screen.queryByTestId("desk-correct-panel")).toBeNull();
+    fireEvent.click(button("Popravi podatke") as HTMLElement);
+    expect(screen.queryByTestId("desk-move-panel")).toBeNull();
   });
 });
 

@@ -12,6 +12,7 @@ import type { FlowkoDb } from "./db";
 import { stepEventId } from "./googleStepEvents";
 import {
   googleTargetFor,
+  removeStepEventsOfUid,
   removeStepEventsOfUser,
   type StepCalendar,
   syncBookingStepEvents,
@@ -299,6 +300,40 @@ describe("syncBookingStepEvents", () => {
       );
     });
 
+    // Flowko U32d
+    it("the customer's name is corrected meanwhile: the second pass puts the new name", async () => {
+      const booking = await insertBooking({ steps: [THREE[0]] });
+      events.update.mockImplementationOnce(async (args: Record<string, unknown>) => {
+        calls.push({ op: "update", args });
+        await prismock.booking.update({
+          where: { id: booking.id },
+          data: { responses: { name: "Maja Kos" } },
+        });
+      });
+      await expect(syncBookingStepEvents(db, booking.id, NOW, withTarget())).resolves.toBe("synced");
+      expect(calls.map((c) => (c.args.requestBody as { summary: string }).summary)).toEqual([
+        "Barvanje – Marija N.",
+        "Barvanje – Maja K.",
+      ]);
+    });
+
+    // Flowko U32d: the correction has already removed the earlier uid's events; this pass wrote them again.
+    it("the booking gets a new uid meanwhile: what this pass wrote is removed, the new uid's events are put", async () => {
+      const booking = await insertBooking({});
+      events.update.mockImplementationOnce(async (args: Record<string, unknown>) => {
+        calls.push({ op: "update", args });
+        await prismock.booking.update({ where: { id: booking.id }, data: { uid: "uidnew" } });
+      });
+      await expect(syncBookingStepEvents(db, booking.id, NOW, withTarget())).resolves.toBe("synced");
+      const idOf = (c: (typeof calls)[number]) =>
+        c.args.eventId ?? (c.args.requestBody as { id: string }).id;
+      expect(calls.map((c) => [c.op, idOf(c)])).toEqual([
+        ...ids(booking.uid, [0, 2]).map((id) => ["update", id]),
+        ...ids(booking.uid, [0, 1, 2]).map((id) => ["delete", id]),
+        ...ids("uidnew", [0, 2]).map((id) => ["update", id]),
+      ]);
+    });
+
     it("an unchanged booking is synced once; a booking that keeps changing is re-run at most once", async () => {
       const booking = await insertBooking({ steps: [THREE[0]] });
       await syncBookingStepEvents(db, booking.id, NOW, withTarget());
@@ -317,6 +352,44 @@ describe("syncBookingStepEvents", () => {
       await expect(syncBookingStepEvents(db, booking.id, NOW, withTarget())).resolves.toBe("synced");
       expect(calls).toHaveLength(2);
     });
+  });
+});
+
+// Flowko U32d
+describe("removeStepEventsOfUid", () => {
+  it("deletes every step id of the earlier uid, also for a booking cancelled since; already gone counts as done", async () => {
+    const booking = await insertBooking({ status: BookingStatus.CANCELLED });
+    events.delete.mockRejectedValueOnce(gx(404));
+    await expect(removeStepEventsOfUid(db, booking.id, "uidold", NOW, withTarget())).resolves.toBe("synced");
+    expect(events.delete.mock.calls.map(([args]) => args.eventId)).toEqual(ids("uidold", [0, 1, 2]));
+  });
+
+  it("an appointment that has ended keeps the events it has: the sync would not write new ones", async () => {
+    const booking = await insertBooking({});
+    await expect(
+      removeStepEventsOfUid(db, booking.id, "uidold", d("10:20"), withTarget())
+    ).resolves.toBe("none");
+    expect(calls).toEqual([]);
+  });
+
+  it("a failed delete does not stop the others; failed, logged without customer data or the uid", async () => {
+    const booking = await insertBooking({});
+    events.delete.mockRejectedValueOnce(gx(500));
+    await expect(removeStepEventsOfUid(db, booking.id, "uidold", NOW, withTarget())).resolves.toBe("failed");
+    expect(events.delete).toHaveBeenCalledTimes(3);
+    expect(logError).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logError.mock.calls)).not.toMatch(/Marija|uidold|uidsecret/);
+  });
+
+  it("no Google target: none; a throwing one: failed, never rejects", async () => {
+    const booking = await insertBooking({});
+    await expect(removeStepEventsOfUid(db, booking.id, "uidold", NOW, withTarget(null))).resolves.toBe("none");
+    const throwing = {
+      target: async () => {
+        throw gx(401);
+      },
+    };
+    await expect(removeStepEventsOfUid(db, booking.id, "uidold", NOW, throwing)).resolves.toBe("failed");
   });
 });
 
