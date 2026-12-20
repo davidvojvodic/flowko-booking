@@ -7,9 +7,10 @@
 // Flowko U29e (E6, R12): a cancelled booking (day view) opens this sheet: a badge with the label („Odpovedala
 // stranka“ / „Odpovedano“), „Razlog: …“ when a reason is stored (every desk role sees it, David 13 Nov Q3), and a
 // customer cancel's history line „Odpovedala stranka · …“ (`byCustomer`, read for CANCELLED only); its flags are all
-// false, so no action shows. Flowko U32b: a copied booking's first history line is „Prepisano iz zvezka: …“; a customer
+// false, so of the actions only „Naslednji termin“ shows. Flowko U32b: a copied booking's first history line is „Prepisano iz zvezka: …“; a customer
 // with a name only reads „Brez kontakta“. Flowko U32d: „Popravi podatke“ under the customer (CorrectCustomerPanel), only one
-// of the two panels open at a time; its history line names the corrected fields. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
+// of the two panels open at a time; its history line names the corrected fields. Flowko U33: „Naslednji termin“ starts a new booking from this one, whatever
+// its state (also cancelled, ended or a no-show); a worker's own login gets it on her own bookings only. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
 import { useEffect, useRef, useState } from "react";
 
 import dayjs from "@calcom/dayjs";
@@ -133,6 +134,8 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
   ];
   const history = historyLines(booking.actions, timeZone, t);
   const cancelledKey = cancelledLabelKey(booking);
+  // Flowko U33: the desk's booking right (desk-view's canBook); the server checks it again.
+  const mayBookNext = !ctx.actor.fixed || booking.memberId === ctx.view?.me.memberId;
 
   const moveToField = async () => {
     let start: Ms;
@@ -253,7 +256,11 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
             )}
           </section>
 
-          {(booking.mayMove || booking.mayReenter || booking.mayNoShow || booking.mayCancel) && (
+          {(booking.mayMove ||
+            booking.mayReenter ||
+            booking.mayNoShow ||
+            booking.mayCancel ||
+            mayBookNext) && (
             <section className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-2">
                 {booking.mayMove && (
@@ -267,6 +274,18 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
                       setMoveOpen(true);
                     }}>
                     {t("flowko_desk_move")}
+                  </Button>
+                )}
+                {mayBookNext && (
+                  // Flowko U33
+                  <Button
+                    color="secondary"
+                    StartIcon="calendar"
+                    onClick={() => {
+                      ctx.setNextFrom(booking);
+                      onClose();
+                    }}>
+                    {t("flowko_desk_next")}
                   </Button>
                 )}
                 {booking.mayReenter && (

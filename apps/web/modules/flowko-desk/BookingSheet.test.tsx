@@ -11,7 +11,7 @@ import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 
 import { BookingSheet } from "./BookingSheet";
 import type { BookingSheetTarget } from "./BookingSheet";
-import { ANA, BOR, DATE, OLGA, at, barvanje, deskView, iso, localeT, services } from "./desk.fixture";
+import { ANA, BOR, DAN, DATE, OLGA, at, barvanje, deskView, iso, localeT, services } from "./desk.fixture";
 import {
   DeskTestProvider,
   actorState,
@@ -606,6 +606,175 @@ describe("BookingSheet re-enter with another worker (U28 R12)", () => {
     save();
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Ta delavec je zaklenjen.", "error"));
     expect(deskTrpc.cancel).not.toHaveBeenCalled();
+  });
+});
+
+// Flowko U33: „Naslednji termin“: a new booking started from a saved one; only the date and the time are left to choose.
+describe("BookingSheet next visit (U33)", () => {
+  beforeEach(() => {
+    resetDeskTrpc();
+    toast.mockReset();
+    log.length = 0;
+    deskTrpc.create.mockResolvedValue({ status: "created", bookingId: 9, uid: "u" });
+  });
+
+  const NEXT = "2027-01-12";
+  const next = (over: Partial<DeskBooking> = {}): BookingSheetTarget => ({
+    kind: "next",
+    booking: { ...barvanje, ...over },
+  });
+  const pickDate = (date = NEXT) => fireEvent.change(field("Datum"), { target: { value: date } });
+  const pickTime = (time = "10:00") => fireEvent.change(field("Čas"), { target: { value: time } });
+
+  it("worker, services and customer are filled in; date and time are empty, the focus is on the date", async () => {
+    renderSheet(next());
+    expect(screen.getByRole("dialog", { name: "Naslednji termin" })).toBeInTheDocument();
+    expect(screen.getByTestId("desk-sheet-worker").textContent).toContain("Ana");
+    expect(chip("Barvanje")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("desk-customer-card").textContent).toContain("Marija Novak");
+    expect(field("Datum").value).toBe("");
+    expect(field("Čas").value).toBe("");
+    expect(screen.getByText("Izberite datum, da vidite proste termine.")).toBeInTheDocument();
+    await waitFor(() => expect(field("Datum")).toHaveFocus());
+  });
+
+  it("is saved as an ordinary new booking; the old one is never written to; the message names the day and time", async () => {
+    const { onClose, ctx } = renderSheet(next({ serviceIds: [2, 1] }));
+    pickDate();
+    pickTime();
+    save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(deskTrpc.create).toHaveBeenCalledTimes(1);
+    expect(deskTrpc.create).toHaveBeenCalledWith({
+      workerMemberId: ANA,
+      serviceIds: [2, 1],
+      start: "2027-01-12T09:00:00.000Z",
+      customer: { name: "Marija Novak", phone: "+38641123456", email: "marija@example.com" },
+      confirmOverride: false,
+      actorMemberId: OLGA,
+    });
+    for (const write of [deskTrpc.cancel, deskTrpc.move, deskTrpc.noShow, deskTrpc.correct])
+      expect(write).not.toHaveBeenCalled();
+    expect(ctx.invalidate).toHaveBeenCalled();
+    expect(toast.mock.calls).toEqual([["Naslednji termin je shranjen: 12. 1. 2027 ob 10:00.", "success"]]);
+  });
+
+  it("without a date and time Save asks for them", async () => {
+    renderSheet(next());
+    save();
+    expect(await screen.findByText("Vpišite datum in čas.")).toBeInTheDocument();
+    expect(deskTrpc.create).not.toHaveBeenCalled();
+  });
+
+  it("the worker's free starts appear once there is a date; another date clears the time", () => {
+    deskTrpc.freeStartsQuery.mockImplementation((_input: unknown, opts: { enabled: boolean }) => ({
+      data: opts.enabled
+        ? {
+            workers: [
+              { memberId: ANA, displayName: "Ana", starts: [iso("10:00", NEXT)], googleUnavailable: false },
+            ],
+          }
+        : undefined,
+      isFetching: false,
+    }));
+    renderSheet(next());
+    expect(screen.queryAllByTestId("desk-free-start")).toEqual([]);
+    pickDate();
+    expect(deskTrpc.freeStartsQuery).toHaveBeenLastCalledWith(
+      { date: NEXT, serviceIds: [1] },
+      expect.objectContaining({ enabled: true })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "10:00" }));
+    expect(field("Čas").value).toBe("10:00");
+    pickDate("2027-01-13");
+    expect(field("Čas").value).toBe("");
+  });
+
+  const gone = "Ena od storitev tega termina ni več na voljo. Preverite izbrane storitve.";
+
+  it("a locked worker: another one has to be chosen, none is preselected", async () => {
+    renderSheet(next({ memberId: DAN, serviceIds: [2] }));
+    const select = screen.getByLabelText("Delavec") as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
+      "Izberite delavca",
+      "Olga",
+      "Ana",
+      "Bor",
+      "Cene",
+    ]);
+    expect(select.value).toBe("");
+    expect(chip("Moško striženje")).toHaveAttribute("aria-pressed", "true");
+    pickDate();
+    pickTime();
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe("Izberite delavca.");
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    expect(deskTrpc.create).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: String(BOR) } });
+    save();
+    await waitFor(() => expect(deskTrpc.create).toHaveBeenCalledTimes(1));
+    expect(deskTrpc.create.mock.calls[0][0]).toMatchObject({ workerMemberId: BOR, serviceIds: [2] });
+  });
+
+  it("a deleted service: a note, and the services are chosen again", () => {
+    renderSheet(next({ serviceIds: null }));
+    expect(screen.getByText(gone)).toBeInTheDocument();
+    expect(chip("Barvanje")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("a service the worker no longer does is left out with the note; the others stay", async () => {
+    renderSheet(next({ memberId: BOR, serviceIds: [1, 2] }));
+    expect(screen.getByText(gone)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: chipName("Barvanje") })).toBeNull();
+    pickDate();
+    pickTime();
+    save();
+    await waitFor(() => expect(deskTrpc.create).toHaveBeenCalledTimes(1));
+    expect(deskTrpc.create.mock.calls[0][0]).toMatchObject({ workerMemberId: BOR, serviceIds: [2] });
+  });
+
+  it("nothing is left out, and no note shows, while the services still load", () => {
+    deskTrpc.servicesQuery.mockReturnValue({ data: undefined, error: null, refetch: vi.fn() });
+    renderSheet(next());
+    expect(screen.queryByText(gone)).toBeNull();
+  });
+
+  it("a name-only customer: the fields are open and a phone or an e-mail is needed", async () => {
+    renderSheet(next({ customer: { name: "Ana Pirc", phone: null, email: null } }));
+    expect(screen.queryByTestId("desk-customer-card")).toBeNull();
+    expect(field("Ime in priimek").value).toBe("Ana Pirc");
+    expect(screen.getByText("Vpišite telefon ali e-pošto.")).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    fireEvent.change(field("Telefon"), { target: { value: "041 123 456" } });
+    pickDate();
+    pickTime();
+    save();
+    await waitFor(() => expect(deskTrpc.create).toHaveBeenCalledTimes(1));
+    expect(deskTrpc.create.mock.calls[0][0].customer).toEqual({
+      name: "Ana Pirc",
+      phone: "041 123 456",
+      email: null,
+    });
+  });
+
+  it("a warning is confirmed as in „Nov termin“ and then says the same message", async () => {
+    deskTrpc.create
+      .mockResolvedValueOnce({
+        status: "needs_confirm",
+        problems: [{ kind: "outside_shift", step: 0 }],
+        googleUnavailable: false,
+      })
+      .mockResolvedValueOnce({ status: "created", bookingId: 9, uid: "u" });
+    renderSheet(next());
+    pickDate();
+    pickTime();
+    save();
+    fireEvent.click(await screen.findByRole("button", { name: "Vseeno shrani" }));
+    await waitFor(() => expect(deskTrpc.create).toHaveBeenCalledTimes(2));
+    expect(deskTrpc.create.mock.calls[1][0]).toMatchObject({ confirmOverride: true, workerMemberId: ANA });
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("Naslednji termin je shranjen: 12. 1. 2027 ob 10:00.", "success")
+    );
   });
 });
 

@@ -181,6 +181,8 @@ export function contextValue(over: Partial<DeskContextValue> = {}): DeskContextV
     moveMode: moveModeState(),
     reenterFrom: null,
     setReenterFrom: vi.fn(),
+    nextFrom: null, // Flowko U33
+    setNextFrom: vi.fn(),
     ...over,
   };
 }

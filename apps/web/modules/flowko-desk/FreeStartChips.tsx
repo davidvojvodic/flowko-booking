@@ -38,7 +38,18 @@ export function FreeStartChips(props: {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-emphasis text-sm font-medium">{t("flowko_desk_free_starts")}</span>
-      {!enabled && <p className="text-subtle text-sm">{t("flowko_desk_free_starts_hint")}</p>}
+      {!enabled && (
+        <p className="text-subtle text-sm">
+          {/* Flowko U33: with services chosen, what is missing is the worker or the date. */}
+          {t(
+            serviceIds.length === 0
+              ? "flowko_desk_free_starts_hint"
+              : props.memberId === null
+                ? "flowko_desk_required_worker"
+                : "flowko_desk_free_starts_hint_date"
+          )}
+        </p>
+      )}
       {enabled && query.data && !worker?.starts.length && (
         <p className="text-subtle text-sm">{t("flowko_desk_free_starts_none")}</p>
       )}

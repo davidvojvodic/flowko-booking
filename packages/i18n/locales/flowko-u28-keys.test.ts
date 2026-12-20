@@ -172,6 +172,11 @@ const U28_KEYS = [
   "flowko_desk_corrected_name",
   "flowko_desk_corrected_phone",
   "flowko_desk_corrected_email",
+  // Flowko U33: the next visit from a saved booking.
+  "flowko_desk_next",
+  "flowko_desk_next_created",
+  "flowko_desk_next_services_gone",
+  "flowko_desk_free_starts_hint_date",
 ];
 
 const placeholders = (text: string): string[] =>
