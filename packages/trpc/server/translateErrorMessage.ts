@@ -22,6 +22,7 @@ const TRANSLATED_KEYS = new Set([
   "restriction_schedule_not_owned_error",
   "error_event_type_url_duplicate",
   "booking_already_confirmed",
+  "flowko_link_decided_heading",
   "not_authorized_to_confirm_booking",
   "booking_needs_organizer_error",
   "cannot_request_reschedule_cancelled",

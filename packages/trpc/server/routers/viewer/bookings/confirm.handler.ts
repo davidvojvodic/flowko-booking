@@ -192,6 +192,18 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
     throw new TRPCError({ code: "BAD_REQUEST", message: "booking_already_confirmed" });
   }
 
+  // Flowko U32m: only a booking that still waits for a decision is decided. A stale bookings page or an old
+  // token link could otherwise bring back a booking that was cancelled or rejected in the meantime.
+  if (booking.status !== BookingStatus.PENDING) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        booking.status === BookingStatus.CANCELLED
+          ? "booking_already_cancelled"
+          : "flowko_link_decided_heading",
+    });
+  }
+
   // If booking requires payment and is not paid, we don't allow confirmation
   if (confirmed && booking.payment.length > 0 && !booking.paid) {
     await prisma.booking.update({
