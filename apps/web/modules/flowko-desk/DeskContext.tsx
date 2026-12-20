@@ -29,6 +29,9 @@ export type DeskContextValue = {
   /** R12: „Prestavi k drugemu delavcu“ opens the booking sheet pre-filled from this booking. Null when closed. */
   reenterFrom: DeskBooking | null;
   setReenterFrom: (booking: DeskBooking | null) => void;
+  /** Flowko U33: „Naslednji termin“ opens the booking sheet for a new booking started from this one. Null when closed. */
+  nextFrom: DeskBooking | null;
+  setNextFrom: (booking: DeskBooking | null) => void;
 };
 
 export const DeskContext = createContext<DeskContextValue | null>(null);

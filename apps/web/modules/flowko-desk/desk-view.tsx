@@ -110,6 +110,7 @@ export default function DeskView() {
   const [bookTarget, setBookTarget] = useState<DeskBookTarget | null>(null);
   const [detailsBookingId, setDetailsBookingId] = useState<number | null>(null);
   const [reenterFrom, setReenterFrom] = useState<DeskBooking | null>(null);
+  const [nextFrom, setNextFrom] = useState<DeskBooking | null>(null); // Flowko U33
   const [paperOpen, setPaperOpen] = useState(false); // Flowko U32c
 
   const writes = useDeskWrites({ actor, refetch: day.refetch, invalidate: day.invalidate });
@@ -239,6 +240,8 @@ export default function DeskView() {
     moveMode,
     reenterFrom,
     setReenterFrom,
+    nextFrom,
+    setNextFrom,
   };
 
   // Flowko U28: the layout lets only members in, so „no business“ here is a failed or stale answer: no grid that
@@ -416,6 +419,14 @@ export default function DeskView() {
           key={`reenter-${reenterFrom.bookingId}`}
           target={{ kind: "reenter", booking: reenterFrom }}
           onClose={() => setReenterFrom(null)}
+        />
+      )}
+      {/* Flowko U33 */}
+      {view && nextFrom && (
+        <BookingSheet
+          key={`next-${nextFrom.bookingId}`}
+          target={{ kind: "next", booking: nextFrom }}
+          onClose={() => setNextFrom(null)}
         />
       )}
       {detailsBooking && (

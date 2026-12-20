@@ -502,6 +502,24 @@ describe("DeskView sheets and move mode (U28 R10, R12)", () => {
     // Flowko U28b (B2): the old booking's customer shows as the card.
     expect(screen.getByTestId("desk-customer-card").textContent).toContain("Marija Novak");
   });
+
+  // Flowko U33
+  it("„Naslednji termin“ books another day and leaves the calendar on the shown one", async () => {
+    deskTrpc.create.mockResolvedValue({ status: "created", bookingId: 9, uid: "u" });
+    renderDesk();
+    openBarvanje();
+    const shown = window.location.href;
+    fireEvent.click(screen.getByRole("button", { name: "Naslednji termin" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: "Naslednji termin" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2027-01-12" } });
+    fireEvent.change(screen.getByLabelText("Čas"), { target: { value: "10:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Shrani" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(deskTrpc.create).toHaveBeenCalledTimes(1);
+    expect(window.location.href).toBe(shown);
+    expect(deskTrpc.dayQuery.mock.lastCall?.[0]).toMatchObject({ date: "2026-11-16" });
+  });
 });
 
 // Flowko U28 (Task 8, D2): the week view: one worker x seven days from md up.

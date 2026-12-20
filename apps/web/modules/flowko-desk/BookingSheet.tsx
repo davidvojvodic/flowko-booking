@@ -21,11 +21,18 @@
 // reason and the toasts are built with RAW, so a name such as „Ana & Maja“ is stored and shown once.
 // Flowko U32b: re-entering a booking whose customer has a name only needs no phone or e-mail either (`noContact`); a
 // new booking still does.
+// Flowko U33: a third kind, „Naslednji termin“: a new booking started from a saved one, which stays as it is. Worker,
+// services and customer come from it; date and time start empty, the focus is on the date, and another date clears the
+// time. A worker who can no longer be booked (locked, no column) is chosen again, also when that is found out on saving;
+// a deleted service empties the choice (the hand-over's note), one the worker does not do is left out with its own note
+// and comes back with a worker who does it, until the services are chosen by hand. A customer with a name only needs a phone or an e-mail here. Saved like
+// any new booking; the calendar stays where it is, so the message names the day and the time.
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import dayjs from "@calcom/dayjs";
 import type { DeskBooking, DeskColumn } from "@calcom/features/flowkoBusiness/desk";
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk";
 import { formatPriceCents, priceTotal } from "@calcom/lib/flowkoBusiness/price";
@@ -59,7 +66,8 @@ import { useDeskWrites } from "./useDeskWrites";
 
 export type BookingSheetTarget =
   | { kind: "create"; memberId: number; start: Ms }
-  | { kind: "reenter"; booking: DeskBooking };
+  | { kind: "reenter"; booking: DeskBooking }
+  | { kind: "next"; booking: DeskBooking }; // Flowko U33
 
 /** R10: at most five services per visit (the route's limit). */
 export const MAX_SERVICES = 5;
@@ -103,7 +111,18 @@ type FocusRequest = { to: CustomerMode };
 
 type Pending = { payload: DeskCreateInput; problems: FitProblem[]; googleUnavailable: boolean };
 
-function defaults(target: BookingSheetTarget, timeZone: string): Values {
+function defaults(target: BookingSheetTarget, timeZone: string, workerGone: boolean): Values {
+  if (target.kind === "next") {
+    // Flowko U33
+    const { customer, serviceIds, memberId } = target.booking;
+    return {
+      memberId: workerGone ? null : memberId,
+      serviceIds: serviceIds ?? [],
+      date: "",
+      time: "",
+      customer: { name: customer.name, phone: customer.phone ?? "", email: customer.email ?? "" },
+    };
+  }
   const start = target.kind === "create" ? target.start : new Date(target.booking.start).getTime();
   const base = { date: todayIn(timeZone, new Date(start)), time: formatHm(start, timeZone) };
   if (target.kind === "create") {
@@ -143,6 +162,17 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
   const servicesFailed = !servicesReady && Boolean(servicesQuery.error);
   const columns = useMemo(() => columnsOf(ctx.view?.days ?? []), [ctx.view]);
   const reenter = target.kind === "reenter" ? target.booking : null;
+  const next = target.kind === "next" ? target.booking : null; // Flowko U33
+
+  // Flowko U33: read when the sheet opens, so the day's polling does not change the field under the user's hands.
+  const [workerGone, setWorkerGone] = useState(
+    () =>
+      next !== null &&
+      (columns.find((c) => c.memberId === next.memberId)?.locked === true ||
+        ctx.actor.choices.find((m) => m.memberId === next.memberId)?.hasColumn === false)
+  );
+  const [servicesLeftOut, setServicesLeftOut] = useState(false);
+  const servicesTouched = useRef(false);
 
   // Flowko U32b: the old booking's customer has a name only, so the new one may too.
   const nameOnly = reenter !== null && !reenter.customer.phone && !reenter.customer.email;
@@ -150,7 +180,7 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
 
   const form = useForm<Values>({
     resolver: zodResolver(nameOnly ? nameOnlySchema : schema),
-    defaultValues: defaults(target, timeZone),
+    defaultValues: defaults(target, timeZone, workerGone),
   });
   const { errors, isSubmitting } = form.formState;
   const memberId = form.watch("memberId");
@@ -162,7 +192,11 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
   // Flowko U28b (B2): re-enter starts with the old booking's customer as the card; a new booking with the search.
   // Review fix: a re-entered customer the rules refuse (a long name) starts in the editable fields.
   const [customerMode, setCustomerMode] = useState<CustomerMode>(() =>
-    !reenter ? "search" : customerSchema.safeParse(form.getValues("customer")).success ? "card" : "new"
+    !reenter && !next
+      ? "search"
+      : customerSchema.safeParse(form.getValues("customer")).success
+        ? "card"
+        : "new"
   );
   const customer = form.watch("customer");
   const customerCheck = customerSchema.safeParse(customer);
@@ -191,16 +225,30 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
     const byId = new Map<number, { memberId: number; displayName: string }>();
     for (const c of columns) if (!c.locked) byId.set(c.memberId, c);
     for (const m of ctx.actor.choices) if (m.hasColumn && !byId.has(m.memberId)) byId.set(m.memberId, m);
-    return Array.from(byId.values()).filter((c) => c.memberId !== reenter?.memberId);
-  }, [columns, ctx.actor.choices, reenter?.memberId]);
+    return Array.from(byId.values()).filter(
+      (c) => c.memberId !== reenter?.memberId && !(workerGone && c.memberId === next?.memberId)
+    );
+  }, [columns, ctx.actor.choices, reenter?.memberId, workerGone, next?.memberId]);
+
+  // Flowko U33: what the chosen worker does not do leaves the choice, with the note.
+  useEffect(() => {
+    if (!next || memberId === null || !servicesQuery.data) return;
+    const done = servicesQuery.data.filter((s) => s.workerMemberIds.includes(memberId)).map((s) => s.id);
+    const wanted = servicesTouched.current ? form.getValues("serviceIds") : (next.serviceIds ?? []);
+    const kept = wanted.filter((id) => done.includes(id));
+    if (kept.join() !== form.getValues("serviceIds").join()) form.setValue("serviceIds", kept);
+    if (kept.length < wanted.length) setServicesLeftOut(true);
+    else if (!servicesTouched.current) setServicesLeftOut(false);
+  }, [next, memberId, servicesQuery.data, form]);
 
   const toggle = (id: number) => {
-    const next = selected.includes(id)
+    servicesTouched.current = true; // Flowko U33
+    const ids = selected.includes(id)
       ? selected.filter((s) => s !== id)
       : selected.length < MAX_SERVICES
         ? [...selected, id]
         : selected;
-    form.setValue("serviceIds", next, { shouldValidate: form.formState.isSubmitted });
+    form.setValue("serviceIds", ids, { shouldValidate: form.formState.isSubmitted });
   };
 
   const setCustomer = (c: Customer) => {
@@ -256,7 +304,7 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
   async function save(payload: DeskCreateInput) {
     const outcome = await writes.create(payload, {
       fieldCodes: FIELD_CODES,
-      toasts: reenter ? "errors" : "all",
+      toasts: reenter || next ? "errors" : "all",
     });
     if (outcome.kind === "confirm") {
       setPending({ payload, problems: outcome.problems, googleUnavailable: outcome.googleUnavailable });
@@ -268,6 +316,11 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
         // Flowko U28b review fix: a refused card opens the fields (values kept) so the desk can correct them.
         if (customerMode === "card") setCustomerMode("new");
         form.setError("customer.name", { message: outcome.message });
+      }
+      if (next && outcome.code === "worker_locked") {
+        // Flowko U33: locked since the sheet opened: the choice opens, everything else stays.
+        setWorkerGone(true);
+        form.setValue("memberId", null);
       }
       return;
     }
@@ -287,6 +340,12 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
       );
       if (cancelled.kind === "done") showToast(t("flowko_desk_reentered", { name, ...RAW }), "success");
       else showToast(t("flowko_desk_reenter_both_exist", { name, ...RAW }), "warning");
+    }
+    if (next) {
+      // Flowko U33
+      const at = dayjs(payload.start).tz(timeZone);
+      const when = { date: at.format("D. M. YYYY"), time: at.format("HH:mm") };
+      showToast(t("flowko_desk_next_created", { ...when, ...RAW }), "success");
     }
     onClose();
   }
@@ -344,13 +403,22 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent aria-describedby={undefined}>
+      <SheetContent
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          if (!next) return;
+          // Flowko U33: the first thing left to choose.
+          event.preventDefault();
+          form.setFocus(workerGone ? "memberId" : "date");
+        }}>
         <form noValidate onSubmit={onSubmit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>{t(reenter ? "flowko_desk_reenter" : "flowko_desk_book_title")}</SheetTitle>
+            <SheetTitle>
+              {t(reenter ? "flowko_desk_reenter" : next ? "flowko_desk_next" : "flowko_desk_book_title")}
+            </SheetTitle>
           </SheetHeader>
           <SheetBody className="flex flex-col gap-5">
-            {target.kind === "reenter" ? (
+            {reenter || workerGone ? (
               <div>
                 <label
                   htmlFor="flowko-desk-sheet-worker"
@@ -375,14 +443,20 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
             ) : (
               <p data-testid="desk-sheet-worker" className="text-emphasis text-sm">
                 {t("flowko_desk_worker")}:{" "}
-                <span className="font-semibold">{workerName(target.memberId)}</span>
+                <span className="font-semibold">{memberId !== null && workerName(memberId)}</span>
               </p>
             )}
 
             <div className="flex flex-col gap-2">
               <span className="text-emphasis text-sm font-medium">{t("flowko_desk_services")}</span>
-              {reenter && reenter.serviceIds === null && (
+              {(reenter ?? next)?.serviceIds === null && (
                 <p className="text-attention text-sm">{t("flowko_desk_reenter_services_gone")}</p>
+              )}
+              {/* Flowko U33: always there for the next visit, so a screen reader hears the note when it comes. */}
+              {next && (
+                <p role="status" className="text-attention text-sm empty:-mt-2">
+                  {servicesLeftOut ? t("flowko_desk_next_services_not_done") : null}
+                </p>
               )}
               {memberId !== null && servicesReady && offered.length === 0 && (
                 <p className="text-subtle text-sm">{t("flowko_desk_services_none")}</p>
@@ -454,7 +528,18 @@ export function BookingSheet(props: { target: BookingSheetTarget; onClose: () =>
 
             <div className="flex flex-col gap-3">
               <div className="grid grid-cols-2 gap-3">
-                <TextField type="date" label={t("date")} {...form.register("date")} />
+                <TextField
+                  type="date"
+                  label={t("date")}
+                  {...form.register("date", {
+                    // Flowko U33
+                    onChange: () => {
+                      if (!next) return;
+                      form.setValue("time", "");
+                      form.clearErrors("time");
+                    },
+                  })}
+                />
                 <TextField
                   type="time"
                   label={t("time")}

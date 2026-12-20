@@ -6,6 +6,7 @@ import { localDateSchema } from "@calcom/lib/flowkoBusiness/roster";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
+import { Button } from "@calcom/ui/components/button";
 
 export function FreeStartChips(props: {
   date: string;
@@ -38,11 +39,31 @@ export function FreeStartChips(props: {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-emphasis text-sm font-medium">{t("flowko_desk_free_starts")}</span>
-      {!enabled && <p className="text-subtle text-sm">{t("flowko_desk_free_starts_hint")}</p>}
+      {!enabled && (
+        <p className="text-subtle text-sm">
+          {/* Flowko U33: with services chosen, what is missing is the worker or the date. */}
+          {t(
+            serviceIds.length === 0
+              ? "flowko_desk_free_starts_hint"
+              : props.memberId === null
+                ? "flowko_desk_required_worker"
+                : "flowko_desk_free_starts_hint_date"
+          )}
+        </p>
+      )}
       {enabled && query.data && !worker?.starts.length && (
         <p className="text-subtle text-sm">{t("flowko_desk_free_starts_none")}</p>
       )}
       {enabled && !query.data && query.isFetching && <p className="text-subtle text-sm">{t("loading")}</p>}
+      {/* Flowko U33: a failed request is not „no free times“. */}
+      {enabled && !query.data && !query.isFetching && query.error && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-error text-sm">{t("flowko_desk_free_starts_error")}</p>
+          <Button color="secondary" onClick={() => void query.refetch()}>
+            {t("try_again")}
+          </Button>
+        </div>
+      )}
       {worker?.googleUnavailable && (
         <p className="text-attention text-sm">{t("flowko_desk_google_unavailable")}</p>
       )}

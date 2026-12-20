@@ -12,6 +12,7 @@ import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 import { BookingDetailsSheet, historyLines } from "./BookingDetailsSheet";
 import { ANA, BOR, OLGA, TZ, at, barvanje, iso, localeT } from "./desk.fixture";
 import {
+  actorState,
   contextValue,
   DeskTestProvider,
   deskTrpc,
@@ -387,6 +388,35 @@ describe("BookingDetailsSheet (U28)", () => {
     fireEvent.click(button("Prestavi k drugemu delavcu") as HTMLElement);
     expect(ctx.setReenterFrom).toHaveBeenCalledWith(expect.objectContaining({ bookingId: 101 }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  // Flowko U33
+  it.each([
+    ["a running or coming one", { ...all }],
+    ["an ended one", { ...none, mayNoShow: true, mayCorrect: true }],
+    ["a no-show", { ...none, mayNoShow: true, noShow: true }],
+    [
+      "a cancelled one",
+      { ...none, status: "CANCELLED" as const, cancelled: { by: "customer" as const, at: null } },
+    ],
+  ])("„Naslednji termin“ is offered on %s and opens the form from it", (_name, over) => {
+    const { ctx, onClose } = renderDetails({ ...barvanje, ...over });
+    fireEvent.click(button("Naslednji termin") as HTMLElement);
+    expect(ctx.setNextFrom).toHaveBeenCalledWith(expect.objectContaining({ bookingId: 101 }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("a worker's own login gets „Naslednji termin“ on her own bookings only", () => {
+    const base = contextValue().view;
+    const over = {
+      actor: actorState({ fixed: true, actor: { memberId: ANA, displayName: "Ana" } }),
+      view: base && { ...base, me: { memberId: ANA, role: "WORKER" as const } },
+    };
+    renderDetails({ ...barvanje, ...none }, over);
+    expect(button("Naslednji termin")).not.toBeNull();
+    cleanup();
+    renderDetails({ ...barvanje, ...none, memberId: BOR }, over);
+    expect(button("Naslednji termin")).toBeNull();
   });
 
   it("no-show marks and undoes with the actor", async () => {

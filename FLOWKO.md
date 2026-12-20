@@ -869,6 +869,11 @@ Lines marked *planned* are not on `flowko` yet; each is updated when its change 
   - *Rollback to U32a:* as U32b. Nothing to undo: corrected appointments stay corrected.
 - **U34 Next.js 16.4.5** (David, 2026-12-20). Base: fork `flowko` at `78286d0dd6` (U32d). **No migration** (602 stays), no schema, no new route, no new environment variable, no code change: `next` 16.4.3 to 16.4.5 in `apps/web` and `packages/platform/examples/base`, and the lockfile. 16.4.5 is the upstream security release for seven moderate advisories. 16.4.6 was left out: it has no security fix and changes how route handler responses are compressed.
   - *Rollback to U32d:* `railway service source connect --image ghcr.io/davidvojvodic/flowko-booking:78286d0dd6a7e62b0b985419455a92184cc381c0 --service web`. Nothing to undo.
+- **U33 Next visit** (David, 2026-12-20). Base: fork `flowko` at `e2b6aff1f9` (U34). **No migration** (602 stays), no schema, no server change, no new route, no new environment variable, no new dependency. Five new `flowko_desk_` keys (sl, en): `next`, `next_created`, `next_services_not_done`, `free_starts_hint_date`, `free_starts_error`.
+  - „Naslednji termin“ in the details sheet (any state: running, ended, no-show, cancelled; a worker's own login on her own bookings only) opens `BookingSheet` as a third kind, `next`: worker, services and customer from the saved booking, date and time empty, focus on the date. Another date clears the time. Saved through the ordinary `bookings.create` (usual mails and warnings); the saved booking is never written to and the two are not linked. The calendar stays on its day, so the message names the new date and time.
+  - A locked worker (or one without a column) is chosen again, also when the server says so on saving. A deleted service empties the choice, with the hand-over's note; one the worker does not do is left out with its own note. A name-only customer needs a phone or an e-mail.
+  - `FreeStartChips` now says what is missing (services, worker or date) and a failed request with „Poskusi znova“ (also in „Nov termin“ and the hand-over).
+  - *Rollback to U34:* `railway service source connect --image ghcr.io/davidvojvodic/flowko-booking:e2b6aff1f9884278d4e4214695ff0d9f890f38cc --service web`. Nothing to undo.
 
 ## API v2 must not be deployed
 
