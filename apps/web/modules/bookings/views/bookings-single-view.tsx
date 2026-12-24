@@ -493,6 +493,10 @@ export default function Success(props: PageProps & { isEmbed?: boolean }) {
     }
 
     if (isEventCancelled) {
+      // Flowko U39: a declined booking was never canceled; a language without our own text has booking_rejected
+      if (status === BookingStatus.REJECTED) {
+        return t("flowko_booking_declined", { defaultValue: t("booking_rejected") });
+      }
       return t("event_cancelled");
     }
 

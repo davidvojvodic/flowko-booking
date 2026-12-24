@@ -44,11 +44,17 @@ export function WhoInfo(props: { calEvent: CalendarEvent; t: TFunction }) {
               email={props.calEvent.hideOrganizerEmail ? "" : member?.email}
             />
           ))}
-          {props.calEvent.attendees.map((attendee) => (
+          {props.calEvent.attendees.map((attendee, index) => (
             <PersonInfo
               key={attendee.id || attendee.name}
               name={attendee.name}
-              role={t("guest")}
+              // Flowko U39: the first one booked, the others were added (with seats everybody booked); other languages
+              // keep their word for a guest
+              role={
+                index === 0 || props.calEvent.seatsPerTimeSlot
+                  ? t("flowko_mail_customer", { defaultValue: t("guest") })
+                  : t("guest")
+              }
               email={attendee.email}
               phoneNumber={attendee.phoneNumber ?? undefined}
             />

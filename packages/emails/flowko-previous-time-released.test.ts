@@ -54,14 +54,18 @@ const buildEvent = async (locale: string, released?: boolean): Promise<CalendarE
 
 // The text is checked against the plain sentence, so HTML entity escaping is undone first.
 const plain = (html: string) =>
-  html.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  html
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
 
 const STRINGS = {
   sl: {
     declinedTitle: "Vaša zahteva za prestavitev termina je bila zavrnjena",
     declinedLine: "Vaš prejšnji termin ni več rezerviran. Če še vedno želite termin, rezervirajte novega.",
     requestLine: "Vaš prejšnji termin ni več rezerviran.",
-    plainDeclinedTitle: "Vaša zahteva za dogodek je bila zavrnjena",
+    plainDeclinedTitle: "Vaša rezervacija je zavrnjena",
   },
   en: {
     declinedTitle: "Your request to move your booking has been declined",

@@ -76,7 +76,7 @@ const STRINGS = {
     date: "15. december 2026",
     time: "11:00",
     bookerTitle: "Ogled (Hana Host, Bob Booker)",
-    allAttendees: "Vsem smo te podatke poslali po e-pošti.",
+    allAttendees: "Podrobnosti so spodaj.",
   },
   en: {
     subject: "Reminder: Ogled – 11:00am - 11:30am, Tuesday, December 15, 2026",
@@ -131,7 +131,8 @@ describe.each(["sl", "en"] as const)("U22 reminder mail in %s", (locale) => {
     expect(text).toContain(s.when);
     expect(text).toContain(s.date);
     expect(text).toContain(s.time);
-    expect(text).not.toContain(s.allAttendees);
+    // U39: in Slovene the reminder's own line ends with the same sentence
+    expect(text.replaceAll(s.subtitle, "")).not.toContain(s.allAttendees);
   });
 
   it("the HTML has the title, the subtitle and the manage links", async () => {
@@ -142,7 +143,7 @@ describe.each(["sl", "en"] as const)("U22 reminder mail in %s", (locale) => {
     const html = plain(mails()[0].html);
     expect(html).toContain(s.title);
     expect(html).toContain(s.subtitle);
-    expect(html).not.toContain(s.allAttendees);
+    expect(html.replaceAll(s.subtitle, "")).not.toContain(s.allAttendees);
     expect(html).toContain("/booking/booking-uid?cancel=true");
     expect(html).toContain("/reschedule/booking-uid");
   });

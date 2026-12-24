@@ -115,6 +115,37 @@ describe("getCalendarLinks", () => {
     })();
   });
 
+  // Flowko U39: „Dodaj v koledar“ of a salon visit
+  describe("the title of the entry (U39)", () => {
+    const title = "Barvanje + Striženje (Petra, Ana Novak)";
+    const salon = {
+      ...baseMockEventType,
+      title: "Lina & Co",
+      eventName: "{Event type title}",
+      metadata: { flowkoMirror: true },
+    };
+    // What the calendar reads from the link: a raw „+“ would be a space, a raw „&“ the end of the title.
+    const titles = (eventType: typeof salon | typeof baseMockEventType) => {
+      const links = getCalendarLinks({ booking: { ...baseMockBooking, title }, eventType, t: mockT });
+      const read = (id: CalendarLinkType, name: string) =>
+        new URL(links.find((link) => link.id === id)?.link ?? "").searchParams.get(name);
+      return [
+        read(CalendarLinkType.GOOGLE_CALENDAR, "text"),
+        read(CalendarLinkType.MICROSOFT_OFFICE, "subject"),
+        read(CalendarLinkType.MICROSOFT_OUTLOOK, "subject"),
+        (createEvent as jest.Mock).mock.calls.at(-1)?.[0].title,
+      ];
+    };
+
+    it("names the salon and the visit", () => {
+      expect(titles(salon)).toEqual(Array(4).fill(`Lina & Co: ${title}`));
+    });
+
+    it("stays the event type's own for everybody else", () => {
+      expect(titles(baseMockEventType)).toEqual(Array(4).fill("Test Event"));
+    });
+  });
+
   it("should use videoCallUrl from metadata when available", async () => {
     const videoCallUrl = "https://zoom.com/test";
     const booking = {
@@ -150,12 +181,12 @@ describe("getCalendarLinks", () => {
 
     const googleLink = result.find((link) => link.id === CalendarLinkType.GOOGLE_CALENDAR);
     expect(googleLink?.link).toContain(`details=${encodeURIComponent(eventType.description)}`);
-    expect(googleLink?.link).toContain(`text=${customTitle}`);
+    expect(googleLink?.link).toContain(`text=${encodeURIComponent(customTitle)}`);
 
     // Check Office 365 link
     const microsoftOfficeLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OFFICE);
     expect(microsoftOfficeLink?.link).toContain("body=Test%20Description");
-    expect(microsoftOfficeLink?.link).toContain(`subject=${customTitle}`);
+    expect(microsoftOfficeLink?.link).toContain(`subject=${encodeURIComponent(customTitle)}`);
 
     // Check Outlook link
     const microsoftOutlookLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OUTLOOK);
