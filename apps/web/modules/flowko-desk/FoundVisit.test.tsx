@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CustomerVisits } from "@calcom/features/flowkoBusiness/customerVisits";
+import type { CustomerVisit, CustomerVisits } from "@calcom/features/flowkoBusiness/customerVisits";
 import type { DeskBooking, DeskView as DeskViewData } from "@calcom/features/flowkoBusiness/desk";
 
 import DeskView from "./desk-view";
@@ -69,6 +69,14 @@ let client: QueryClient;
 
 const dateOf = (b: DeskBooking) => b.start.slice(0, 10);
 const dayOf = (date: string) => deskView({ bookings: salon.filter((b) => dateOf(b) === date) }, date);
+const visitOf = (b: DeskBooking): CustomerVisit => ({
+  bookingId: b.bookingId,
+  start: b.start,
+  end: b.end,
+  memberId: b.memberId,
+  workerName: b.memberId === ANA ? "Ana" : "Bor",
+  serviceNames: b.serviceNames,
+});
 /** Everybody called Marija with their appointments, as the server lists them. */
 const visitsOf = (): CustomerVisits => {
   const booked = salon.filter((b) => b.customer.name.startsWith("Marija") && !b.cancelled);
@@ -77,20 +85,12 @@ const visitsOf = (): CustomerVisits => {
     now: NOW.toISOString(),
     hasMore: false,
     customers: Array.from(new Set(booked.map((b) => b.customer.name))).map((name) => ({
+      bookingId: booked.find((b) => b.customer.name === name)?.bookingId ?? 0,
       name,
       phone: "+38641123456",
       email: null,
       pastCount: 0,
-      upcoming: booked
-        .filter((b) => b.customer.name === name)
-        .map((b) => ({
-          bookingId: b.bookingId,
-          start: b.start,
-          end: b.end,
-          memberId: b.memberId,
-          workerName: b.memberId === ANA ? "Ana" : "Bor",
-          serviceNames: b.serviceNames,
-        })),
+      upcoming: booked.filter((b) => b.customer.name === name).map(visitOf),
     })),
   };
 };
@@ -214,6 +214,28 @@ describe("a tap on a visit", () => {
     expect(screen.getByRole("button", { name: /sreda, 18\. november 2026/ })).toBeInTheDocument();
     // On a computer every column stays.
     expect(screen.getAllByTestId(/^desk-column-header-/)).toHaveLength(5);
+  });
+
+  it("a past visit opens the same way", async () => {
+    const lastWeek = "2026-11-11";
+    const earlier = booking({
+      bookingId: 290,
+      memberId: BOR,
+      start: iso("10:00", lastWeek),
+      end: iso("10:30", lastWeek),
+      title: "Britje",
+      customer: marija,
+    });
+    salon.push(earlier);
+    const [customer] = visitsOf().customers;
+    searchServer.mockResolvedValue({ ...visitsOf(), customers: [{ ...customer, upcoming: [], pastCount: 1 }] });
+    deskTrpc.pastVisits.mockResolvedValue({ visits: [visitOf(earlier)], olderCount: 0, next: null });
+    renderDesk();
+    await find(/^Pretekli termini \(1\)$/);
+    fireEvent.click(await visitButton(/^sreda, 11\. november, 10:00–10:30, Bor/));
+    await closeSheet("Britje");
+    const block = within(screen.getByTestId("desk-booking-290")).getByRole("button", { current: true });
+    await waitFor(() => expect(block).toHaveFocus());
   });
 
   it("on a phone the calendar changes to that worker too", async () => {

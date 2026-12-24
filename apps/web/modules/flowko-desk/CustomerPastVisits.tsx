@@ -16,6 +16,7 @@ import classNames from "@calcom/ui/classNames";
 import { Button } from "@calcom/ui/components/button";
 import { Icon } from "@calcom/ui/components/icon";
 import { SkeletonText } from "@calcom/ui/components/skeleton";
+import { PAST_VISITS_KEY } from "./useDeskData";
 
 const LINK =
   "text-brand-default flex min-h-11 items-center gap-1.5 px-3 text-sm font-medium underline-offset-2 hover:underline";
@@ -40,7 +41,7 @@ export function CustomerPastVisits(props: {
   // the top could start in the middle.
   const past = useInfiniteQuery({
     // A closed list is let go: opened again, it is read again and starts with the newest 5.
-    queryKey: ["flowkoPastVisits", open ? bookingId : null],
+    queryKey: [PAST_VISITS_KEY, open ? bookingId : null],
     queryFn: ({ pageParam }): Promise<PastVisits> =>
       utils.client.viewer.flowko.bookings.pastVisits.query(
         { bookingId, after: pageParam ?? undefined },

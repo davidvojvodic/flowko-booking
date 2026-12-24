@@ -374,7 +374,7 @@ describe("past visits", () => {
     fireEvent.click(line());
     const list = within(await pastList());
     expect(list.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
-      "danes, ponedeljek, 16. november, 07:30–08:00, Bor, Barvanje, Fen",
+      "danes, 16. november, 07:30–08:00, Bor, Barvanje, Fen",
       "sreda, 24. december 2025, 09:00–09:45, Ana, Barvanje",
     ]);
     expect(list.getByText("sreda, 24. december 2025 · 09:00–09:45")).toBeInTheDocument();
