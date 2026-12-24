@@ -29,7 +29,7 @@ import {
   rosterWeek,
   weekViewOf,
 } from "./desk.fixture";
-import { deskTrpc, resetDeskTrpc } from "./desk.testDoubles";
+import { WithQueryClient, deskTrpc, resetDeskTrpc } from "./desk.testDoubles";
 
 // Flowko U29b: Urnik's leave guard pushes with the app router; no desk file had next/navigation before.
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
@@ -116,7 +116,7 @@ function deskTree(searchParams = "", onUrlUpdate?: (e: UrlUpdateEvent) => void) 
 }
 
 function renderDesk(searchParams = "", onUrlUpdate?: (e: UrlUpdateEvent) => void) {
-  return render(deskTree(searchParams, onUrlUpdate));
+  return render(deskTree(searchParams, onUrlUpdate), { wrapper: WithQueryClient });
 }
 
 const headers = () => screen.getAllByTestId(/^desk-column-header-/).map((h) => h.textContent);

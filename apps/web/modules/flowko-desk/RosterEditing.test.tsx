@@ -23,7 +23,7 @@ import {
   usualVersionOf,
   weekVersionOf,
 } from "./desk.fixture";
-import { deskTrpc, resetDeskTrpc, trpcError } from "./desk.testDoubles";
+import { WithQueryClient, deskTrpc, resetDeskTrpc, trpcError } from "./desk.testDoubles";
 import { type RosterDraft, useRosterDraft } from "./useRosterDraft";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
@@ -65,7 +65,8 @@ function Harness(props: Partial<Props>) {
     </TooltipProvider>
   );
 }
-const renderRoster = (props: Partial<Props> = {}) => render(<Harness {...props} />);
+const renderRoster = (props: Partial<Props> = {}) =>
+  render(<Harness {...props} />, { wrapper: WithQueryClient });
 
 const TUE = "2026-11-17";
 const WED = "2026-11-18";
@@ -396,7 +397,7 @@ describe("RosterView editing: a save or copy of an older week (Task 8 fix 1, D7)
 
   /** Harness whose week the test changes with `rerender`, as DeskView does after „Zavrzi in nadaljuj“. */
   function renderSwitching() {
-    const utils = render(<Harness view={rosterWeek()} date={DATE} />);
+    const utils = render(<Harness view={rosterWeek()} date={DATE} />, { wrapper: WithQueryClient });
     const toNextWeek = () => utils.rerender(<Harness view={nextView()} date={NEXT} />);
     return { toNextWeek };
   }
@@ -813,7 +814,7 @@ describe("RosterView editing: A → Dan → A while a save or copy runs (U29c P7
   const FRI = "2026-11-20";
 
   function renderDesk() {
-    const utils = render(<DeskHarness inRoster />);
+    const utils = render(<DeskHarness inRoster />, { wrapper: WithQueryClient });
     const toDan = () => utils.rerender(<DeskHarness inRoster={false} />);
     const backToUrnik = () => utils.rerender(<DeskHarness inRoster />);
     return { toDan, backToUrnik };
@@ -1077,7 +1078,7 @@ describe("RosterView editing: the refresh-failed notice (U29c P1, Rulings R8 and
   });
 
   it("clears when a newer roster.week answer arrives (the 30 s poll or a refetch: receivedAt advanced)", async () => {
-    const { rerender } = render(<Harness receivedAt={1000} />);
+    const { rerender } = render(<Harness receivedAt={1000} />, { wrapper: WithQueryClient });
     await raiseNotice();
     // The same answer again (a failed refetch never moves dataUpdatedAt): the notice stays.
     rerender(<Harness receivedAt={1000} />);
@@ -1088,7 +1089,7 @@ describe("RosterView editing: the refresh-failed notice (U29c P1, Rulings R8 and
   });
 
   it("clears on another week and stays gone when the user comes back", async () => {
-    const { rerender } = render(<Harness view={rosterWeek()} date={DATE} />);
+    const { rerender } = render(<Harness view={rosterWeek()} date={DATE} />, { wrapper: WithQueryClient });
     await raiseNotice();
     rerender(<Harness view={rosterWeek({ weekStart: NEXT, today: DATE })} date={NEXT} />);
     await waitFor(noNotice);
@@ -1098,7 +1099,7 @@ describe("RosterView editing: the refresh-failed notice (U29c P1, Rulings R8 and
   });
 
   it("clears on another mode („Običajni teden“)", async () => {
-    const { rerender } = render(<Harness mode="week" />);
+    const { rerender } = render(<Harness mode="week" />, { wrapper: WithQueryClient });
     await raiseNotice();
     rerender(<Harness mode="usual" />);
     await waitFor(noNotice);

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AbsenceSection } from "./AbsenceSection";
 import { ANA, localeT } from "./desk.fixture";
-import { deskTrpc, resetDeskTrpc, trpcError } from "./desk.testDoubles";
+import { WithQueryClient, deskTrpc, resetDeskTrpc, trpcError } from "./desk.testDoubles";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // Flowko U29e (E10.1): the language is switchable (en dates carry a „/“ that i18next would escape).
@@ -36,7 +36,8 @@ function section(over: Partial<Parameters<typeof AbsenceSection>[0]> = {}) {
       onDone={onDone}
       onRefreshed={onRefreshed}
       {...over}
-    />
+    />,
+    { wrapper: WithQueryClient }
   );
 }
 const endField = () => screen.getByLabelText("Zadnji dan odsotnosti") as HTMLInputElement;

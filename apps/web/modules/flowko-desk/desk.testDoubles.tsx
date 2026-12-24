@@ -2,7 +2,8 @@
 // `vi.mock("@calcom/trpc/react", async () => (await import("./desk.testDoubles")).trpcModule)`; the tests drive the
 // `deskTrpc` functions (queries return react-query-like objects, mutations resolve or reject `mutateAsync`).
 // `DeskTestProvider` gives a sheet the desk context (Olga at the desk, Monday 2026-11-16) with spies.
-import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"; // Flowko U35
+import { type ReactNode, useState } from "react";
 import { vi } from "vitest";
 
 import type { DeskContextValue } from "./DeskContext";
@@ -26,6 +27,7 @@ export const deskTrpc = {
   correct: vi.fn(), // Flowko U32d
   invalidateDay: vi.fn(),
   invalidateWeek: vi.fn(),
+  invalidateCustomerVisits: vi.fn(), // Flowko U35
   // Flowko U28b (B3): free starts are refreshed after every desk write and before a dialog.
   invalidateFreeStarts: vi.fn(),
   refetchFreeStarts: vi.fn(),
@@ -62,6 +64,7 @@ export function resetDeskTrpc() {
   deskTrpc.customerVisitsQuery.mockReturnValue({ data: undefined, isFetching: false, error: null }); // Flowko U35
   deskTrpc.invalidateDay.mockResolvedValue(undefined);
   deskTrpc.invalidateWeek.mockResolvedValue(undefined);
+  deskTrpc.invalidateCustomerVisits.mockResolvedValue(undefined); // Flowko U35
   deskTrpc.invalidateFreeStarts.mockResolvedValue(undefined);
   deskTrpc.refetchFreeStarts.mockResolvedValue(undefined);
   deskTrpc.refetchMe.mockResolvedValue(undefined);
@@ -82,6 +85,12 @@ export function trpcError(code: string, trpcCode = "BAD_REQUEST") {
   return Object.assign(new Error(code), { data: { code: trpcCode } });
 }
 
+/** Flowko U35: `render(…, { wrapper: WithQueryClient })`: the refresh after a write uses the app's query client too. */
+export function WithQueryClient({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 const mutation = (fn: (input: unknown) => unknown) => () => ({ mutateAsync: fn, isPending: false });
 
 export const trpcModule = {
@@ -92,6 +101,7 @@ export const trpcModule = {
           bookings: {
             day: { invalidate: deskTrpc.invalidateDay },
             week: { invalidate: deskTrpc.invalidateWeek },
+            customerVisits: { invalidate: deskTrpc.invalidateCustomerVisits }, // Flowko U35
             freeStarts: { invalidate: deskTrpc.invalidateFreeStarts, refetch: deskTrpc.refetchFreeStarts },
           },
           business: {

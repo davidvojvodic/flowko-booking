@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useFlowkoBusiness } from "@calcom/web/lib/flowko/useFlowkoBusiness";
 
-import { useDeskBusinessMePoll, useDeskDay, useDeskMembers, useDeskWeek } from "./useDeskData";
+import { PAST_VISITS_KEY, useDeskBusinessMePoll, useDeskDay, useDeskMembers, useDeskWeek } from "./useDeskData";
 
 const dayQuery = vi.fn();
 const weekQuery = vi.fn();
@@ -17,6 +17,7 @@ const membersQuery = vi.fn();
 const invalidateDay = vi.fn();
 const invalidateWeek = vi.fn();
 const invalidateFreeStarts = vi.fn();
+const invalidateCustomerVisits = vi.fn(); // Flowko U35
 const meFetch = vi.fn();
 vi.mock("@calcom/trpc/react", () => ({
   trpc: {
@@ -27,6 +28,7 @@ vi.mock("@calcom/trpc/react", () => ({
             day: { invalidate: invalidateDay },
             week: { invalidate: invalidateWeek },
             freeStarts: { invalidate: invalidateFreeStarts },
+            customerVisits: { invalidate: invalidateCustomerVisits }, // Flowko U35
           },
         },
       },
@@ -50,12 +52,18 @@ vi.mock("@calcom/trpc/react", () => ({
 }));
 
 describe("useDeskData (U28 R13)", () => {
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const hook = <T,>(use: () => T) => renderHook(use, { wrapper });
   beforeEach(() => vi.clearAllMocks());
+  afterEach(() => client.clear());
 
   it("polls the day every 30 s and on window focus", () => {
     const refetch = vi.fn();
     dayQuery.mockReturnValue({ data: undefined, refetch, dataUpdatedAt: 0 });
-    const { result } = renderHook(() => useDeskDay("2026-11-16"));
+    const { result } = hook(() => useDeskDay("2026-11-16"));
     expect(dayQuery).toHaveBeenCalledWith(
       { date: "2026-11-16" },
       expect.objectContaining({ refetchInterval: 30000, refetchOnWindowFocus: true })
@@ -63,18 +71,21 @@ describe("useDeskData (U28 R13)", () => {
     expect(result.current.refetch).toBe(refetch);
   });
 
-  it("invalidate refreshes the day, the week and the free starts (B3)", async () => {
+  it("invalidate refreshes the day, the week, the free starts (B3) and the customer search (U35)", async () => {
     dayQuery.mockReturnValue({ data: undefined, refetch: vi.fn(), dataUpdatedAt: 0 });
-    const { result } = renderHook(() => useDeskDay("2026-11-16"));
+    client.setQueryData([PAST_VISITS_KEY, 900], "read before the write");
+    const { result } = hook(() => useDeskDay("2026-11-16"));
     await result.current.invalidate();
     expect(invalidateDay).toHaveBeenCalled();
     expect(invalidateWeek).toHaveBeenCalled();
     expect(invalidateFreeStarts).toHaveBeenCalled();
+    expect(invalidateCustomerVisits).toHaveBeenCalled();
+    expect(client.getQueryState([PAST_VISITS_KEY, 900])?.isInvalidated).toBe(true);
   });
 
   it("the week's invalidate refreshes the free starts too (B3)", async () => {
     weekQuery.mockReturnValue({ data: undefined, refetch: vi.fn(), dataUpdatedAt: 0 });
-    const { result } = renderHook(() => useDeskWeek("2026-11-16", 2));
+    const { result } = hook(() => useDeskWeek("2026-11-16", 2));
     await result.current.invalidate();
     expect(invalidateFreeStarts).toHaveBeenCalled();
   });
@@ -82,7 +93,7 @@ describe("useDeskData (U28 R13)", () => {
   it("polls the week like the day and asks for the chosen worker's Monday-based week", () => {
     const refetch = vi.fn();
     weekQuery.mockReturnValue({ data: undefined, refetch, dataUpdatedAt: 0 });
-    const { result } = renderHook(() => useDeskWeek("2026-11-16", 2));
+    const { result } = hook(() => useDeskWeek("2026-11-16", 2));
     expect(weekQuery).toHaveBeenCalledWith(
       { weekStart: "2026-11-16", memberId: 2 },
       expect.objectContaining({ refetchInterval: 30000, refetchOnWindowFocus: true, enabled: true })
@@ -92,12 +103,12 @@ describe("useDeskData (U28 R13)", () => {
 
   it("keeps the week query off without a worker or when disabled", () => {
     weekQuery.mockReturnValue({ data: undefined, refetch: vi.fn(), dataUpdatedAt: 0 });
-    renderHook(() => useDeskWeek("2026-11-16", null));
+    hook(() => useDeskWeek("2026-11-16", null));
     expect(weekQuery).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({ enabled: false })
     );
-    renderHook(() => useDeskWeek("2026-11-16", 2, { enabled: false }));
+    hook(() => useDeskWeek("2026-11-16", 2, { enabled: false }));
     expect(weekQuery).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({ enabled: false })
@@ -106,13 +117,13 @@ describe("useDeskData (U28 R13)", () => {
 
   it("keeps the day query off when the week is shown", () => {
     dayQuery.mockReturnValue({ data: undefined, refetch: vi.fn(), dataUpdatedAt: 0 });
-    renderHook(() => useDeskDay("2026-11-16", { enabled: false }));
+    hook(() => useDeskDay("2026-11-16", { enabled: false }));
     expect(dayQuery).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ enabled: false }));
   });
 
   it("reads the active members", () => {
     membersQuery.mockReturnValue({ data: [] });
-    renderHook(() => useDeskMembers());
+    hook(() => useDeskMembers());
     expect(membersQuery).toHaveBeenCalled();
   });
 });

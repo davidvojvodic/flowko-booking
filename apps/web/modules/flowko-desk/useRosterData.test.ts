@@ -5,7 +5,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { rosterWeek } from "./desk.fixture";
-import { deskTrpc, resetDeskTrpc } from "./desk.testDoubles";
+import { WithQueryClient, deskTrpc, resetDeskTrpc } from "./desk.testDoubles";
 import { useInvalidateRoster, useRosterWeek } from "./useRosterData";
 
 vi.mock("@calcom/trpc/react", async () => (await import("./desk.testDoubles")).trpcModule);
@@ -45,7 +45,7 @@ describe("useRosterWeek / useInvalidateRoster (U29b)", () => {
   });
 
   it("invalidate: roster.week + bookings day/week/free starts; settings only with { settings: true }", async () => {
-    const { result } = renderHook(() => useInvalidateRoster());
+    const { result } = renderHook(() => useInvalidateRoster(), { wrapper: WithQueryClient });
     await act(() => result.current());
     expect(deskTrpc.invalidateRosterWeek).toHaveBeenCalledTimes(1);
     expect(deskTrpc.invalidateDay).toHaveBeenCalledTimes(1);
@@ -59,7 +59,7 @@ describe("useRosterWeek / useInvalidateRoster (U29b)", () => {
   // Flowko U29c (P1): roster.week carries the versions, so it is the probe: invalidated with throwOnError, its answer
   // is the hook's answer; the desk's and the settings' refreshes only run alongside.
   it("probes roster.week with throwOnError and answers true when its refetch worked", async () => {
-    const { result } = renderHook(() => useInvalidateRoster());
+    const { result } = renderHook(() => useInvalidateRoster(), { wrapper: WithQueryClient });
     let answer: boolean | undefined;
     await act(async () => {
       answer = await result.current();
@@ -70,7 +70,7 @@ describe("useRosterWeek / useInvalidateRoster (U29b)", () => {
 
   it("answers false (never rejects) when the roster.week refetch failed", async () => {
     deskTrpc.invalidateRosterWeek.mockRejectedValue(new Error("network"));
-    const { result } = renderHook(() => useInvalidateRoster());
+    const { result } = renderHook(() => useInvalidateRoster(), { wrapper: WithQueryClient });
     let answer: boolean | undefined;
     await act(async () => {
       answer = await result.current({ settings: true });
@@ -83,7 +83,7 @@ describe("useRosterWeek / useInvalidateRoster (U29b)", () => {
   it("a failed desk or settings refresh does not change the answer", async () => {
     deskTrpc.invalidateDay.mockRejectedValue(new Error("network"));
     deskTrpc.invalidateSettings.mockRejectedValue(new Error("network"));
-    const { result } = renderHook(() => useInvalidateRoster());
+    const { result } = renderHook(() => useInvalidateRoster(), { wrapper: WithQueryClient });
     let answer: boolean | undefined;
     await act(async () => {
       answer = await result.current({ settings: true });
@@ -98,7 +98,7 @@ describe("useRosterWeek / useInvalidateRoster (U29b)", () => {
         release = resolve;
       })
     );
-    const { result } = renderHook(() => useInvalidateRoster());
+    const { result } = renderHook(() => useInvalidateRoster(), { wrapper: WithQueryClient });
     let done: boolean | undefined;
     let pending: Promise<void> = Promise.resolve();
     act(() => {
