@@ -18,6 +18,11 @@ describe("the visit's title and the mail subjects", () => {
 
   it("English stays", () => {
     expect(en.event_between_users).toBe("{{eventName}} between {{host}} and {{attendeeName}}");
+    expect(en.event_type_has_been_rescheduled_on_time_date).toBe(
+      "Your {{title}} has been rescheduled to {{date}}."
+    );
     expect(en.event_cancelled_subject).toBe("Canceled: {{title}} at {{date}}");
+    expect(en.event_declined_subject).toBe("Declined: {{title}} at {{date}}");
+    expect(en.event_awaiting_approval_subject).toBe("Awaiting approval: {{title}} at {{date}}");
   });
 });

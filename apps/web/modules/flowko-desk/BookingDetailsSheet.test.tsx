@@ -263,12 +263,27 @@ describe("BookingDetailsSheet (U28)", () => {
     expect(screen.getByRole("dialog", { name: "Barvanje (Ana, Marija Novak)" })).toBeInTheDocument();
   });
 
-  it("the line with the time ends with the worker, whoever is looking", () => {
+  it("the line with the time ends with the worker, also for her own login and a locked worker", () => {
     renderDetails(barvanje);
+    expect(screen.getByTestId("desk-details-time").textContent).toBe("16. 11. 2026 · 09:00–10:40 · Ana");
+    cleanup();
+    const base = contextValue().view;
+    renderDetails(barvanje, {
+      actor: actorState({ fixed: true, actor: { memberId: ANA, displayName: "Ana" } }),
+      view: base && { ...base, me: { memberId: ANA, role: "WORKER" as const } },
+    });
     expect(screen.getByTestId("desk-details-time").textContent).toBe("16. 11. 2026 · 09:00–10:40 · Ana");
     cleanup();
     renderDetails({ ...barvanje, memberId: DAN }); // a locked worker's visits still show
     expect(screen.getByTestId("desk-details-time").textContent).toBe("16. 11. 2026 · 09:00–10:40 · Dan");
+  });
+
+  // The heading no longer names the worker, so a screen reader hears that line when the sheet opens.
+  it("a screen reader hears the services, then the time and the worker", () => {
+    renderDetails(barvanje);
+    expect(screen.getByRole("dialog", { name: "Barvanje" })).toHaveAccessibleDescription(
+      "16. 11. 2026 · 09:00–10:40 · Ana"
+    );
   });
 
   it("a worker without a column leaves the line without a name", () => {
