@@ -35,6 +35,7 @@ import { ActorChip } from "./ActorChip";
 import { BookingDetailsSheet } from "./BookingDetailsSheet";
 import { BookingSheet } from "./BookingSheet";
 import { ConfirmProblemsDialog } from "./ConfirmProblemsDialog";
+import { CustomerSearch } from "./CustomerSearch"; // Flowko U35
 import { DateBar, type DeskViewKind, type RosterModeKind, useDeskParams } from "./DateBar";
 import { DayGrid } from "./DayGrid";
 import { DayPrint } from "./DayPrint"; // Flowko U32a
@@ -112,6 +113,10 @@ export default function DeskView() {
   const [reenterFrom, setReenterFrom] = useState<DeskBooking | null>(null);
   const [nextFrom, setNextFrom] = useState<DeskBooking | null>(null); // Flowko U33
   const [paperOpen, setPaperOpen] = useState(false); // Flowko U32c
+  // Flowko U35: the text lives here, so it is still there when the panel opens again; never in the address or on the
+  // device, it is a customer's name.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchText, setSearchText] = useState("");
 
   const writes = useDeskWrites({ actor, refetch: day.refetch, invalidate: day.invalidate });
   const closeDetails = useCallback(() => setDetailsBookingId(null), []);
@@ -244,6 +249,18 @@ export default function DeskView() {
     setNextFrom,
   };
 
+  // Flowko U35: in the row with the views on a phone, left of the other buttons from md up.
+  const customerSearch = (
+    <CustomerSearch
+      open={searchOpen}
+      onOpenChange={setSearchOpen}
+      text={searchText}
+      onTextChange={setSearchText}
+      onChoose={() => undefined}
+      isPhone={isPhone}
+    />
+  );
+
   // Flowko U28: the layout lets only members in, so „no business“ here is a failed or stale answer: no grid that
   // cannot write (no actor), the load error with a retry of business.me instead.
   if (business.status === "none") {
@@ -269,9 +286,11 @@ export default function DeskView() {
             rosterMode={rosterKind}
             onDateChange={onDateChange}
             onViewChange={onViewChange}
+            besideViews={isPhone && customerSearch}
           />
           {/* Flowko U29b (S1): no chip in Urnik: roster writes record the signed-in user. */}
           <div className="flex flex-wrap items-center gap-2">
+            {!isPhone && customerSearch}
             {/* Flowko U32a: a phone prints nothing from here (the browser's own print still gives the day). */}
             {!isPhone && !weekMode && !inRoster && (
               <Button color="secondary" disabled={!view} onClick={() => window.print()}>

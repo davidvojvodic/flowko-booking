@@ -18,6 +18,7 @@ export const deskTrpc = {
   servicesQuery: vi.fn(),
   freeStartsQuery: vi.fn(),
   customersQuery: vi.fn(),
+  customerVisitsQuery: vi.fn(), // Flowko U35
   create: vi.fn(),
   move: vi.fn(),
   cancel: vi.fn(),
@@ -58,6 +59,7 @@ export function resetDeskTrpc() {
   deskTrpc.servicesQuery.mockReturnValue({ data: services, error: null, refetch: vi.fn() });
   deskTrpc.freeStartsQuery.mockReturnValue({ data: undefined, isFetching: false });
   deskTrpc.customersQuery.mockReturnValue({ data: undefined, isFetching: false });
+  deskTrpc.customerVisitsQuery.mockReturnValue({ data: undefined, isFetching: false, error: null }); // Flowko U35
   deskTrpc.invalidateDay.mockResolvedValue(undefined);
   deskTrpc.invalidateWeek.mockResolvedValue(undefined);
   deskTrpc.invalidateFreeStarts.mockResolvedValue(undefined);
@@ -114,6 +116,7 @@ export const trpcModule = {
           week: { useQuery: (...args: unknown[]) => deskTrpc.weekQuery(...args) },
           freeStarts: { useQuery: (...args: unknown[]) => deskTrpc.freeStartsQuery(...args) },
           customers: { useQuery: (...args: unknown[]) => deskTrpc.customersQuery(...args) },
+          customerVisits: { useQuery: (...args: unknown[]) => deskTrpc.customerVisitsQuery(...args) }, // Flowko U35
           create: { useMutation: mutation((input) => deskTrpc.create(input)) },
           move: { useMutation: mutation((input) => deskTrpc.move(input)) },
           cancel: { useMutation: mutation((input) => deskTrpc.cancel(input)) },

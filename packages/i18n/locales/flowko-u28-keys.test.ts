@@ -178,6 +178,21 @@ const U28_KEYS = [
   "flowko_desk_next_services_not_done",
   "flowko_desk_free_starts_hint_date",
   "flowko_desk_free_starts_error",
+  // Flowko U35: „Poišči stranko“.
+  "flowko_desk_search",
+  "flowko_desk_search_clear",
+  "flowko_desk_search_hint",
+  "flowko_desk_search_none_hint",
+  "flowko_desk_search_error",
+  "flowko_desk_search_more",
+  "flowko_desk_search_results",
+  "flowko_desk_search_found",
+  "flowko_desk_search_found_more",
+  "flowko_desk_search_same_name",
+  "flowko_desk_search_upcoming",
+  "flowko_desk_search_no_upcoming",
+  "flowko_desk_search_today",
+  "flowko_desk_search_tomorrow",
 ];
 
 const placeholders = (text: string): string[] =>
