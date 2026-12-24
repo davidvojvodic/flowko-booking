@@ -10,7 +10,7 @@ import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import { BookingStatus, FlowkoBusinessRole, FlowkoMemberStatus } from "@calcom/prisma/enums";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addLoginMember, createBusiness } from "./business";
-import { findCustomerVisits } from "./customerVisits";
+import { findCustomerVisits, findPastVisits, type PastVisitsCursor } from "./customerVisits";
 import type { FlowkoDb } from "./db";
 import { ensureWorkerMirror } from "./mirror";
 
@@ -160,6 +160,7 @@ describe("finding a customer", () => {
       now: NOW.toISOString(),
       customers: [
         {
+          bookingId: id,
           name: "Marija Novak",
           phone: "+38641123456",
           email: null,
@@ -277,7 +278,7 @@ describe("which visits, and in which order", () => {
     await visit({ ...MARIJA, date: TODAY, from: "07:30", to: "08:30", noShow: true });
     await visit({ ...MARIJA, date: "2026-10-05", noShow: true });
     await visit({ ...MARIJA, date: "2026-10-06", status: BookingStatus.CANCELLED });
-    expect((await find("marija")).customers).toEqual([
+    expect((await find("marija")).customers).toMatchObject([
       { name: "Marija Novak", phone: "+38641123456", email: null, upcoming: [], pastCount: 0 },
     ]);
   });
@@ -356,6 +357,178 @@ describe("which visits, and in which order", () => {
       ["Marija Novak", 105, 105],
       ["Marija Tiha", 0, 1],
     ]);
+  });
+});
+
+const past = (bookingId: number, userId = f.users.olga, after?: PastVisitsCursor, now = NOW) =>
+  findPastVisits(db, userId, { bookingId, after }, now);
+/** The past visits of the only customer a text finds, page by page; `between` runs before each „Pokaži starejše“. */
+async function pagesOf(query: string, between: () => Promise<unknown> = async () => undefined, later = NOW) {
+  const { customers } = await find(query);
+  expect(customers).toHaveLength(1);
+  const pages = [await past(customers[0].bookingId)];
+  for (let { next } = pages[0]; next; { next } = pages[pages.length - 1]) {
+    await between();
+    pages.push(await past(customers[0].bookingId, f.users.olga, next, later));
+  }
+  return pages.map((page) => ({ ids: page.visits.map((v) => v.bookingId), older: page.olderCount }));
+}
+/** `count` past visits on as many days, the newest on 13 October first in the answer. */
+async function pastVisits(count: number, of: Omit<VisitInput, "date"> = MARIJA): Promise<number[]> {
+  const ids: number[] = [];
+  for (let day = 14 - count; day <= 13; day += 1) {
+    ids.unshift(await visit({ ...of, date: `2026-10-${String(day).padStart(2, "0")}` }));
+  }
+  return ids;
+}
+
+describe("past visits", () => {
+  it("newest first, 5 at a time, with how many older ones there are", async () => {
+    const ids = await pastVisits(12);
+    await visit(MARIJA);
+    expect(await pagesOf("marija")).toEqual([
+      { ids: ids.slice(0, 5), older: 7 },
+      { ids: ids.slice(5, 10), older: 2 },
+      { ids: ids.slice(10), older: 0 },
+    ]);
+  });
+
+  it("a visit says the same as an upcoming one, and nothing else is in the answer", async () => {
+    const id = await visit({ ...MARIJA, date: "2026-10-05", worker: f.bor, services: ["Barvanje", "Fen"] });
+    expect(await past(id)).toEqual({
+      visits: [
+        {
+          bookingId: id,
+          start: iso("10:00", "2026-10-05"),
+          end: iso("10:30", "2026-10-05"),
+          memberId: f.bor.memberId,
+          workerName: "Bor",
+          serviceNames: ["Barvanje", "Fen"],
+        },
+      ],
+      olderCount: 0,
+      next: null,
+    });
+  });
+
+  it("by the rules of the search: only booked ones that were not missed and are over", async () => {
+    const running = await visit({ ...MARIJA, date: TODAY, from: "07:45", to: "08:08" });
+    const over = await visit({ ...MARIJA, date: TODAY, from: "07:30", to: "08:07" });
+    const old = await visit({ ...MARIJA, date: "2026-10-05" });
+    await visit({ ...MARIJA, date: "2026-10-06", noShow: true });
+    await visit({ ...MARIJA, date: "2026-10-07", status: BookingStatus.CANCELLED });
+    await visit({ ...MARIJA, date: "2026-10-08", status: BookingStatus.REJECTED });
+    expect((await past(running)).visits.map((v) => v.bookingId)).toEqual([over, old]);
+    expect((await find("marija")).customers[0].pastCount).toBe(2);
+  });
+
+  it("a locked worker's visits are in, those from before the worker joined are out", async () => {
+    const locked = await visit({ ...MARIJA, date: "2026-10-05", worker: f.dan });
+    await visit({ ...MARIJA, date: "2026-10-06", createdAt: new Date("2020-01-01T08:00:00Z") });
+    expect((await past(locked)).visits.map((v) => [v.bookingId, v.workerName])).toEqual([[locked, "Dan"]]);
+  });
+
+  it("several visits that start at the same time: none is skipped and none comes twice", async () => {
+    const ids: number[] = [];
+    for (let i = 0; i < 12; i += 1) ids.unshift(await visit({ ...MARIJA, date: "2026-10-05" }));
+    expect((await pagesOf("marija")).flatMap((page) => page.ids)).toEqual(ids);
+  });
+
+  it("a visit that ends between two taps changes neither the order nor the number", async () => {
+    const ids = await pastVisits(7);
+    await visit({ ...MARIJA, date: "2026-10-01" });
+    // Runs when the list is opened and is over before the second tap; by its start it belongs on the second page.
+    const long = await visit({ ...MARIJA, date: "2026-10-02" });
+    await prismock.booking.update({ where: { id: long }, data: { endTime: new Date("2026-11-16T07:10:00Z") } });
+    const pages = await pagesOf("marija", undefined, new Date("2026-11-16T07:12:00Z"));
+    expect(pages.map((page) => [page.ids.length, page.older])).toEqual([
+      [5, 3],
+      [3, 0],
+    ]);
+    expect(pages[0].ids).toEqual(ids.slice(0, 5));
+    expect(pages[1].ids).not.toContain(long);
+  });
+
+  it("the last visit shown is cancelled between two taps: the list goes on after it all the same", async () => {
+    const ids = await pastVisits(7);
+    const cancel = () =>
+      prismock.booking.update({ where: { id: ids[4] }, data: { status: BookingStatus.CANCELLED } });
+    expect(await pagesOf("marija", cancel)).toEqual([
+      { ids: ids.slice(0, 5), older: 2 },
+      { ids: ids.slice(5), older: 0 },
+    ]);
+  });
+
+  it("a visit still ahead is never past, whatever time the request names", async () => {
+    const [id] = await pastVisits(1);
+    await visit(MARIJA);
+    const after = { start: iso("10:00", "2027-01-01"), bookingId: 1, endedBy: iso("10:00", "2027-01-01") };
+    expect((await past(id, f.users.olga, after)).visits.map((v) => v.bookingId)).toEqual([id]);
+  });
+});
+
+describe("whose past visits", () => {
+  const D = { date: "2026-10-05" };
+  const idsOf = async (id: number) => (await past(id)).visits.map((v) => v.bookingId).sort((a, b) => a - b);
+
+  it("the same name and phone, whatever the case and the outer spaces; never a namesake's", async () => {
+    const a = await visit({ ...MARIJA, ...D });
+    const b = await visit({ ...MARIJA, ...D, name: " marija NOVAK ", email: "marija@example.com" });
+    const other = await visit({ ...MARIJA, ...D, phone: "+38640222333" });
+    const bare = await visit({ ...D, name: "Marija Novak" });
+    await visit({ ...MARIJA, ...D, name: "Novak Marija" });
+    await visit({ ...MARIJA, ...D, name: "Marija Novakova" });
+    for (const id of [a, b]) expect(await idsOf(id)).toEqual([a, b]);
+    expect(await idsOf(other)).toEqual([other]);
+    expect(await idsOf(bare)).toEqual([bare]);
+  });
+
+  it("without a phone the e-mail decides, and without both the name", async () => {
+    const mail = await visit({ ...D, name: "Marija Novak", email: "marija@example.com" });
+    const same = await visit({ ...D, name: "marija novak", email: "Marija@Example.com" });
+    const other = await visit({ ...D, name: "Marija Novak", email: "druga@example.com" });
+    const bare = await visit({ ...D, name: "Marija Novak" });
+    const again = await visit({ ...D, name: "Marija Novak " });
+    expect(await idsOf(mail)).toEqual([mail, same]);
+    expect(await idsOf(other)).toEqual([other]);
+    expect(await idsOf(bare)).toEqual([bare, again]);
+  });
+
+  it("each customer found has an own appointment to ask with, the same one after a new booking", async () => {
+    const mine = await pastVisits(2);
+    await visit({ ...MARIJA, phone: "+38640222333", status: BookingStatus.CANCELLED });
+    await pastVisits(1, { name: "Marija Novak" });
+    const idByPhone = async () =>
+      new Map((await find("marija")).customers.map((c) => [c.phone, [c.bookingId, c.pastCount]]));
+    const before = await idByPhone();
+    expect(before.size).toBe(3);
+    await visit(MARIJA);
+    expect(await idByPhone()).toEqual(before);
+    for (const [, [bookingId, pastCount]] of Array.from(before)) {
+      expect((await past(bookingId)).visits).toHaveLength(pastCount);
+    }
+    expect(await idsOf(before.get(MARIJA.phone)?.[0] ?? 0)).toEqual(mine.reverse());
+  });
+
+  it("every login of the business may ask; a stranger and a locked worker may not", async () => {
+    const id = await visit({ ...MARIJA, ...D, worker: f.bor });
+    for (const userId of [f.users.olga, f.users.rok, f.users.ana]) {
+      expect((await past(id, userId)).visits).toHaveLength(1);
+    }
+    for (const userId of [f.users.stranger, f.dan.userId]) {
+      await expect(past(id, userId)).rejects.toMatchObject({ code: "forbidden" });
+    }
+  });
+
+  it("an appointment of another business, or one not shown on the calendar, answers like a missing one", async () => {
+    await visit({ ...MARIJA, ...D });
+    const foreign = await visit({ ...MARIJA, ...D, worker: f.zala });
+    const early = await visit({ ...MARIJA, ...D, createdAt: new Date("2020-01-01T08:00:00Z") });
+    for (const id of [foreign, early, 99_999_999]) {
+      await expect(past(id)).rejects.toMatchObject({ code: "forbidden" });
+    }
+    // The same name and phone in the other business stay there.
+    expect((await past(foreign, f.users.zala)).visits.map((v) => v.bookingId)).toEqual([foreign]);
   });
 });
 
