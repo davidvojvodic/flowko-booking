@@ -415,7 +415,7 @@ describe("cancelBusinessBooking with a hand-over marker (Flowko U29e, R10)", () 
       userId: f.users.olga,
       details: { handoverToMemberId: f.members.bor, reason: "Prestavljeno k: X" },
     });
-    expect((actions[1].details as Record<string, unknown>)).toEqual({
+    expect(actions[1].details as Record<string, unknown>).toEqual({
       handoverToMemberId: f.members.bor,
       reason: "Prestavljeno k: X",
     });

@@ -200,10 +200,7 @@ describe("booking page: host e-mail (U27)", () => {
 
 // Flowko U32b: the page source too (schema.org markup) leaves a customer's placeholder address out.
 describe("booking page: a customer without an e-mail (U32b)", () => {
-  it.each([
-    "38641123456@sms.cal.com",
-    "x@flowko.invalid",
-  ])("%s is nowhere in the page", async (email) => {
+  it.each(["38641123456@sms.cal.com", "x@flowko.invalid"])("%s is nowhere in the page", async (email) => {
     mocks.query = { uid: "booking-uid", isSuccessBookingPage: "true", eventTypeSlug: "x" };
     const props = withProps({ user: { name: "Ana", email: "ana@example.com" } });
     const attendees = [{ ...baseProps.bookingInfo.attendees[0], name: "Jan", email }];
@@ -217,7 +214,12 @@ describe("booking page: a customer without an e-mail (U32b)", () => {
   });
 
   it("an ordinary address stays in the markup", async () => {
-    mocks.query = { uid: "booking-uid", isSuccessBookingPage: "true", email: BOOKER_EMAIL, eventTypeSlug: "x" };
+    mocks.query = {
+      uid: "booking-uid",
+      isSuccessBookingPage: "true",
+      email: BOOKER_EMAIL,
+      eventTypeSlug: "x",
+    };
     const { container } = await renderPage(withProps({}));
     expect(container.querySelector('script[type="application/ld+json"]')?.innerHTML).toContain(BOOKER_EMAIL);
   });
@@ -265,7 +267,12 @@ describe("booking page: the reason of a business booking (U29i)", () => {
 
   it("is shown to a host", async () => {
     await renderPage(
-      withProps({ mirror: true, status: "CANCELLED", cancellationReason: "Zasebno", isLoggedInUserHost: true })
+      withProps({
+        mirror: true,
+        status: "CANCELLED",
+        cancellationReason: "Zasebno",
+        isLoggedInUserHost: true,
+      })
     );
     expect(screen.getByText("Zasebno")).toBeInTheDocument();
     expect(screen.getByText("reason")).toBeInTheDocument();
