@@ -7,7 +7,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CustomerEntry, CustomerVisits } from "@calcom/features/flowkoBusiness/customerVisits";
+import type {
+  CustomerEntry,
+  CustomerVisits,
+  PastVisits,
+} from "@calcom/features/flowkoBusiness/customerVisits";
 
 import DeskView from "./desk-view";
 import {
@@ -82,6 +86,7 @@ const found = (customers: CustomerEntry[], hasMore = false): CustomerVisits => (
   hasMore,
 });
 const customer = (over: Partial<CustomerEntry> = {}): CustomerEntry => ({
+  bookingId: 700,
   name: "Marija Novak",
   phone: "+38641123456",
   email: null,
@@ -182,6 +187,7 @@ const MARIJA = customer({
   ],
   pastCount: 8,
 });
+const nextTick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const results = () => within(panel()).findByRole("list", { name: "Najdene stranke" });
 /** Opens the panel, types and waits for the list. */
 async function search(text: string) {
@@ -295,8 +301,173 @@ describe("searching", () => {
   });
 });
 
+/** Marija's 8 past visits, the newest (id 508) on 13 November. */
+const PAST = [13, 12, 11, 10, 9, 6, 5, 4].map((day, i) =>
+  visit(`2026-11-${String(day).padStart(2, "0")}`, "09:00", "09:30", { bookingId: 508 - i })
+);
+const AFTER_FIVE = { start: PAST[4].start, bookingId: 504, endedBy: NOW.toISOString() };
+const FIRST: PastVisits = { visits: PAST.slice(0, 5), olderCount: 3, next: AFTER_FIVE };
+const REST: PastVisits = { visits: PAST.slice(5), olderCount: 0, next: null };
+
+describe("past visits", () => {
+  const line = (name: string | RegExp = "Pretekli termini (8)") =>
+    cardOf("Marija Novak").getByRole("button", { name });
+  const older = () => cardOf("Marija Novak").queryByRole("button", { name: /^Pokaži starejše/ });
+  const pastList = () => cardOf("Marija Novak").findByRole("list", { name: /^Pretekli termini/ });
+  const daysOf = (list: HTMLElement) =>
+    within(list)
+      .getAllByRole("button")
+      .map((b) => (b.getAttribute("aria-label") ?? "").split(", ")[1]);
+
+  beforeEach(() => {
+    server.mockResolvedValue(found([MARIJA, customer({ name: "Marija Kos", bookingId: 701, pastCount: 0 })]));
+    deskTrpc.pastVisits.mockImplementation(async (input: { after?: object }) => (input.after ? REST : FIRST));
+  });
+
+  it("a line with their number, only when there are any; nothing is loaded before the tap", async () => {
+    renderDesk();
+    await search("marija");
+    expect(line()).toHaveAttribute("aria-expanded", "false");
+    expect(cardOf("Marija Kos").queryByRole("button")).toBeNull();
+    expect(deskTrpc.pastVisits).not.toHaveBeenCalled();
+  });
+
+  it("a tap shows the newest 5, „Pokaži starejše“ the rest; the request names only an appointment", async () => {
+    renderDesk();
+    await search("marija");
+    fireEvent.click(line());
+    expect(daysOf(await pastList())).toEqual([13, 12, 11, 10, 9].map((day) => `${day}. november`));
+    expect(line()).toHaveAttribute("aria-expanded", "true");
+    expect(older()).toHaveTextContent("Pokaži starejše (3)");
+    fireEvent.click(older() as HTMLElement);
+    await waitFor(async () => expect(within(await pastList()).getAllByRole("button")).toHaveLength(8));
+    expect(older()).toBeNull();
+    expect(deskTrpc.pastVisits.mock.calls).toEqual([
+      [{ bookingId: 700 }],
+      [{ bookingId: 700, after: AFTER_FIVE }],
+    ]);
+  });
+
+  it("a second tap closes the list; opened again, it starts with the newest 5", async () => {
+    renderDesk();
+    await search("marija");
+    fireEvent.click(line());
+    await pastList();
+    fireEvent.click(older() as HTMLElement);
+    await waitFor(() => expect(older()).toBeNull());
+    fireEvent.click(line());
+    expect(line()).toHaveAttribute("aria-expanded", "false");
+    expect(cardOf("Marija Novak").queryByRole("list", { name: /^Pretekli termini/ })).toBeNull();
+    await nextTick();
+    fireEvent.click(line());
+    expect(within(await pastList()).getAllByRole("button")).toHaveLength(5);
+  });
+
+  it("a visit reads like an upcoming one, with the day, the time, the worker and the services", async () => {
+    const mine = [
+      visit("2026-11-16", "07:30", "08:00", { workerName: "Bor", serviceNames: ["Barvanje", "Fen"] }),
+      visit("2025-12-24", "09:00", "09:45", { bookingId: 899 }),
+    ];
+    deskTrpc.pastVisits.mockResolvedValue({ visits: mine, olderCount: 0, next: null });
+    renderDesk();
+    await search("marija");
+    fireEvent.click(line());
+    const list = within(await pastList());
+    expect(list.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "danes, ponedeljek, 16. november, 07:30–08:00, Bor, Barvanje, Fen",
+      "sreda, 24. december 2025, 09:00–09:45, Ana, Barvanje",
+    ]);
+    expect(list.getByText("sreda, 24. december 2025 · 09:00–09:45")).toBeInTheDocument();
+    expect(list.getByText("Bor · Barvanje, Fen")).toBeInTheDocument();
+  });
+
+  it("the numbers are the list's own when a visit has ended since the search", async () => {
+    deskTrpc.pastVisits.mockResolvedValue({ ...FIRST, olderCount: 4 });
+    renderDesk();
+    await search("marija");
+    fireEvent.click(line());
+    await pastList();
+    expect(line(/^Pretekli/)).toHaveTextContent("Pretekli termini (9)");
+    expect(older()).toHaveTextContent("Pokaži starejše (4)");
+  });
+
+  it("the focus goes to the first older visit, also when the button is gone; a double tap asks once", async () => {
+    renderDesk();
+    await search("marija");
+    fireEvent.click(line());
+    await pastList();
+    const button = older() as HTMLElement;
+    button.focus();
+    let answer: (value: PastVisits) => void = () => undefined;
+    deskTrpc.pastVisits.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    fireEvent.click(button);
+    await nextTick();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    answer(REST);
+    await waitFor(() => expect(older()).toBeNull());
+    await waitFor(async () => expect(within(await pastList()).getAllByRole("button")[5]).toHaveFocus());
+    expect(deskTrpc.pastVisits).toHaveBeenCalledTimes(2);
+  });
+
+  it("cannot be loaded: a message under that customer only, the upcoming visits stay, „Poskusi znova“ asks again", async () => {
+    deskTrpc.pastVisits.mockRejectedValueOnce(new Error("offline"));
+    renderDesk();
+    await search("marija");
+    fireEvent.click(line());
+    const alert = await cardOf("Marija Novak").findByRole("alert");
+    expect(alert).toHaveTextContent("Preteklih terminov ni bilo mogoče naložiti.");
+    expect(within(panel()).getAllByRole("alert")).toHaveLength(1);
+    const upcoming = cardOf("Marija Novak").getByRole("list", { name: "Prihajajoči termini" });
+    expect(within(upcoming).getAllByRole("button")).toHaveLength(2);
+    expect(cardOf("Marija Kos").getByText("Ni prihajajočih terminov")).toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole("button", { name: "Poskusi znova" }));
+    expect(within(await pastList()).getAllByRole("button")).toHaveLength(5);
+    expect(within(panel()).queryByRole("alert")).toBeNull();
+    expect(line()).toHaveFocus();
+  });
+
+  it("the older ones cannot be loaded: those already shown stay, and „Poskusi znova“ goes on after them", async () => {
+    renderDesk();
+    await search("marija");
+    fireEvent.click(line());
+    await pastList();
+    deskTrpc.pastVisits.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(older() as HTMLElement);
+    const alert = await cardOf("Marija Novak").findByRole("alert");
+    expect(within(await pastList()).getAllByRole("button")).toHaveLength(5);
+    expect(older()).toBeNull();
+    fireEvent.click(within(alert).getByRole("button", { name: "Poskusi znova" }));
+    await waitFor(async () => expect(within(await pastList()).getAllByRole("button")).toHaveLength(8));
+    expect(deskTrpc.pastVisits.mock.calls.slice(1)).toEqual([
+      [{ bookingId: 700, after: AFTER_FIVE }],
+      [{ bookingId: 700, after: AFTER_FIVE }],
+    ]);
+    expect(within(panel()).queryByRole("alert")).toBeNull();
+  });
+
+  it("the list read again from the top keeps its length and its newest visits", async () => {
+    renderDesk();
+    await search("marija");
+    fireEvent.click(line());
+    await pastList();
+    fireEvent.click(older() as HTMLElement);
+    await waitFor(() => expect(older()).toBeNull());
+    deskTrpc.pastVisits.mockClear();
+    // Back at the browser's window.
+    fireEvent(window, new Event("visibilitychange"));
+    await waitFor(() => expect(deskTrpc.pastVisits).toHaveBeenCalledTimes(2));
+    expect(deskTrpc.pastVisits.mock.calls[0]).toEqual([{ bookingId: 700 }]);
+    expect(daysOf(await pastList())).toEqual([13, 12, 11, 10, 9, 6, 5, 4].map((day) => `${day}. november`));
+  });
+});
+
 describe("the list", () => {
-  it("each customer with the phone as dialled at home and every upcoming visit; the past is not shown yet", async () => {
+  it("each customer with the phone as dialled at home and every upcoming visit", async () => {
     server.mockResolvedValue(found([MARIJA, customer({ name: "Luka Novak", phone: "+38640018220" })]));
     renderDesk();
     await search("novak");
@@ -311,7 +482,6 @@ describe("the list", () => {
     expect(marija.getByText("Bor · Moško striženje, Fen")).toBeInTheDocument();
     expect(cardOf("Luka Novak").getByText("Ni prihajajočih terminov")).toBeInTheDocument();
     expect(marija.queryByText("Ni prihajajočih terminov")).toBeNull();
-    expect(within(panel()).queryByText(/Pretekli/)).toBeNull();
   });
 
   it("„danes“ and „jutri“ follow the server's clock and the business's day, not the device", async () => {

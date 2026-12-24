@@ -367,9 +367,12 @@ async function pagesOf(query: string, between: () => Promise<unknown> = async ()
   const { customers } = await find(query);
   expect(customers).toHaveLength(1);
   const pages = [await past(customers[0].bookingId)];
-  for (let { next } = pages[0]; next; { next } = pages[pages.length - 1]) {
+  let { next } = pages[0];
+  while (next) {
     await between();
-    pages.push(await past(customers[0].bookingId, f.users.olga, next, later));
+    const page = await past(customers[0].bookingId, f.users.olga, next, later);
+    pages.push(page);
+    next = page.next;
   }
   return pages.map((page) => ({ ids: page.visits.map((v) => v.bookingId), older: page.olderCount }));
 }
@@ -439,7 +442,10 @@ describe("past visits", () => {
     await visit({ ...MARIJA, date: "2026-10-01" });
     // Runs when the list is opened and is over before the second tap; by its start it belongs on the second page.
     const long = await visit({ ...MARIJA, date: "2026-10-02" });
-    await prismock.booking.update({ where: { id: long }, data: { endTime: new Date("2026-11-16T07:10:00Z") } });
+    await prismock.booking.update({
+      where: { id: long },
+      data: { endTime: new Date("2026-11-16T07:10:00Z") },
+    });
     const pages = await pagesOf("marija", undefined, new Date("2026-11-16T07:12:00Z"));
     expect(pages.map((page) => [page.ids.length, page.older])).toEqual([
       [5, 3],

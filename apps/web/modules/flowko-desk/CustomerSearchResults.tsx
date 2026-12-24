@@ -1,4 +1,5 @@
-// Flowko U35: what „Poišči stranko“ found: each customer with the contact and the upcoming visits, the nearest first.
+// Flowko U35: what „Poišči stranko“ found: each customer with the contact and the upcoming visits, the nearest first,
+// and the past ones on a tap.
 "use client";
 
 import type {
@@ -15,6 +16,7 @@ import classNames from "@calcom/ui/classNames";
 import { Button } from "@calcom/ui/components/button";
 import { Icon } from "@calcom/ui/components/icon";
 import { SkeletonText } from "@calcom/ui/components/skeleton";
+import { CustomerPastVisits } from "./CustomerPastVisits";
 import { formatDateLabel } from "./DateBar";
 
 type OnChoose = (visit: CustomerVisit) => void;
@@ -92,7 +94,7 @@ function foundText({ customers, hasMore }: CustomerVisits, t: ReturnType<typeof 
 
 function Customer(props: { customer: CustomerEntry; clock: Clock; onChoose: OnChoose }) {
   const { t } = useLocale();
-  const { name, phone, email, upcoming } = props.customer;
+  const { name, phone, email, upcoming, pastCount } = props.customer;
   const contact = phone ? printPhone(phone) : email;
   return (
     <li className="py-2">
@@ -112,11 +114,20 @@ function Customer(props: { customer: CustomerEntry; clock: Clock; onChoose: OnCh
           ))}
         </ul>
       )}
+      {pastCount > 0 && (
+        <CustomerPastVisits
+          customer={props.customer}
+          row={(v) => (
+            <Visit key={v.bookingId} visit={v} clock={props.clock} onChoose={props.onChoose} past />
+          )}
+        />
+      )}
     </li>
   );
 }
 
-function Visit({ visit, clock, onChoose }: { visit: CustomerVisit; clock: Clock; onChoose: OnChoose }) {
+function Visit(props: { visit: CustomerVisit; clock: Clock; onChoose: OnChoose; past?: boolean }) {
+  const { visit, clock, onChoose } = props;
   const { t, i18n } = useLocale();
   const day = visitDay(visit.start, clock, i18n?.language ?? "sl", t);
   const at = (iso: string) => formatHm(new Date(iso).getTime(), clock.timeZone);
@@ -130,7 +141,11 @@ function Visit({ visit, clock, onChoose }: { visit: CustomerVisit; clock: Clock;
         className="hover:bg-subtle flex min-h-12 w-full items-center justify-between gap-2 px-3 py-1 text-left"
         onClick={() => onChoose(visit)}>
         <span className="min-w-0 text-sm">
-          <span className="text-emphasis block font-medium tabular-nums">{`${day} · ${time}`}</span>
+          <span
+            className={classNames(
+              "block tabular-nums",
+              props.past ? "text-default" : "text-emphasis font-medium"
+            )}>{`${day} · ${time}`}</span>
           <span className="text-subtle block break-words">
             {[visit.workerName, services].filter(Boolean).join(" · ")}
           </span>

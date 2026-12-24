@@ -145,7 +145,7 @@ describe("phones, businesses and a long history on Postgres", () => {
 
 describe("the past visits of one customer on Postgres", () => {
   it("found by a name with č š ž or a special character, and only under exactly that name", async () => {
-    const counts = { "Žan Čuš": 7, "Zan Cus": 2, "Žan_Čuš": 1, "ŽAN ČUŠ": 1 };
+    const counts = { "Žan Čuš": 7, "Zan Cus": 2, Žan_Čuš: 1, "ŽAN ČUŠ": 1 };
     for (const [name, count] of Object.entries(counts)) await visits(a, name, null, "2026-10-13", count);
     const { customers } = await findCustomerVisits(prisma, a.owner, { query: "zan" }, NOW);
     const pastOf = async (bookingId: number) => {
@@ -155,9 +155,11 @@ describe("the past visits of one customer on Postgres", () => {
       expect(second.next).toBeNull();
       return new Set([...first.visits, ...second.visits].map((v) => v.bookingId)).size;
     };
-    const read = await Promise.all(customers.map(async (c) => [c.name.toLowerCase(), await pastOf(c.bookingId)]));
+    const read = await Promise.all(
+      customers.map(async (c) => [c.name.toLowerCase(), await pastOf(c.bookingId)])
+    );
     // The two spellings with č that differ only in the case are one customer.
-    expect(Object.fromEntries(read)).toEqual({ "žan čuš": 8, "zan cus": 2, "žan_čuš": 1 });
+    expect(Object.fromEntries(read)).toEqual({ "žan čuš": 8, "zan cus": 2, žan_čuš: 1 });
     expect(customers.map((c) => c.pastCount).sort()).toEqual([1, 2, 8]);
   });
 });
