@@ -6,7 +6,7 @@ import { cancelBusinessBooking, moveBusinessBooking } from "@calcom/features/flo
 import { correctBusinessCustomer } from "@calcom/features/flowkoBusiness/bookingCorrect"; // Flowko U32d
 import { setBusinessNoShow } from "@calcom/features/flowkoBusiness/bookingNoShow";
 import { createBusinessBooking } from "@calcom/features/flowkoBusiness/bookingWriter";
-import { findCustomerVisits } from "@calcom/features/flowkoBusiness/customerVisits"; // Flowko U35
+import { findCustomerVisits, findPastVisits } from "@calcom/features/flowkoBusiness/customerVisits"; // Flowko U35
 import { findCustomers, getDeskDay, getDeskWeek } from "@calcom/features/flowkoBusiness/desk";
 import { checkRateLimitAndThrowError } from "@calcom/lib/checkRateLimitAndThrowError";
 import { prisma } from "@calcom/prisma";
@@ -23,6 +23,7 @@ import type {
   TFreeStartsInput,
   TMoveBookingInput,
   TNoShowInput,
+  TPastVisitsInput,
   TWeekInput,
 } from "./bookings.schema";
 
@@ -136,6 +137,13 @@ export async function customersHandler({ ctx, input }: Opts<TCustomersInput>) {
 export async function customerVisitsHandler({ ctx, input }: Opts<TCustomerVisitsInput>) {
   await limitedDesk(ctx);
   return guarded(() => findCustomerVisits(prisma, ctx.user.id, { query: input.query }, new Date()));
+}
+
+export async function pastVisitsHandler({ ctx, input }: Opts<TPastVisitsInput>) {
+  await limitedDesk(ctx);
+  return guarded(() =>
+    findPastVisits(prisma, ctx.user.id, { bookingId: input.bookingId, after: input.after }, new Date())
+  );
 }
 
 export async function noShowHandler({ ctx, input }: Opts<TNoShowInput>) {

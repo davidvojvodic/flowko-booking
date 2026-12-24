@@ -79,6 +79,16 @@ export const ZCustomerVisitsInput = z
   .strict();
 export type TCustomerVisitsInput = z.infer<typeof ZCustomerVisitsInput>;
 
+// Flowko U35: the customer is named by one of their appointments, so no name or phone travels here. `after` comes from
+// the answer before it.
+export const ZPastVisitsInput = z
+  .object({
+    bookingId: idSchema,
+    after: z.object({ start: startSchema, bookingId: idSchema, endedBy: startSchema }).strict().optional(),
+  })
+  .strict();
+export type TPastVisitsInput = z.infer<typeof ZPastVisitsInput>;
+
 export const ZNoShowInput = z
   .object({ bookingId: idSchema, noShow: z.boolean(), actorMemberId: actorMemberIdSchema })
   .strict();

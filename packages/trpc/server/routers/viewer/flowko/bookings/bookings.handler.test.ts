@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   getDeskWeek: vi.fn(),
   findCustomers: vi.fn(),
   findCustomerVisits: vi.fn(),
+  findPastVisits: vi.fn(),
   setBusinessNoShow: vi.fn(),
   correctBusinessCustomer: vi.fn(),
   checkRateLimitAndThrowError: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock("@calcom/features/flowkoBusiness/desk", () => ({
 }));
 vi.mock("@calcom/features/flowkoBusiness/customerVisits", () => ({
   findCustomerVisits: m.findCustomerVisits,
+  findPastVisits: m.findPastVisits,
 }));
 vi.mock("@calcom/features/flowkoBusiness/bookingNoShow", () => ({
   setBusinessNoShow: m.setBusinessNoShow,
@@ -55,6 +57,8 @@ import * as schemas from "./bookings.schema";
 const ctx = { user: { id: 7 } } as never;
 const START = "2026-11-16T08:00:00Z";
 const customer = { name: "Ana Novak", email: "ana@example.si", phone: null };
+// Flowko U35: where a list of past visits goes on.
+const AFTER = { start: START, bookingId: 8, endedBy: "2026-11-16T09:00:00.000Z" };
 
 type Case = {
   name: string;
@@ -160,6 +164,13 @@ const cases: Case[] = [
     service: m.findCustomerVisits,
     run: () => handlers.customerVisitsHandler({ ctx, input: { query: "ana" } }),
     args: [m.prisma, 7, { query: "ana" }, expect.any(Date)],
+    limiterId: "flowkoDesk:7",
+  },
+  {
+    name: "pastVisits",
+    service: m.findPastVisits,
+    run: () => handlers.pastVisitsHandler({ ctx, input: { bookingId: 9, after: AFTER } }),
+    args: [m.prisma, 7, { bookingId: 9, after: AFTER }, expect.any(Date)],
     limiterId: "flowkoDesk:7",
   },
 ];
@@ -338,6 +349,7 @@ const okInputs = {
   week: { weekStart: "2026-11-16", memberId: 3 },
   customers: { query: "ana" },
   customerVisits: { query: "ana" },
+  pastVisits: { bookingId: 9, after: AFTER },
   noShow: { bookingId: 9, noShow: false, actorMemberId: null },
   correct: { bookingId: 9, customer: { name: "Ana", phone: null, email: "ana@example.si" }, actorMemberId: 4 },
 } as const;
@@ -351,6 +363,7 @@ const schemaByName = {
   week: schemas.ZWeekInput,
   customers: schemas.ZCustomersInput,
   customerVisits: schemas.ZCustomerVisitsInput,
+  pastVisits: schemas.ZPastVisitsInput,
   noShow: schemas.ZNoShowInput,
   correct: schemas.ZCorrectInput,
 } as const;
@@ -487,6 +500,16 @@ describe("desk input schemas (Flowko U28)", () => {
     expect(parse("  ").success).toBe(false);
   });
 
+  it("past visits are asked for by an appointment, from the start or after a visit (Flowko U35)", () => {
+    const ok = (input: unknown) => schemas.ZPastVisitsInput.safeParse(input).success;
+    expect(ok({ bookingId: 9 })).toBe(true);
+    expect(ok({ bookingId: 0 })).toBe(false);
+    expect(ok({ after: AFTER })).toBe(false);
+    expect(ok({ bookingId: 9, after: { ...AFTER, start: "2026-11-16 09:00" } })).toBe(false);
+    expect(ok({ bookingId: 9, after: { ...AFTER, endedBy: undefined } })).toBe(false);
+    expect(ok({ bookingId: 9, after: { ...AFTER, name: "Ana" } })).toBe(false);
+  });
+
   it("noShow must be a real boolean", () => {
     expect(schemas.ZNoShowInput.safeParse({ bookingId: 1, noShow: "true" }).success).toBe(false);
     expect(schemas.ZNoShowInput.safeParse({ bookingId: 1 }).success).toBe(false);
@@ -546,6 +569,7 @@ describe("flowko router wiring (Flowko U27)", () => {
         "bookings.noShow",
         "bookings.correct", // Flowko U32d
         "bookings.customerVisits", // Flowko U35
+        "bookings.pastVisits", // Flowko U35
         "business.services",
         "business.members",
         // Flowko U29a (S14): the owner's settings and services (25 keys)
