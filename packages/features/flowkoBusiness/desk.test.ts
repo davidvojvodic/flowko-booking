@@ -76,8 +76,15 @@ const noGoogle: NonNullable<WriterDeps["googleBusy"]> = async () => ({ busy: [],
 const writerDeps: WriterDeps = { lockWorker: async () => undefined, googleBusy: noGoogle, sendMails: false };
 
 async function book(actor: number, input: Omit<CreateBookingInput, "confirmOverride">): Promise<number> {
-  const result = await createBusinessBooking(db, actor, { ...input, confirmOverride: false }, NOW, writerDeps);
-  if (result.status !== "created") throw new Error(`fixture: expected created, got ${JSON.stringify(result)}`);
+  const result = await createBusinessBooking(
+    db,
+    actor,
+    { ...input, confirmOverride: false },
+    NOW,
+    writerDeps
+  );
+  if (result.status !== "created")
+    throw new Error(`fixture: expected created, got ${JSON.stringify(result)}`);
   return result.bookingId;
 }
 
@@ -89,7 +96,13 @@ async function insertBooking(input: {
   start: Date;
   end: Date;
   attendee: { name: string; email: string; phoneNumber?: string | null };
-  steps?: Array<{ kind: "busy" | "processing"; start: Date; end: Date; serviceId: number | null; name: string }>;
+  steps?: Array<{
+    kind: "busy" | "processing";
+    start: Date;
+    end: Date;
+    serviceId: number | null;
+    name: string;
+  }>;
   createdAt?: Date;
   status?: BookingStatus;
   title?: string;
@@ -240,7 +253,9 @@ async function setUp(): Promise<Fixture> {
     start: at("11:00"),
     end: at("11:30"),
     attendee: { name: "Janez Dolenc", email: "janez@example.com" },
-    steps: [{ kind: "busy", start: at("11:00"), end: at("11:30"), serviceId: ids.mens, name: "Moško striženje" }],
+    steps: [
+      { kind: "busy", start: at("11:00"), end: at("11:30"), serviceId: ids.mens, name: "Moško striženje" },
+    ],
   });
   const olgaOwn = await insertBooking({
     userId: olga,
@@ -374,7 +389,11 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
     ]);
     expect(columnOf(view, f.members.ana).shifts).toEqual([{ start: ms("07:00"), end: ms("15:00") }]);
     expect(columnOf(view, f.members.bor).shifts).toEqual([{ start: ms("12:00"), end: ms("20:00") }]);
-    expect(columnOf(view, f.members.dan)).toMatchObject({ shifts: [], timeOff: [], googleUnavailable: false });
+    expect(columnOf(view, f.members.dan)).toMatchObject({
+      shifts: [],
+      timeOff: [],
+      googleUnavailable: false,
+    });
     expect(d.bookings.map((b) => b.bookingId)).toEqual([
       f.bookings.ana,
       f.bookings.dan,
@@ -413,7 +432,7 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
       status: BookingStatus.ACCEPTED,
       start: iso("09:00"),
       end: iso("10:40"),
-      title: "Barvanje med Ana in Marija Novak",
+      title: "Barvanje (Ana, Marija Novak)",
       customer: { name: "Marija Novak", phone: "+38641123456", email: "marija@example.com" },
       serviceNames: ["Barvanje"],
       serviceIds: [f.services.colouring],
@@ -583,7 +602,10 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
   });
 
   it("a step whose service was deleted (serviceId null) → serviceIds null", async () => {
-    await prismock.flowkoBookingStep.updateMany({ where: { bookingId: f.bookings.bor }, data: { serviceId: null } });
+    await prismock.flowkoBookingStep.updateMany({
+      where: { bookingId: f.bookings.bor },
+      data: { serviceId: null },
+    });
     const row = rowOf(await day(f.users.olga), f.bookings.bor);
     expect(row.serviceIds).toBeNull();
     expect(row.serviceNames).toEqual(["Moško striženje"]);
@@ -1031,9 +1053,15 @@ describe("getDeskDay: cancelled bookings (Flowko U29e, E6)", () => {
   it("deep scan: no actorMemberId, handoverToMemberId, `by` or details beyond the whitelist in the answer", async () => {
     await customerCancelled("13:00", "Ne morem");
     // Flowko U29i: the desk cancel carries a reason, so the `reason` key check below is not vacuous.
-    await cancelBusinessBooking(db, f.users.olga, { bookingId: f.bookings.bor, reason: "Zasebni razlog" }, NOW, {
-      sendMails: false,
-    });
+    await cancelBusinessBooking(
+      db,
+      f.users.olga,
+      { bookingId: f.bookings.bor, reason: "Zasebni razlog" },
+      NOW,
+      {
+        sendMails: false,
+      }
+    );
     const handedOver = await book(f.users.olga, {
       workerMemberId: f.members.ana,
       serviceIds: [f.services.mens],
@@ -1070,7 +1098,13 @@ describe("getDeskDay: cancelled bookings (Flowko U29e, E6)", () => {
         }
       };
       walk(view);
-      for (const banned of ["actorMemberId", "handoverToMemberId", "secret", "cancellationReason", "reason"]) {
+      for (const banned of [
+        "actorMemberId",
+        "handoverToMemberId",
+        "secret",
+        "cancellationReason",
+        "reason",
+      ]) {
         expect(keys).not.toContain(banned);
       }
       for (const b of view.days.flatMap((d) => d.bookings)) {
@@ -1181,7 +1215,9 @@ describe("getDeskDay: Google (R3)", () => {
   it("a Google that never answers → googleUnavailable after 3 s, the response still returned", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     googleBusy.mockImplementation((userId) =>
-      userId === f.users.olga ? new Promise(() => undefined) : Promise.resolve({ busy: [], unavailable: false })
+      userId === f.users.olga
+        ? new Promise(() => undefined)
+        : Promise.resolve({ busy: [], unavailable: false })
     );
     let settled = false;
     const pending = day(f.users.olga).then((v) => {
@@ -1285,7 +1321,9 @@ describe("listDeskServices and listDeskMembers", () => {
     expect(colouring?.steps.map((s) => s.kind)).toEqual(["busy", "processing", "busy"]);
     // The template assigns every service to the owner (createBusiness); ascending member ids.
     const asc = (ids: number[]) => [...ids].sort((x, y) => x - y);
-    expect(colouring?.workerMemberIds).toEqual(asc([f.members.olga, f.members.ana, f.members.cene, f.members.dan]));
+    expect(colouring?.workerMemberIds).toEqual(
+      asc([f.members.olga, f.members.ana, f.members.cene, f.members.dan])
+    );
     expect(services.find((s) => s.id === f.services.mens)?.workerMemberIds).toEqual(
       asc([f.members.olga, f.members.ana, f.members.bor, f.members.cene, f.members.dan])
     );
@@ -1610,7 +1648,10 @@ describe("RF1: no uid, userId, worker e-mail or placeholder in any response", ()
   });
 
   it("the walk itself catches a uid substring and a userId key", async () => {
-    const booking = await prismock.booking.findUnique({ where: { id: f.bookings.ana }, select: { uid: true } });
+    const booking = await prismock.booking.findUnique({
+      where: { id: f.bookings.ana },
+      select: { uid: true },
+    });
     await expect(expectNoPrivateData({ link: `https://x/booking/${booking?.uid}` })).rejects.toThrow();
     await expect(expectNoPrivateData({ nested: [{ userId: 1 }] })).rejects.toThrow();
     await expect(expectNoPrivateData({ e: "cene@flowko.invalid" })).rejects.toThrow();

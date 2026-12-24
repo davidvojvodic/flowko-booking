@@ -8,7 +8,7 @@ import type { CalendarEvent, Person } from "@calcom/types/Calendar";
 export type BookerTitleSource = { eventType?: string | null; eventName?: string | null };
 
 /**
- * Flowko: `calEvent.title` is built once, in the host's language („Ogled med Hana in Bob“). A recipient's copy is
+ * Flowko: `calEvent.title` is built once, in the host's language („Ogled (Hana, Bob)“). A recipient's copy is
  * rebuilt in their own language, always with the booker's name: a guest has no name of their own.
  *
  * Only the default title has words of its own. A host's template has none, while its {Location} and

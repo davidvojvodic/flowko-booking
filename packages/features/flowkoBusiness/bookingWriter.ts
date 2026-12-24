@@ -307,7 +307,7 @@ export async function loadBookableWorker(
   };
 }
 
-/** M3: Cal's default title in the worker's language: „Barvanje + Moško striženje med Ana in Marija Novak“. */
+/** M3: Cal's default title in the worker's language: „Barvanje + Moško striženje (Ana, Marija Novak)“ (Flowko U37). */
 // Flowko U32d: exported with only the fields it reads; a corrected name rebuilds the title (bookingCorrect.ts).
 export async function bookingTitle(
   worker: Pick<BookableWorker, "name" | "locale">,

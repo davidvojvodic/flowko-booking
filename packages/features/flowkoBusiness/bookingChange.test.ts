@@ -415,7 +415,7 @@ describe("cancelBusinessBooking with a hand-over marker (Flowko U29e, R10)", () 
       userId: f.users.olga,
       details: { handoverToMemberId: f.members.bor, reason: "Prestavljeno k: X" },
     });
-    expect((actions[1].details as Record<string, unknown>)).toEqual({
+    expect(actions[1].details as Record<string, unknown>).toEqual({
       handoverToMemberId: f.members.bor,
       reason: "Prestavljeno k: X",
     });
@@ -606,7 +606,7 @@ describe("moveBusinessBooking (W9)", () => {
       rescheduled: false,
       fromReschedule: "earlier-uid",
       rescheduledBy: "earlier@example.com",
-      title: "Barvanje med Ana in Marija Novak",
+      title: "Barvanje (Ana, Marija Novak)",
     });
     expect(await stepTimes(f.ana.bookingId)).toEqual([
       [0, "busy", at("09:15"), at("09:45"), f.services.colouring, "Barvanje"],

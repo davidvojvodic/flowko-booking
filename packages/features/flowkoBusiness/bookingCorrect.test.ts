@@ -242,7 +242,7 @@ describe("correctBusinessCustomer (U32d)", () => {
       })
     ).toEqual({ status: "corrected" });
     expect(await stored(f.ana)).toMatchObject({
-      title: "Barvanje med Ana in Marija Novakova",
+      title: "Barvanje (Ana, Marija Novakova)",
       name: "Marija Novakova",
       phone: "+38631555666",
       email: "marija@example.com",
@@ -266,7 +266,7 @@ describe("correctBusinessCustomer (U32d)", () => {
   it("only the changed fields are named; the other appointments of the same customer stay", async () => {
     await correct(f.users.olga, f.ana, { ...MARIJA, phone: "031 555 666" });
     expect((await corrections(f.ana)).map((a) => a.details)).toEqual([{ corrected: ["phone"] }]);
-    expect((await stored(f.ana)).title).toBe("Barvanje med Ana in Marija Novak");
+    expect((await stored(f.ana)).title).toBe("Barvanje (Ana, Marija Novak)");
     expect(await stored(f.dan)).toMatchObject({ name: "Marija Novak", phone: "+38641123456" });
   });
 
@@ -290,7 +290,7 @@ describe("correctBusinessCustomer (U32d)", () => {
     await correct(f.users.rok, f.ana, { phone: "031 555 666" });
     expect(await stored(f.ana)).toMatchObject({
       uid,
-      title: "Barvanje med Ana in Marija N.",
+      title: "Barvanje (Ana, Marija N.)",
       name: "Marija N.",
       phone: "+38631555666",
       email: "nova@example.com",
@@ -313,7 +313,7 @@ describe("correctBusinessCustomer (U32d)", () => {
     expect(await stored(f.bor)).toEqual({
       ...before,
       name: "Jan Kos",
-      title: "Moško striženje med Bor in Jan Kos",
+      title: "Moško striženje (Bor, Jan Kos)",
       responses: { name: "Jan Kos", email: before.email },
     });
   });
@@ -375,7 +375,7 @@ describe("correctBusinessCustomer (U32d)", () => {
     await expectCode(correct(f.users.ana, f.ana, name, { actorMemberId: f.members.olga }), "forbidden");
     await correct(f.users.rok, f.bor, { name: "Jan Kos" });
     await correct(f.users.olga, f.dan, name);
-    expect(await stored(f.dan)).toMatchObject({ name: "Marija N.", title: "Barvanje med Dan in Marija N." });
+    expect(await stored(f.dan)).toMatchObject({ name: "Marija N.", title: "Barvanje (Dan, Marija N.)" });
     await expectCode(correct(f.users.zala, f.ana, name), "forbidden");
     await expectCode(correct(f.users.olga, 999_999, name), "forbidden");
     await expectCode(correct(f.users.olga, 1.5, name), "forbidden");

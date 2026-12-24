@@ -56,13 +56,7 @@ import { Button } from "@calcom/ui/components/button";
 import { EmptyScreen } from "@calcom/ui/components/empty-screen";
 import { EmailInput, TextArea } from "@calcom/ui/components/form";
 import { Icon } from "@calcom/ui/components/icon";
-import {
-  CalendarIcon,
-  CheckIcon,
-  ChevronLeftIcon,
-  ExternalLinkIcon,
-  XIcon,
-} from "@coss/ui/icons";
+import { CalendarIcon, CheckIcon, ChevronLeftIcon, ExternalLinkIcon, XIcon } from "@coss/ui/icons";
 import { showToast } from "@calcom/ui/components/toast";
 import CancelBooking from "@calcom/web/components/booking/CancelBooking";
 import EventReservationSchema from "@calcom/web/components/schemas/EventReservationSchema";
@@ -323,7 +317,7 @@ export default function Success(props: PageProps & { isEmbed?: boolean }) {
   const isRoundRobin = eventType.schedulingType === SchedulingType.ROUND_ROBIN;
 
   // Flowko U27: a business booking (on a hidden mirror event type) keeps the title it was stored with, e.g.
-  // "Barvanje med Ana in Marija Novak"; the mirror's "{Event type title}" template would show the business name.
+  // "Barvanje (Ana, Marija Novak)"; the mirror's "{Event type title}" template would show the business name.
   // Like the round-robin branch below, it falls back to the built name when the title is not a string.
   const eventName =
     eventType.metadata?.flowkoMirror === true && typeof bookingInfo.title === "string"
@@ -720,11 +714,13 @@ export default function Success(props: PageProps & { isEmbed?: boolean }) {
                                   </div>
                                   {/* Flowko U27: a desk-only worker's @flowko.invalid placeholder is not shown as host e-mail */}
                                   {!bookingInfo.eventType?.hideOrganizerEmail &&
-                                    !isSmsCalEmail(bookingInfo?.userPrimaryEmail ?? bookingInfo.user.email ?? "") && (
-                                    <p className="text-default" data-testid="booking-host-email">
-                                      {bookingInfo?.userPrimaryEmail ?? bookingInfo.user.email}
-                                    </p>
-                                  )}
+                                    !isSmsCalEmail(
+                                      bookingInfo?.userPrimaryEmail ?? bookingInfo.user.email ?? ""
+                                    ) && (
+                                      <p className="text-default" data-testid="booking-host-email">
+                                        {bookingInfo?.userPrimaryEmail ?? bookingInfo.user.email}
+                                      </p>
+                                    )}
                                 </div>
                               )}
                               {bookingInfo?.attendees.map((attendee) => {
@@ -734,7 +730,9 @@ export default function Success(props: PageProps & { isEmbed?: boolean }) {
                                   bookingInfo.eventType?.hideOrganizerEmail && attendee.isHost;
 
                                 return (
-                                  <div key={attendee.name + (attendee.email ?? "")} className="mb-3 last:mb-0">
+                                  <div
+                                    key={attendee.name + (attendee.email ?? "")}
+                                    className="mb-3 last:mb-0">
                                     {attendee.name && (
                                       <p data-testid={`attendee-name-${attendee.name}`}>{attendee.name}</p>
                                     )}
@@ -855,10 +853,7 @@ export default function Success(props: PageProps & { isEmbed?: boolean }) {
                             <>
                               <div className="mt-9 font-medium">{t("assignment_reason")}</div>
                               <div className="col-span-2 mb-2 mt-9">
-                                <Badge
-                                  variant="gray"
-                                  className="mb-2 cursor-pointer hover:opacity-80"
->
+                                <Badge variant="gray" className="mb-2 cursor-pointer hover:opacity-80">
                                   {t(
                                     assignmentReasonBadgeTitleMap(
                                       bookingInfo.assignmentReason[0].reasonEnum as AssignmentReasonEnum
@@ -1204,7 +1199,10 @@ export default function Success(props: PageProps & { isEmbed?: boolean }) {
                                   : `/reschedule/${seatReferenceUid || bookingInfo?.uid}`
                               }
                               {...(isEmbed
-                                ? { ...FIRST_PARTY_NEW_TAB_LINK_PROPS, "data-testid": "no-show-reschedule-link" }
+                                ? {
+                                    ...FIRST_PARTY_NEW_TAB_LINK_PROPS,
+                                    "data-testid": "no-show-reschedule-link",
+                                  }
                                 : {})}>
                               {t("reschedule")}
                             </Button>

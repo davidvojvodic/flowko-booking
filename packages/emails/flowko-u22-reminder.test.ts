@@ -37,7 +37,7 @@ const person = async (locale: string, name: string, email: string): Promise<Pers
 });
 
 // The host's language is Slovene in every case, so a title rebuilt in English shows it follows the booker.
-const STORED_TITLE = "Ogled med Hana Host in Bob Booker";
+const STORED_TITLE = "Ogled (Hana Host, Bob Booker)";
 const TITLE_SOURCE = { eventType: "Ogled", eventName: null };
 
 const buildEvent = async (locale: string, extra: Partial<CalendarEvent> = {}) => {
@@ -75,7 +75,7 @@ const STRINGS = {
     when: "Kdaj:",
     date: "15. december 2026",
     time: "11:00",
-    bookerTitle: "Ogled med Hana Host in Bob Booker",
+    bookerTitle: "Ogled (Hana Host, Bob Booker)",
     allAttendees: "Vsem smo te podatke poslali po e-pošti.",
   },
   en: {

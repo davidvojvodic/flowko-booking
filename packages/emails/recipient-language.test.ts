@@ -84,7 +84,9 @@ const buildEvent = async ({
     length: 30,
   }) as unknown as CalendarEvent;
 
-const SL_TITLE = "Ogled med Hana Host in Bob Booker";
+const SL_TITLE = "Ogled (Hana Host, Bob Booker)";
+// an .ics writes a comma in a text as "\\,"; a calendar shows it as a plain comma
+const SL_SUMMARY = SL_TITLE.replace(",", "\\,");
 const EN_TITLE = "Ogled between Hana Host and Bob Booker";
 const TITLE_SOURCE = { eventType: "Ogled", eventName: null };
 
@@ -141,7 +143,7 @@ describe("a booker's title follows the booker's language, the host's mail stays 
     const booker = mailTo("booker@example.com");
     expect(unfold(booker.icalEvent?.content)).toContain(`SUMMARY:${EN_TITLE}`);
     expect(booker.html).toContain(EN_TITLE);
-    expect(unfold(mailTo("host@example.com").icalEvent?.content)).toContain(`SUMMARY:${SL_TITLE}`);
+    expect(unfold(mailTo("host@example.com").icalEvent?.content)).toContain(`SUMMARY:${SL_SUMMARY}`);
   });
 
   it("guests added, for the booker and for the new guest", async () => {
@@ -160,7 +162,7 @@ describe("a booker's title follows the booker's language, the host's mail stays 
     expect(unfold(mailTo("booker@example.com").icalEvent?.content)).toContain(`SUMMARY:${EN_TITLE}`);
     // A guest has no name of their own: the title names the booker
     expect(mailTo("guest@example.com").subject).toBe(EN_TITLE);
-    expect(unfold(mailTo("host@example.com").icalEvent?.content)).toContain(`SUMMARY:${SL_TITLE}`);
+    expect(unfold(mailTo("host@example.com").icalEvent?.content)).toContain(`SUMMARY:${SL_SUMMARY}`);
   });
 
   it("each recipient gets their own language when booker and guest differ", async () => {
@@ -174,6 +176,38 @@ describe("a booker's title follows the booker's language, the host's mail stays 
 
     expect(mailTo("booker@example.com").subject).toContain(SL_TITLE);
     expect(mailTo("guest@example.com").subject).toContain(EN_TITLE);
+  });
+});
+
+// Flowko U37 (David, 2026-12-24): names are never declined and the date starts with the time, so the Slovene subjects
+// may use no „med X in Y“, no „na {{date}}“ („na sreda“) and no „dne“ before the time.
+describe("Slovene subjects read right on every weekday", () => {
+  // 2027-01-13 is a Wednesday
+  const wednesday = async () =>
+    ({
+      ...(await buildEvent({ hostLocale: "sl", bookerLocale: "sl", title: SL_TITLE })),
+      startTime: "2027-01-13T08:00:00.000Z",
+      endTime: "2027-01-13T10:30:00.000Z",
+    }) as CalendarEvent;
+  const WHEN = "09:00 - 11:30, sreda, 13. januar 2027";
+
+  it("moved", async () => {
+    await sendRescheduledEmailsAndSMS(await wednesday(), undefined, TITLE_SOURCE);
+    for (const address of ["booker@example.com", "host@example.com"]) {
+      expect(mailTo(address).subject).toBe(`Vaš termin ${SL_TITLE} je prestavljen. Nov termin: ${WHEN}`);
+    }
+  });
+
+  it("cancelled", async () => {
+    await sendCancelledEmailsAndSMS(await wednesday(), TITLE_SOURCE);
+    for (const address of ["booker@example.com", "host@example.com"]) {
+      expect(mailTo(address).subject).toBe(`Odpovedano: ${SL_TITLE}, ${WHEN}`);
+    }
+  });
+
+  it("declined", async () => {
+    await sendDeclinedEmailsAndSMS(await wednesday(), undefined, TITLE_SOURCE);
+    expect(mailTo("booker@example.com").subject).toBe(`Zavrnjeno: ${SL_TITLE}, ${WHEN}`);
   });
 });
 
@@ -234,7 +268,7 @@ describe("cancellation title", () => {
     for (const address of ["booker@example.com", "guest@example.com"]) {
       const { subject } = mailTo(address);
       expect(subject).toContain(SL_TITLE);
-      expect(subject.match(/ med /g)).toHaveLength(1);
+      expect(subject.match(/Hana Host/g)).toHaveLength(1);
     }
   });
 

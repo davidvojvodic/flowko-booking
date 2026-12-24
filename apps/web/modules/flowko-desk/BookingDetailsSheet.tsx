@@ -11,8 +11,10 @@
 // with a name only reads „Brez kontakta“. Flowko U32d: „Popravi podatke“ under the customer (CorrectCustomerPanel), only one
 // of the two panels open at a time; its history line names the corrected fields. Flowko U33: „Naslednji termin“ starts a new booking from this one, whatever
 // its state (also cancelled, ended or a no-show); a worker's own login gets it on her own bookings only. Flowko U36: „Potek termina“ (the steps in words) only when it has more than one line; a single one,
-// or an untrusted copy, would repeat the title and the time above it. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
-import { type RefObject, useEffect, useRef, useState } from "react";
+// or an untrusted copy, would repeat the title and the time above it. Flowko U37: the heading is the services as on the
+// calendar and the worker's name ends the line with the time; the stored title has both names in it, and an older one
+// reads „med Ana in Marija“, which is wrong Slovene. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import dayjs from "@calcom/dayjs";
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
@@ -137,6 +139,10 @@ export function BookingDetailsSheet(props: {
   }, [moveOpen]);
 
   const lines = visitLines(booking.steps ?? []); // Flowko U36
+  // Flowko U37
+  const lineId = useId();
+  const title = booking.serviceNames.join(", ") || booking.title;
+  const worker = ctx.view?.days.flatMap((d) => d.columns).find((c) => c.memberId === booking.memberId);
   const history = historyLines(booking.actions, timeZone, t);
   const cancelledKey = cancelledLabelKey(booking);
   // Flowko U33: the desk's booking right (desk-view's canBook); the server checks it again.
@@ -177,16 +183,17 @@ export function BookingDetailsSheet(props: {
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent
-        aria-describedby={undefined}
+        aria-describedby={lineId}
         onCloseAutoFocus={() => {
           // Flowko U35: unless the next sheet („Naslednji termin“) has it already.
           focusUnlessTaken(props.returnFocusTo?.current);
         }}>
         <SheetHeader>
-          <SheetTitle>{booking.title}</SheetTitle>
-          <p data-testid="desk-details-time" className="text-default text-sm">
+          <SheetTitle>{title}</SheetTitle>
+          <p id={lineId} data-testid="desk-details-time" className="text-default text-sm">
             {dayjs(booking.start).tz(timeZone).format("D. M. YYYY")} · {formatHm(startMs, timeZone)}–
             {formatHm(ms(booking.end), timeZone)}
+            {worker?.displayName && ` · ${worker.displayName}`}
           </p>
           {booking.noShow && <Badge variant="orange">{t("flowko_desk_no_show_mark")}</Badge>}
           {cancelledKey && (

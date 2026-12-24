@@ -53,7 +53,7 @@ const cut = booking({
   memberId: BOR,
   start: iso("13:00", WEDNESDAY),
   end: iso("13:30", WEDNESDAY),
-  title: "Moško striženje",
+  serviceNames: ["Moško striženje"],
   customer: marija,
 });
 const beforeCut = booking({
@@ -61,7 +61,7 @@ const beforeCut = booking({
   memberId: BOR,
   start: iso("12:00", WEDNESDAY),
   end: iso("12:30", WEDNESDAY),
-  title: "Fen",
+  serviceNames: ["Fen"],
   customer: { name: "Petra Kos", phone: null, email: null },
 });
 
@@ -232,7 +232,7 @@ describe("a tap on a visit", () => {
       memberId: BOR,
       start: iso("10:00", lastWeek),
       end: iso("10:30", lastWeek),
-      title: "Britje",
+      serviceNames: ["Britje"],
       customer: marija,
     });
     salon.push(earlier);
@@ -277,7 +277,7 @@ describe("a tap on a visit", () => {
       memberId: BOR,
       start: iso("16:00"),
       end: iso("16:30"),
-      title: "Zadnji",
+      serviceNames: ["Zadnji"],
     });
     renderDesk();
     await screen.findByTestId("desk-booking-101");

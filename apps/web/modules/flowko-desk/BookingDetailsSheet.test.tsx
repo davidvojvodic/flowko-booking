@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 
 import { BookingDetailsSheet, historyLines } from "./BookingDetailsSheet";
-import { ANA, BOR, OLGA, TZ, at, barvanje, iso, localeT } from "./desk.fixture";
+import { ANA, BOR, DAN, OLGA, TZ, at, barvanje, iso, localeT } from "./desk.fixture";
 import {
   actorState,
   contextValue,
@@ -220,13 +220,12 @@ describe("BookingDetailsSheet (U28)", () => {
         ],
       },
     ],
-    [
-      "an untrusted step copy",
-      { steps: null, title: "Barvanje + Fen med Ana in Marija Novak", serviceNames: ["Barvanje", "Fen"] },
-    ],
+    ["an untrusted step copy", { steps: null, serviceNames: ["Barvanje", "Fen"] }],
   ])("%s: no „Potek termina“", (_name, over) => {
     renderDetails({ ...barvanje, ...over });
-    expect(screen.getByRole("dialog", { name: over.title ?? "Barvanje" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: over.serviceNames?.join(", ") ?? "Barvanje" })
+    ).toBeInTheDocument();
     expect(screen.getByTestId("desk-details-time").textContent).toContain("09:00–10:40");
     expect(screen.queryByRole("heading", { name: "Potek termina" })).toBeNull();
     expect(screen.queryAllByTestId("desk-details-step")).toEqual([]);
@@ -246,6 +245,50 @@ describe("BookingDetailsSheet (U28)", () => {
       "09:00–10:00 Striženje",
       "10:00–10:40 Fen",
     ]);
+  });
+
+  // Flowko U37: the stored title has the names in it („Barvanje (Ana, Marija Novak)“); the heading does not.
+  it("the heading is the services as on the calendar, also for a visit saved with an older title", () => {
+    renderDetails({
+      ...barvanje,
+      title: "Barvanje + Fen med Ana in Marija Novak",
+      serviceNames: ["Barvanje", "Fen"],
+    });
+    expect(screen.getByRole("dialog", { name: "Barvanje, Fen" })).toBeInTheDocument();
+    expect(screen.queryByText(/ med /)).toBeNull();
+  });
+
+  it("without service names the heading is the stored title", () => {
+    renderDetails({ ...barvanje, title: "Barvanje (Ana, Marija Novak)", serviceNames: [], steps: null });
+    expect(screen.getByRole("dialog", { name: "Barvanje (Ana, Marija Novak)" })).toBeInTheDocument();
+  });
+
+  it("the line with the time ends with the worker, also for her own login and a locked worker", () => {
+    renderDetails(barvanje);
+    expect(screen.getByTestId("desk-details-time").textContent).toBe("16. 11. 2026 · 09:00–10:40 · Ana");
+    cleanup();
+    const base = contextValue().view;
+    renderDetails(barvanje, {
+      actor: actorState({ fixed: true, actor: { memberId: ANA, displayName: "Ana" } }),
+      view: base && { ...base, me: { memberId: ANA, role: "WORKER" as const } },
+    });
+    expect(screen.getByTestId("desk-details-time").textContent).toBe("16. 11. 2026 · 09:00–10:40 · Ana");
+    cleanup();
+    renderDetails({ ...barvanje, memberId: DAN }); // a locked worker's visits still show
+    expect(screen.getByTestId("desk-details-time").textContent).toBe("16. 11. 2026 · 09:00–10:40 · Dan");
+  });
+
+  // The heading no longer names the worker, so a screen reader hears that line when the sheet opens.
+  it("a screen reader hears the services, then the time and the worker", () => {
+    renderDetails(barvanje);
+    expect(screen.getByRole("dialog", { name: "Barvanje" })).toHaveAccessibleDescription(
+      "16. 11. 2026 · 09:00–10:40 · Ana"
+    );
+  });
+
+  it("a worker without a column leaves the line without a name", () => {
+    renderDetails({ ...barvanje, memberId: 99 });
+    expect(screen.getByTestId("desk-details-time").textContent).toBe("16. 11. 2026 · 09:00–10:40");
   });
 
   it("buttons follow the flags", () => {
