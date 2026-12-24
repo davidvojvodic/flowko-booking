@@ -1,7 +1,7 @@
 // Flowko U35: „Poišči stranko“: the button on the calendar and its side panel, for „kdaj sem naročena?“ on the phone.
 "use client";
 
-import { useRef } from "react";
+import { type RefObject, useRef } from "react";
 
 import { CUSTOMER_SEARCH_MAX, parseCustomerSearch } from "@calcom/lib/flowkoBusiness/customerSearch";
 import { useDebounce } from "@calcom/lib/hooks/useDebounce";
@@ -26,6 +26,8 @@ export function CustomerSearch(props: {
   text: string;
   onTextChange: (text: string) => void;
   onChoose: OnChoose;
+  /** The button, for the focus when the chosen appointment is not there any more. */
+  buttonRef: RefObject<HTMLButtonElement>;
   isPhone: boolean;
 }) {
   const { t } = useLocale();
@@ -45,7 +47,7 @@ export function CustomerSearch(props: {
         closedHere.current = !open;
         props.onOpenChange(open);
       }}>
-      <SheetTrigger asChild>
+      <SheetTrigger asChild ref={props.buttonRef}>
         <Button color="secondary" StartIcon="search" className={props.isPhone ? "h-11" : undefined}>
           {t("flowko_desk_search")}
         </Button>

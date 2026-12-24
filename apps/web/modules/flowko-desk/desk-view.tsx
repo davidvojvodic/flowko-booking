@@ -18,11 +18,12 @@
 // them. While a line is open, leaving its date, worker or view asks through the leave guard, and the desk's „today“
 // waits: after midnight the page of the old day stays until it is done.
 // Flowko U35: „Poišči stranko“ in every view and on every size. A visit chosen there opens on its day and stays marked
-// (`found`) until something else is opened.
+// (`found`) until something else is opened. Unsaved work asks first, opening the search ends a move, and an appointment
+// that another device has moved away in the meantime gives a message in place of a day without it.
 "use client";
 
 // Flowko U29e (E10.1): the phone worker option and the move banners pass RAW (a name or a customer shows once).
-import { createRef, useCallback, useEffect, useMemo, useState } from "react";
+import { createRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 import { todayIn } from "@calcom/lib/flowkoBusiness/roster";
@@ -30,6 +31,7 @@ import { useLocale } from "@calcom/lib/hooks/useLocale";
 import useMediaQuery from "@calcom/lib/hooks/useMediaQuery";
 import { trpc } from "@calcom/trpc/react";
 import { Button } from "@calcom/ui/components/button";
+import { showToast } from "@calcom/ui/components/toast"; // Flowko U35
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { useFlowkoBusiness } from "@calcom/web/lib/flowko/useFlowkoBusiness";
 
@@ -121,13 +123,17 @@ export default function DeskView() {
   // device, it is a customer's name.
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
+  const searchButton = useRef<HTMLButtonElement>(null);
   // Flowko U35: the appointment chosen from the search. Another day, view or (on a phone) worker lets go of it, however
   // it is opened: a button, a link or the browser's Back; then nothing opens later either.
-  const [found, setFound] = useState<(FoundBooking & { memberId: number; date: string }) | null>(null);
+  const [found, setFound] = useState<
+    (FoundBooking & { memberId: number; date: string; chosenAt: number }) | null
+  >(null);
   const foundInView =
     found !== null &&
     !weekMode &&
     !inRoster &&
+    !paperOpen &&
     date === found.date &&
     (!isPhone || params.state.worker === found.memberId);
   useEffect(() => {
@@ -138,7 +144,12 @@ export default function DeskView() {
 
   const writes = useDeskWrites({ actor, refetch: day.refetch, invalidate: day.invalidate });
   const closeDetails = useCallback(() => setDetailsBookingId(null), []);
-  const moveMode = useMoveMode(writes, { onMoved: closeDetails });
+  // Flowko U35: only its own: the search may have opened another one while the move was being saved.
+  const closeMoved = useCallback(
+    (bookingId: number) => setDetailsBookingId((open) => (open === bookingId ? null : open)),
+    []
+  );
+  const moveMode = useMoveMode(writes, { onMoved: closeMoved });
   const moving = moveMode.moving;
   const onBook = (target: DeskBookTarget) => (moving ? moveMode.tap(target) : setBookTarget(target));
   // Flowko U28 (R5): a WORKER (fixed actor) books and moves only in her own column; the server refuses the rest.
@@ -152,6 +163,19 @@ export default function DeskView() {
     detailsBookingId === null
       ? undefined
       : view?.days.flatMap((d) => d.bookings).find((b) => b.bookingId === detailsBookingId);
+  // Flowko U35: chosen, but not on the day. An answer from before the choice does not count, it is as if the day had not
+  // been loaded; a later one is sure: another device has moved it to another day or to another worker (which makes a
+  // new appointment).
+  const foundMissing = foundInView && detailsBookingId === found.bookingId && !detailsBooking;
+  const foundGone = foundMissing && view !== undefined && day.receivedAt > found.chosenAt;
+  const shownDay = foundMissing ? undefined : view;
+  useEffect(() => {
+    if (!foundGone) return;
+    setFound(null);
+    setDetailsBookingId(null);
+    showToast(t("flowko_desk_search_gone"), "warning");
+    if (document.activeElement === document.body) searchButton.current?.focus();
+  }, [foundGone, t]);
 
   const columns = view?.days[0]?.columns ?? [];
   // Flowko U32c: the columns a page can be copied into, the one asked for, and the page's lines.
@@ -270,19 +294,31 @@ export default function DeskView() {
   };
 
   const onSearchOpenChange = (open: boolean) => {
-    if (open) setDetailsBookingId(null); // One chosen before and still waiting for its day must not open over it.
+    if (open) {
+      setDetailsBookingId(null); // One chosen before and still waiting for its day must not open over it.
+      if (moving) moveMode.stop();
+    }
     setSearchOpen(open);
   };
-  // Flowko U35: from the search to the appointment. The search is newer than the day shown (another device may have
-  // booked since), so the day is read again; the appointment opens when it is there.
-  const openFound: OnChoose = ({ bookingId, memberId }, visitDate) => {
-    setSearchOpen(false);
-    openDay(visitDate);
-    params.setWorker(memberId);
-    setFound({ bookingId, memberId, date: visitDate, ref: createRef<HTMLButtonElement>() });
-    setDetailsBookingId(bookingId);
-    void utils.viewer.flowko.bookings.day.invalidate({ date: visitDate });
-  };
+  // Flowko U35: from the search to the appointment, or first the question about unsaved work: until it is answered the
+  // panel stays as it is under it. The search is newer than the day shown (another device may have booked since), so the
+  // day is read again; the appointment opens when it is there.
+  const openFound: OnChoose = ({ bookingId, memberId }, visitDate) =>
+    guard(() => {
+      setSearchOpen(false);
+      setPaperOpen(false);
+      openDay(visitDate);
+      params.setWorker(memberId);
+      setFound({
+        bookingId,
+        memberId,
+        date: visitDate,
+        chosenAt: Date.now(),
+        ref: createRef<HTMLButtonElement>(),
+      });
+      setDetailsBookingId(bookingId);
+      void utils.viewer.flowko.bookings.day.invalidate({ date: visitDate });
+    });
 
   // Flowko U35: in the row with the views on a phone, left of the other buttons from md up.
   const customerSearch = (
@@ -292,6 +328,7 @@ export default function DeskView() {
       text={searchText}
       onTextChange={setSearchText}
       onChoose={openFound}
+      buttonRef={searchButton}
       isPhone={isPhone}
     />
   );
@@ -429,9 +466,9 @@ export default function DeskView() {
                 onDone={togglePaper}
               />
             )}
-            {view && !weekMode && !paper && (
+            {shownDay && !weekMode && !paper && (
               <DayGrid
-                view={view}
+                view={shownDay}
                 date={date}
                 receivedAt={day.receivedAt}
                 onlyMemberId={phoneMemberId}
@@ -442,7 +479,7 @@ export default function DeskView() {
                 found={found}
               />
             )}
-            {!view && day.error && (
+            {!shownDay && day.error && (
               <div className="flex flex-col items-center gap-3 py-12">
                 <p className="text-default text-sm">{t("flowko_desk_load_error")}</p>
                 <Button color="secondary" onClick={() => void day.refetch()}>
@@ -450,10 +487,10 @@ export default function DeskView() {
                 </Button>
               </div>
             )}
-            {!view && !day.error && weekMode && members.data && weekWorker === null && (
+            {!shownDay && !day.error && weekMode && members.data && weekWorker === null && (
               <p className="text-subtle py-12 text-center text-sm">{t("flowko_desk_no_columns")}</p>
             )}
-            {!view && !day.error && !(weekMode && members.data && weekWorker === null) && (
+            {!shownDay && !day.error && !(weekMode && members.data && weekWorker === null) && (
               <p className="text-subtle py-12 text-center text-sm">{t("loading")}</p>
             )}
           </>

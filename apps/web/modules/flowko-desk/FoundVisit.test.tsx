@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider, useQuery, type UseQueryOptions } from
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { Toaster, toast as dismissToasts } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CustomerVisit, CustomerVisits } from "@calcom/features/flowkoBusiness/customerVisits";
@@ -39,7 +40,10 @@ vi.mock("@calcom/lib/hooks/useMediaQuery", () => ({ default: () => isPhone() }))
 const me = vi.fn(() => businessMe(OLGA, "OWNER", false));
 vi.mock("@calcom/web/lib/flowko/useFlowkoBusiness", () => ({ useFlowkoBusiness: () => me() }));
 vi.mock("@calcom/trpc/react", async () => (await import("./desk.testDoubles")).trpcModule);
-vi.mock("@calcom/ui/components/toast", () => ({ showToast: vi.fn() }));
+const toast = vi.fn<(message: string, variant: string) => unknown>();
+vi.mock("@calcom/ui/components/toast", () => ({
+  showToast: (message: string, variant: string) => toast(message, variant),
+}));
 
 const WEDNESDAY = "2026-11-18";
 const marija = { name: "Marija Novak", phone: "+38641123456", email: null };
@@ -116,7 +120,11 @@ beforeEach(() => {
   me.mockReturnValue(businessMe(OLGA, "OWNER", false));
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 1000 } } });
   salon = [barvanje, beforeCut, cut];
-  dayServer.mockReset().mockImplementation(async (date) => dayOf(date));
+  toast.mockReset();
+  dayServer.mockReset().mockImplementation(async (date) => {
+    vi.setSystemTime(Date.now() + 40); // An answer is always later than its question.
+    return dayOf(date);
+  });
   searchServer.mockReset().mockImplementation(async () => visitsOf());
   deskTrpc.dayQuery.mockImplementation((input: { date: string }, options: object) =>
     useQuery({
@@ -328,6 +336,11 @@ describe("the mark", () => {
         "the roster",
         () => fireEvent.click(screen.getByRole("radio", { name: "Urnik" })),
         () => fireEvent.click(screen.getByRole("radio", { name: "Dan" })),
+      ],
+      [
+        "„Prepis iz zvezka“",
+        () => fireEvent.click(screen.getByRole("button", { name: "Prepis iz zvezka" })),
+        () => fireEvent.click(screen.getByRole("button", { name: "Prepis iz zvezka" })),
       ],
       [
         "the browser's Back",
@@ -698,6 +711,351 @@ describe("what the opened appointment offers", () => {
     await closeSheet("Moško striženje");
     await find(BARVANJE);
     expect(offered(await openedSheet("Barvanje"))).toEqual(CHANGES);
+  });
+});
+
+describe("unsaved work", () => {
+  const question = () => screen.queryByRole("dialog", { name: "Neshranjene spremembe" });
+  const answer = (name: string) =>
+    fireEvent.click(within(question() as HTMLElement).getByRole("button", { name }));
+  const paperButton = () => screen.getByRole("button", { name: "Prepis iz zvezka" });
+  const time = () => screen.queryByLabelText<HTMLInputElement>("Čas, 1. vrstica");
+  const tuesday = () => screen.queryByTestId(`roster-cell-${ANA}-2026-11-17`);
+
+  const works = [
+    {
+      name: "a change in „Urnik“",
+      at: "?view=roster",
+      text: "Spremembe urnika še niso shranjene. Če nadaljujete, bodo izgubljene.",
+      start: async () => {
+        fireEvent.click(tuesday() as HTMLElement);
+        const cell = within(await screen.findByRole("dialog"));
+        fireEvent.click(cell.getByRole("button", { name: "Prosto" }));
+        fireEvent.click(cell.getByRole("button", { name: "Uporabi" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      },
+      work: () => tuesday()?.textContent,
+      unsaved: "Prosto",
+    },
+    {
+      name: "a line in „Prepis iz zvezka“",
+      at: "?date=2026-11-17",
+      text: "Prepis še ni v celoti shranjen. Če nadaljujete, bodo neshranjeni vnosi izgubljeni.",
+      start: async () => {
+        await screen.findByTestId("desk-grid-scroll");
+        fireEvent.click(paperButton());
+        fireEvent.change(time() as HTMLElement, { target: { value: "09:15" } });
+      },
+      work: () => time()?.value,
+      unsaved: "09:15",
+    },
+  ];
+
+  it.each(works)("$name: asks, and before the answer nothing happens", async ({ at, text, start }) => {
+    renderDesk(at);
+    await start();
+    await find(CUT);
+    expect(question()).toHaveTextContent(text);
+    expect(within(question() as HTMLElement).getByRole("button", { name: "Ostani" })).toHaveFocus();
+    await tick();
+    expect(url).not.toHaveBeenCalled();
+    expect(dayServer).not.toHaveBeenCalledWith(WEDNESDAY);
+  });
+
+  it.each(works)("$name: „Ostani“ and Escape keep it, and the search as it was", async ({
+    at,
+    start,
+    work,
+    unsaved,
+  }) => {
+    const user = userEvent.setup({ delay: null });
+    renderDesk(at);
+    await start();
+    fireEvent.click(opener());
+    fireEvent.change(field(), { target: { value: "marija" } });
+    for (const stay of [() => answer("Ostani"), () => user.keyboard("{Escape}")]) {
+      await user.click(await visitButton(CUT));
+      expect(question()).not.toBeNull();
+      await tick();
+      await stay();
+      await waitFor(() => expect(question()).toBeNull());
+      expect(field().value).toBe("marija");
+      const visit = within(panel()).getByRole("button", { name: CUT });
+      await waitFor(() => expect(visit).toHaveFocus());
+    }
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(opener()).toHaveFocus());
+    expect(work()).toBe(unsaved);
+    expect(url).not.toHaveBeenCalled();
+  });
+
+  it.each(works)("$name: „Zavrzi in nadaljuj“ opens the visit", async ({ at, start, work }) => {
+    renderDesk(at);
+    await start();
+    await find(CUT);
+    answer("Zavrzi in nadaljuj");
+    await closeSheet("Moško striženje");
+    expect(work()).toBeUndefined();
+    const block = within(screen.getByTestId("desk-booking-301")).getByRole("button", { current: true });
+    await waitFor(() => expect(block).toHaveFocus());
+  });
+
+  it("an empty page of „Prepis iz zvezka“ closes without a question, and the visit opens", async () => {
+    renderDesk("?date=2026-11-18");
+    await screen.findByTestId("desk-booking-301");
+    fireEvent.click(paperButton());
+    await find(CUT);
+    expect(question()).toBeNull();
+    await closeSheet("Moško striženje");
+    expect(time()).toBeNull();
+    expect(paperButton()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("a line that is just being saved: no question, the visit opens when it is saved", async () => {
+    let saved: (answer: object) => void = () => undefined;
+    deskTrpc.create.mockReturnValue(new Promise((resolve) => (saved = resolve)));
+    renderDesk();
+    await screen.findByTestId("desk-booking-101");
+    fireEvent.click(paperButton());
+    fireEvent.change(time() as HTMLElement, { target: { value: "11" } });
+    const services = screen.getByRole("combobox", { name: "Storitve, 1. vrstica" });
+    fireEvent.focus(services);
+    fireEvent.change(services, { target: { value: "mosko" } });
+    fireEvent.keyDown(services, { key: "+" });
+    const customer = screen.getByRole("combobox", { name: "Stranka, 1. vrstica" });
+    fireEvent.change(customer, { target: { value: "Ana" } });
+    fireEvent.keyDown(customer, { key: "Enter" });
+    await find(CUT);
+    await tick();
+    expect(question()).toBeNull();
+    expect(url).not.toHaveBeenCalled();
+    await act(async () => saved({ status: "created", bookingId: 900, uid: "u" }));
+    await openedSheet("Moško striženje");
+  });
+});
+
+describe("while an appointment is being moved", () => {
+  const banner = () => screen.queryByTestId("desk-move-banner");
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("opening the search ends the move, and the appointment stays where it was", async () => {
+    renderDesk();
+    const block = await screen.findByTestId("desk-booking-101");
+    fireEvent.click(within(block).getAllByRole("button")[0]);
+    await openedSheet("Barvanje");
+    click("Prestavi");
+    click("ali izberite čas na koledarju");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(banner()).not.toBeNull();
+    fireEvent.click(opener());
+    await waitFor(() => expect(field()).toHaveFocus());
+    expect(banner()).toBeNull();
+    await tick();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(banner()).toBeNull();
+    // A tap in the column books again, it does not move.
+    fireEvent.click(screen.getByTestId(`desk-column-${ANA}`), { clientY: 0 });
+    expect(await screen.findByRole("dialog", { name: "Nov termin" })).toBeInTheDocument();
+    expect(deskTrpc.move).not.toHaveBeenCalled();
+  });
+
+  it("a move that is still being saved does not close the visit chosen meanwhile", async () => {
+    let saved: (answer: object) => void = () => undefined;
+    deskTrpc.move.mockReturnValue(new Promise((resolve) => (saved = resolve)));
+    renderDesk();
+    await find(CUT);
+    await openedSheet("Moško striženje");
+    click("Prestavi");
+    fireEvent.change(screen.getByLabelText("Čas"), { target: { value: "16:00" } });
+    click("Potrdi prestavitev");
+    await closeSheet("Moško striženje");
+    await find(BARVANJE);
+    await openedSheet("Barvanje");
+    await act(async () => saved({ status: "moved" }));
+    await tick();
+    expect(screen.getByRole("dialog", { name: "Barvanje" })).toBeInTheDocument();
+  });
+});
+
+describe("the appointment was changed after it was found", () => {
+  const GONE = "Termin je bil medtem spremenjen. Poiščite stranko znova.";
+  const messages = () => toast.mock.calls.map(([message]) => message);
+  const tomorrow = { start: iso("13:00", "2026-11-19"), end: iso("13:30", "2026-11-19") };
+  /** The cut as the salon has it now; without `over` it is not there any more. */
+  const change = (over?: Partial<DeskBooking>) => {
+    salon = salon.flatMap((b) => (b.bookingId !== 301 ? [b] : over ? [{ ...b, ...over }] : []));
+  };
+  /** „marija“ is found, then another device changes the appointment, then the visit is tapped. */
+  async function findChanged(changed: () => void) {
+    fireEvent.click(opener());
+    fireEvent.change(field(), { target: { value: "marija" } });
+    const visit = await visitButton(CUT);
+    changed();
+    fireEvent.click(visit);
+  }
+  const toAnotherDay = () => change(tomorrow);
+  const toAnotherWorker = () => {
+    change();
+    salon.push({ ...cut, bookingId: 305, memberId: ANA });
+  };
+
+  it.each([
+    { name: "to another day", phone: false, changed: toAnotherDay },
+    { name: "to another worker", phone: false, changed: toAnotherWorker },
+    { name: "to another worker, on a phone", phone: true, changed: toAnotherWorker },
+  ])("moved $name: the day says so once, and nothing opens, not later either", async ({ phone, changed }) => {
+    isPhone.mockReturnValue(phone);
+    renderDesk();
+    await findChanged(changed);
+    await waitFor(() => expect(messages()).toEqual([GONE]));
+    expect(await screen.findByTestId("desk-booking-302")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { current: true })).toBeNull();
+    // It comes back to that day, and the day is read again.
+    salon = [barvanje, beforeCut, cut];
+    await act(() => client.invalidateQueries({ queryKey: ["day"] }));
+    expect(await screen.findByTestId("desk-booking-301")).toBeInTheDocument();
+    await tick();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { current: true })).toBeNull();
+    expect(messages()).toEqual([GONE]);
+  });
+
+  it("the message is read out, and the keyboard is on the search again, which finds the new time", async () => {
+    const real = await vi.importActual<typeof import("@calcom/ui/components/toast")>(
+      "@calcom/ui/components/toast"
+    );
+    toast.mockImplementation((message) => real.showToast(message, "warning"));
+    render(
+      <>
+        <Toaster />
+        {deskTree("")}
+      </>
+    );
+    await findChanged(toAnotherDay);
+    expect((await screen.findByText(GONE)).closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+    await waitFor(() => expect(opener()).toHaveFocus());
+    await tick();
+    expect(opener()).toHaveFocus();
+    fireEvent.click(opener());
+    expect(field().value).toBe("marija");
+    expect(await visitButton(/^četrtek, 19\. november, 13:00–13:30, Bor/)).toBeInTheDocument();
+    dismissToasts.dismiss();
+  });
+
+  it("the day as it was read before the choice decides nothing", async () => {
+    let answer: (day: DeskViewData) => void = () => undefined;
+    const slowDay = () => dayServer.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const answered = () =>
+      act(async () => {
+        vi.setSystemTime(Date.now() + 40);
+        answer(dayOf(WEDNESDAY));
+      });
+    // It was not there then, but it is now.
+    salon = [barvanje, beforeCut];
+    renderDesk("?date=2026-11-18");
+    await screen.findByTestId("desk-booking-302");
+    salon = [barvanje, beforeCut, cut];
+    slowDay();
+    await find(CUT);
+    await tick();
+    expect(messages()).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await answered();
+    await closeSheet("Moško striženje");
+    expect(messages()).toEqual([]);
+    // It was there then, so it opens at once; but it is not there now.
+    slowDay();
+    await findChanged(toAnotherDay);
+    await openedSheet("Moško striženje");
+    expect(messages()).toEqual([]);
+    await answered();
+    await waitFor(() => expect(messages()).toEqual([GONE]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await tick();
+    expect(opener()).toHaveFocus();
+  });
+
+  it("another time on the same day with the same worker: it opens there", async () => {
+    renderDesk();
+    await findChanged(() =>
+      change({ start: iso("17:00", WEDNESDAY), end: iso("17:30", WEDNESDAY), steps: null })
+    );
+    const sheet = await openedSheet("Moško striženje");
+    expect(within(sheet).getByTestId("desk-details-time")).toHaveTextContent("18. 11. 2026 · 17:00–17:30");
+    expect(messages()).toEqual([]);
+  });
+
+  it("the user's own move to another day is no such change", async () => {
+    deskTrpc.move.mockImplementation(async () => {
+      toAnotherDay();
+      return { status: "moved" };
+    });
+    renderDesk();
+    await find(CUT);
+    await openedSheet("Moško striženje");
+    fireEvent.click(screen.getByRole("button", { name: "Prestavi" }));
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2026-11-19" } });
+    fireEvent.change(screen.getByLabelText("Čas"), { target: { value: "13:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Potrdi prestavitev" }));
+    await waitFor(() => expect(screen.queryByTestId("desk-booking-301")).toBeNull());
+    await tick();
+    expect(messages()).toEqual(["Termin je prestavljen."]);
+  });
+
+  describe("the day cannot be loaded", () => {
+    const failed = () => screen.findByText("Koledarja ni bilo mogoče naložiti.");
+    const retry = () => fireEvent.click(screen.getByRole("button", { name: "Poskusi znova" }));
+
+    it.each([
+      { name: "never read before", at: "", shown: "desk-booking-101" },
+      { name: "read before the appointment was made", at: "?date=2026-11-18", shown: "desk-booking-302" },
+    ])("$name: today's error; after „Poskusi znova“ the appointment opens", async ({ at, shown }) => {
+      salon = [barvanje, beforeCut];
+      renderDesk(at);
+      await screen.findByTestId(shown);
+      salon = [barvanje, beforeCut, cut];
+      dayServer.mockRejectedValueOnce(new Error("Failed to fetch"));
+      await find(CUT);
+      expect(await failed()).toBeInTheDocument();
+      expect(screen.queryByTestId("desk-grid-scroll")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      retry();
+      await closeSheet("Moško striženje");
+      expect(screen.getAllByRole("button", { current: true })).toHaveLength(1);
+      expect(screen.queryByText("Koledarja ni bilo mogoče naložiti.")).toBeNull();
+      expect(messages()).toEqual([]);
+    });
+
+    it("gone by the time it can be loaded: only then the message", async () => {
+      renderDesk();
+      dayServer.mockImplementation(async () => Promise.reject(new Error("Failed to fetch")));
+      await findChanged(toAnotherDay);
+      await failed();
+      expect(messages()).toEqual([]);
+      dayServer.mockImplementation(async (date) => {
+        vi.setSystemTime(Date.now() + 40);
+        return dayOf(date);
+      });
+      retry();
+      await waitFor(() => expect(messages()).toEqual([GONE]));
+      expect(await screen.findByTestId("desk-booking-302")).toBeInTheDocument();
+      await waitFor(() => expect(opener()).toHaveFocus());
+    });
+  });
+
+  it("cancelled: it opens, marked, and shows who cancelled it", async () => {
+    renderDesk();
+    await findChanged(() => change({ status: "CANCELLED", cancelled: { by: "customer", at: null } }));
+    const sheet = await openedSheet("Moško striženje");
+    expect(within(sheet).getByTestId("desk-details-cancelled")).toHaveTextContent("Odpovedala stranka");
+    await closeSheet("Moško striženje");
+    const block = within(screen.getByTestId("desk-booking-301")).getByRole("button", { current: true });
+    expect(block).toHaveAccessibleName(/^Odpovedala stranka · 13:00–13:30/);
+    await waitFor(() => expect(block).toHaveFocus());
+    expect(messages()).toEqual([]);
   });
 });
 

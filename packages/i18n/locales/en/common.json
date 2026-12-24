@@ -5148,6 +5148,7 @@
   "flowko_desk_search_past": "Past bookings ({{number}})",
   "flowko_desk_search_older": "Show older ({{number}})",
   "flowko_desk_search_past_error": "The past bookings could not be loaded.",
+  "flowko_desk_search_gone": "The booking has been changed in the meantime. Find the customer again.",
   "flowko_settings_section": "Business",
   "flowko_settings_profile": "Business profile",
   "flowko_settings_profile_description": "Name, contact details, opening hours and other business settings.",

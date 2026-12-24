@@ -5210,6 +5210,7 @@
   "flowko_desk_search_past": "Pretekli termini ({{number}})",
   "flowko_desk_search_older": "Pokaži starejše ({{number}})",
   "flowko_desk_search_past_error": "Preteklih terminov ni bilo mogoče naložiti.",
+  "flowko_desk_search_gone": "Termin je bil medtem spremenjen. Poiščite stranko znova.",
   "flowko_settings_section": "Podjetje",
   "flowko_settings_profile": "Profil podjetja",
   "flowko_settings_profile_description": "Ime, kontaktni podatki, delovni čas in druge nastavitve podjetja.",

@@ -2,6 +2,8 @@
 // ConfirmationContent puts the confirm button first in the DOM, so the focus is set explicitly, the D1 b pattern);
 // „Zavrzi in nadaljuj“ discards the draft and runs what the user asked for (the caller's onDiscard).
 // Flowko U32c: `body` = the copying screen's text in place of the roster's.
+// Flowko U35: no button opens this question, so Radix would leave the focus nowhere: it goes back where it was, unless
+// what the user went on to has taken it.
 import { useRef } from "react";
 
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -15,6 +17,7 @@ export function UnsavedChangesDialog(props: {
 }) {
   const { t } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
+  const cameFrom = useRef<Element | null>(null); // Flowko U35
   return (
     <Dialog open={props.open} onOpenChange={(open) => !open && props.onStay()}>
       <DialogContent
@@ -22,10 +25,17 @@ export function UnsavedChangesDialog(props: {
         ref={ref}
         data-testid="roster-unsaved-dialog"
         onOpenAutoFocus={(event) => {
+          cameFrom.current = document.activeElement; // Flowko U35
           const stay = ref.current?.querySelector<HTMLElement>('[data-testid="dialog-rejection"]');
           if (!stay) return;
           event.preventDefault();
           stay.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          // Flowko U35
+          event.preventDefault();
+          if (document.activeElement !== document.body) return;
+          if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus();
         }}>
         <ConfirmationContent
           variety="warning"

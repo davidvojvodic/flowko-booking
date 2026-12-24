@@ -37,7 +37,10 @@ export type MoveModeState = {
 /** Answers after which this booking cannot be moved at all: leave move mode. */
 const ENDS_MOVE = new Set(["booking_not_active", "bad_booking", "worker_locked"]);
 
-export function useMoveMode(writes: DeskWrites, options: { onMoved?: () => void } = {}): MoveModeState {
+export function useMoveMode(
+  writes: DeskWrites,
+  options: { onMoved?: (bookingId: number) => void } = {}
+): MoveModeState {
   const [moving, setMoving] = useState<DeskBooking | null>(null);
   const [confirm, setConfirm] = useState<MoveConfirm | null>(null);
   const { onMoved } = options;
@@ -64,7 +67,7 @@ export function useMoveMode(writes: DeskWrites, options: { onMoved?: () => void 
         });
       } else if (outcome.kind === "done") {
         setMoving(null);
-        onMoved?.();
+        onMoved?.(booking.bookingId); // Flowko U35: which one
       } else if (outcome.kind === "error" && ENDS_MOVE.has(outcome.code)) {
         setMoving(null);
       }

@@ -196,6 +196,7 @@ const U28_KEYS = [
   "flowko_desk_search_past",
   "flowko_desk_search_older",
   "flowko_desk_search_past_error",
+  "flowko_desk_search_gone",
 ];
 
 const placeholders = (text: string): string[] =>
