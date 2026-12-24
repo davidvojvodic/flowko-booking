@@ -74,7 +74,9 @@ describe("a booking request", () => {
     ["event", () => import("@calcom/web/pages/api/book/event")],
     ["recurring-event", () => import("@calcom/web/pages/api/book/recurring-event")],
   ])("%s takes at most 64 kB, by Next's own reader", async (_name, route) => {
-    const { config } = (await route()) as { config?: { api: { bodyParser: { sizeLimit: string } } } };
+    const { config } = (await route()) as {
+      config?: { api: { bodyParser: { sizeLimit: Parameters<typeof parseBody>[1] } } };
+    };
     const read = (bytes: number) => {
       const req = Object.assign(Readable.from([Buffer.from(JSON.stringify("x".repeat(bytes - 2)))]), {
         headers: { "content-type": "application/json", "content-length": String(bytes) },
