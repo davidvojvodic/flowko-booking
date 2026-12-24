@@ -9,7 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useFlowkoBusiness } from "@calcom/web/lib/flowko/useFlowkoBusiness";
 
-import { PAST_VISITS_KEY, useDeskBusinessMePoll, useDeskDay, useDeskMembers, useDeskWeek } from "./useDeskData";
+import {
+  PAST_VISITS_KEY,
+  useDeskBusinessMePoll,
+  useDeskDay,
+  useDeskMembers,
+  useDeskWeek,
+} from "./useDeskData";
 
 const dayQuery = vi.fn();
 const weekQuery = vi.fn();
