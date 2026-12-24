@@ -95,7 +95,7 @@ describe("handleNewBooking guest language", () => {
 
     expect(guest?.locale).toBe("sl");
     const { html } = guestMail(emails);
-    expect(html).toContain("Vaš dogodek je razporejen");
+    expect(html).toContain("Termin je rezerviran");
     expect(html).not.toContain("Your event has been scheduled");
     // dddd, LL in sl: a weekday from the Slovene list. English weekdays must not appear.
     expect(html).toMatch(/nedelja|ponedeljek|torek|sreda|četrtek|petek|sobota/);

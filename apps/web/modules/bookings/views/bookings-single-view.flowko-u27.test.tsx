@@ -284,3 +284,31 @@ describe("booking page: the reason of a business booking (U29i)", () => {
     expect(screen.getByText("reason")).toBeInTheDocument();
   });
 });
+
+// Flowko U39: a declined booking was called canceled, and „Dodaj v koledar“ of a salon visit named only the salon.
+describe("booking page: what the customer is told (U39)", () => {
+  beforeEach(() => {
+    mocks.query = {
+      uid: "booking-uid",
+      isSuccessBookingPage: "true",
+      email: BOOKER_EMAIL,
+      eventTypeSlug: "x",
+    };
+  });
+
+  it.each([
+    ["REJECTED", "flowko_booking_declined"],
+    ["CANCELLED", "event_cancelled"],
+    ["ACCEPTED", "meeting_is_scheduled"],
+  ])("%s", async (status, headline) => {
+    await renderPage(withProps({ status }));
+    const headings = ["flowko_booking_declined", "event_cancelled", "meeting_is_scheduled"];
+    expect(headings.filter((text) => screen.queryByText(text))).toEqual([headline]);
+  });
+
+  it("the calendar entry of a salon visit has the salon and the visit", async () => {
+    const { container } = await renderPage(withProps({ mirror: true }));
+    const link = container.querySelector<HTMLAnchorElement>('a[href*="calendar.google.com"]');
+    expect(new URL(link?.href ?? "").searchParams.get("text")).toBe(`${BUSINESS_NAME}: ${STORED_TITLE}`);
+  });
+});

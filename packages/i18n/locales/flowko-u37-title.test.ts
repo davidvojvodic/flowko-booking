@@ -13,7 +13,7 @@ describe("the visit's title and the mail subjects", () => {
     );
     expect(sl.event_cancelled_subject).toBe("Odpovedano: {{title}}, {{date}}");
     expect(sl.event_declined_subject).toBe("Zavrnjeno: {{title}}, {{date}}");
-    expect(sl.event_awaiting_approval_subject).toBe("Čaka na odobritev: {{title}}, {{date}}");
+    expect(sl.event_awaiting_approval_subject).toBe("Čaka na potrditev: {{title}}, {{date}}");
   });
 
   it("English stays", () => {

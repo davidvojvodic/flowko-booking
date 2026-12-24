@@ -61,7 +61,7 @@ const STRINGS = {
     declinedTitle: "Vaša zahteva za prestavitev termina je bila zavrnjena",
     declinedLine: "Vaš prejšnji termin ni več rezerviran. Če še vedno želite termin, rezervirajte novega.",
     requestLine: "Vaš prejšnji termin ni več rezerviran.",
-    plainDeclinedTitle: "Vaša zahteva za dogodek je bila zavrnjena",
+    plainDeclinedTitle: "Vaša rezervacija je zavrnjena",
   },
   en: {
     declinedTitle: "Your request to move your booking has been declined",
