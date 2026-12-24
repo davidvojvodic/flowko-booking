@@ -1,13 +1,13 @@
 // @vitest-environment node
 // Flowko U35: the calendar's customer search on a real Postgres. Shown here and not on prismock: č ć š ž đ and
 // c c s z d are the same letter in both directions (the database gets an open letter, the exact rule comes after it),
-// % _ and \ match only themselves, and a history longer than one question's list of ids is still read whole. All names
-// are invented. Runs only with VITEST_MODE=integration against the throwaway DB.
+// % _ and \ match only themselves, and a history longer than one question's list of ids is still read whole; the same for
+// the past visits of one customer. All names are invented. Runs only with VITEST_MODE=integration against the throwaway DB.
 import prisma from "@calcom/prisma";
 import { FlowkoBusinessRole } from "@calcom/prisma/enums";
 import { beforeAll, describe, expect, it } from "vitest";
 import { addLoginMember, createBusiness } from "./business";
-import { findCustomerVisits } from "./customerVisits";
+import { findCustomerVisits, findPastVisits } from "./customerVisits";
 import { ensureWorkerMirror } from "./mirror";
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -131,5 +131,35 @@ describe("phones, businesses and a long history on Postgres", () => {
       ["Gost Enkrat", 1],
     ]);
     expect(hasMore).toBe(false);
+    const page = await findPastVisits(prisma, b.owner, { bookingId: customers[0].bookingId }, NOW);
+    expect(page.visits.map((v) => v.start.slice(0, 10))).toEqual([
+      "2026-11-13",
+      "2026-11-12",
+      "2026-11-11",
+      "2026-11-10",
+      "2026-11-09",
+    ]);
+    expect(page.olderCount).toBe(10_495);
+  });
+});
+
+describe("the past visits of one customer on Postgres", () => {
+  it("found by a name with č š ž or a special character, and only under exactly that name", async () => {
+    const counts = { "Žan Čuš": 7, "Zan Cus": 2, Žan_Čuš: 1, "ŽAN ČUŠ": 1 };
+    for (const [name, count] of Object.entries(counts)) await visits(a, name, null, "2026-10-13", count);
+    const { customers } = await findCustomerVisits(prisma, a.owner, { query: "zan" }, NOW);
+    const pastOf = async (bookingId: number) => {
+      const first = await findPastVisits(prisma, a.owner, { bookingId }, NOW);
+      if (!first.next) return first.visits.length;
+      const second = await findPastVisits(prisma, a.owner, { bookingId, after: first.next }, NOW);
+      expect(second.next).toBeNull();
+      return new Set([...first.visits, ...second.visits].map((v) => v.bookingId)).size;
+    };
+    const read = await Promise.all(
+      customers.map(async (c) => [c.name.toLowerCase(), await pastOf(c.bookingId)])
+    );
+    // The two spellings with č that differ only in the case are one customer.
+    expect(Object.fromEntries(read)).toEqual({ "žan čuš": 8, "zan cus": 2, žan_čuš: 1 });
+    expect(customers.map((c) => c.pastCount).sort()).toEqual([1, 2, 8]);
   });
 });

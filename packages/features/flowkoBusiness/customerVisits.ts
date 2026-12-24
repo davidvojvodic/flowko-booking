@@ -1,4 +1,5 @@
-// Flowko U35: „Poišči stranko“ on the calendar: a customer by name or phone, with every upcoming visit. Reads only.
+// Flowko U35: „Poišči stranko“ on the calendar: a customer by name or phone, with every upcoming visit, and the past
+// ones on request. Reads only.
 // Today's findCustomers (desk.ts, for „Nov termin“ and the notebook) answers with contact details and looks at the 200
 // newest attendees; here the limit counts customers, so a regular never pushes anybody out. The calendar's own rule
 // (`mayOnBooking`, "see") decides which appointments count, so every visit in the answer can be opened there. No price,
@@ -16,8 +17,10 @@ import { type BusinessAccess, mayOnBooking, requireBusinessAccess } from "./acce
 import { HOLDING_STATUSES } from "./bookingDay";
 import type { FlowkoDb } from "./db";
 import { businessTimeZone, type MemberRow, membersOf, organizerOf } from "./desk";
+import { FlowkoBusinessError } from "./errors";
 
 const MAX_CUSTOMERS = 8;
+const PAST_PAGE = 5;
 /** Postgres refuses a question with too many values, so a longer list of ids is asked for by the text again. */
 const MAX_IDS = 10_000;
 
@@ -30,6 +33,11 @@ export type CustomerVisit = {
   serviceNames: string[];
 };
 export type CustomerEntry = {
+  /**
+   * One appointment that stands for the customer when the past visits are asked for: the oldest, so it stays the same
+   * while new ones are booked.
+   */
+  bookingId: number;
   name: string;
   phone: string | null;
   /** Only without a phone: then it is what tells two customers with the same name apart. */
@@ -47,6 +55,20 @@ export type CustomerVisits = {
   hasMore: boolean;
 };
 
+/**
+ * Where a list of past visits goes on: after this visit, among those that were over when the list was opened, so one
+ * that ends between two taps does not appear in the middle of it.
+ */
+export type PastVisitsCursor = { start: string; bookingId: number; endedBy: string };
+export type PastVisits = {
+  /** At most 5, newest first. */
+  visits: CustomerVisit[];
+  /** How many older ones follow. */
+  olderCount: number;
+  /** Null when there are no older ones. */
+  next: PastVisitsCursor | null;
+};
+
 /** One appointment under a matching name or phone. */
 type Match = {
   bookingId: number;
@@ -56,7 +78,7 @@ type Match = {
   noShow: boolean;
 };
 type Appointment = { id: number; start: Date; end: Date; booked: boolean; worker: MemberRow };
-type Customer = Pick<Match, "name" | "phone" | "email"> & {
+type Customer = Pick<Match, "bookingId" | "name" | "phone" | "email"> & {
   matches: Match[];
   upcoming: Appointment[];
   past: Appointment[];
@@ -91,6 +113,22 @@ function matchesExactly(search: CustomerSearch, name: string): boolean {
 const customerKey = (m: Match) =>
   JSON.stringify([m.name.toLowerCase(), m.phone, m.email?.toLowerCase() ?? null]);
 
+const MATCH_FIELDS = { bookingId: true, name: true, email: true, phoneNumber: true, noShow: true } as const;
+
+function toMatch(
+  bookingId: number,
+  attendee: { name: string; email: string; phoneNumber: string | null; noShow: boolean | null }
+): Match {
+  const phone = attendee.phoneNumber || null;
+  return {
+    bookingId,
+    name: attendee.name.trim(),
+    phone,
+    email: phone || isSmsCalEmail(attendee.email) ? null : attendee.email,
+    noShow: attendee.noShow === true,
+  };
+}
+
 /** The matches of each customer. */
 async function findMatches(
   db: FlowkoDb,
@@ -99,21 +137,14 @@ async function findMatches(
 ): Promise<Match[][]> {
   const attendees = await db.attendee.findMany({
     where: { booking: ofBusiness, ...attendeeFilter(search) },
-    select: { bookingId: true, name: true, email: true, phoneNumber: true, noShow: true },
+    select: MATCH_FIELDS,
     // Two customers with the same nearest time keep their places from one answer to the next.
     orderBy: { id: "asc" },
   });
   const customers = new Map<string, Match[]>();
-  for (const { bookingId, name, email, phoneNumber, noShow } of attendees) {
-    if (bookingId === null || !matchesExactly(search, name)) continue;
-    const phone = phoneNumber || null;
-    const match: Match = {
-      bookingId,
-      name: name.trim(),
-      phone,
-      email: phone || isSmsCalEmail(email) ? null : email,
-      noShow: noShow === true,
-    };
+  for (const attendee of attendees) {
+    if (attendee.bookingId === null || !matchesExactly(search, attendee.name)) continue;
+    const match = toMatch(attendee.bookingId, attendee);
     const key = customerKey(match);
     const known = customers.get(key);
     if (known) known.push(match);
@@ -152,6 +183,10 @@ async function readAppointments(
   return appointments;
 }
 
+/** Two that start at the same time keep one order in every answer, or a list read in parts would skip one. */
+const newestFirst = (a: Pick<Appointment, "id" | "start">, b: Pick<Appointment, "id" | "start">) =>
+  b.start.getTime() - a.start.getTime() || b.id - a.id;
+
 /** Undefined when none of the customer's appointments was read. */
 function toCustomer(
   matches: Match[],
@@ -163,12 +198,13 @@ function toCustomer(
       const appointment = appointments.get(match.bookingId);
       return appointment ? [{ match, appointment }] : [];
     })
-    .sort((a, b) => b.appointment.start.getTime() - a.appointment.start.getTime());
+    .sort((a, b) => newestFirst(a.appointment, b.appointment));
   if (own.length === 0) return undefined;
   const { name, phone, email } = own[0].match;
   const visits = own.filter((o) => o.appointment.booked && !o.match.noShow).map((o) => o.appointment);
   const isUpcoming = (a: Appointment) => a.end.getTime() > now.getTime();
   return {
+    bookingId: own[own.length - 1].match.bookingId,
     name,
     phone,
     email,
@@ -188,13 +224,8 @@ function byNearestVisit(a: Customer, b: Customer): number {
   return latest(b) - latest(a);
 }
 
-/** The first customers for a search, in order, and whether there are more. */
-async function searchCustomers(
-  db: FlowkoDb,
-  access: BusinessAccess,
-  search: CustomerSearch,
-  now: Date
-): Promise<Found> {
+/** The business's appointments, and how this user reads them. */
+async function calendarOf(db: FlowkoDb, access: BusinessAccess) {
   const { businessId } = access;
   const [members, mirrors] = await Promise.all([
     membersOf(db, businessId),
@@ -208,21 +239,40 @@ async function searchCustomers(
   const ofBusiness = { eventTypeId: { in: Array.from(workers.keys()) } };
   const read = (where: Prisma.BookingWhereInput) =>
     readAppointments(db, access, workers, { ...ofBusiness, ...where });
+  return { ofBusiness, read };
+}
+
+const bookingsOf = (search: CustomerSearch): Prisma.BookingWhereInput => ({
+  attendees: { some: attendeeFilter(search) },
+});
+
+/** The appointments of these matches, which `search` found. */
+function bookingsOfMatches(search: CustomerSearch, matches: Match[]): Prisma.BookingWhereInput {
+  if (matches.length > MAX_IDS) return bookingsOf(search);
+  return { id: { in: matches.map((m) => m.bookingId) } };
+}
+
+/** The first customers for a search, in order, and whether there are more. */
+async function searchCustomers(
+  db: FlowkoDb,
+  access: BusinessAccess,
+  search: CustomerSearch,
+  now: Date
+): Promise<Found> {
+  const { ofBusiness, read } = await calendarOf(db, access);
   const inOrder = (matches: Match[][], appointments: Map<number, Appointment>) =>
     matches.flatMap((own) => toCustomer(own, appointments, now) ?? []).sort(byNearestVisit);
 
-  const ofMatches = { attendees: { some: attendeeFilter(search) } };
   const [matches, upcoming] = await Promise.all([
     findMatches(db, ofBusiness, search),
-    read({ ...ofMatches, status: { in: HOLDING_STATUSES }, endTime: { gt: now } }),
+    read({ ...bookingsOf(search), status: { in: HOLDING_STATUSES }, endTime: { gt: now } }),
   ]);
   // A broad text matches most of a salon's history. Customers with an upcoming visit come first, so when they fill the
   // list, only their own past is read.
   const withUpcoming = inOrder(matches, upcoming).filter((c) => c.upcoming.length > 0);
   const full = withUpcoming.length > MAX_CUSTOMERS;
   const wanted = full ? withUpcoming.slice(0, MAX_CUSTOMERS).map((c) => c.matches) : matches;
-  const ids = wanted.flatMap((own) => own.map((m) => m.bookingId));
-  const customers = inOrder(wanted, await read(ids.length > MAX_IDS ? ofMatches : { id: { in: ids } }));
+  const customers = inOrder(wanted, await read(bookingsOfMatches(search, wanted.flat())));
   return { customers: customers.slice(0, MAX_CUSTOMERS), hasMore: full || customers.length > MAX_CUSTOMERS };
 }
 
@@ -270,7 +320,8 @@ export async function findCustomerVisits(
   return {
     timeZone,
     now: now.toISOString(),
-    customers: customers.map(({ name, phone, email, upcoming, past }) => ({
+    customers: customers.map(({ bookingId, name, phone, email, upcoming, past }) => ({
+      bookingId,
       name,
       phone,
       email,
@@ -278,5 +329,50 @@ export async function findCustomerVisits(
       pastCount: past.length,
     })),
     hasMore,
+  };
+}
+
+/**
+ * The past visits of the customer of one appointment, 5 at a time, by the rules of the search. The appointment stands
+ * for the customer, so no name or phone travels in the request; one of another business, or one this user may not see,
+ * is refused like one that does not exist.
+ */
+export async function findPastVisits(
+  db: FlowkoDb,
+  actorUserId: number,
+  input: { bookingId: number; after?: PastVisitsCursor },
+  now: Date
+): Promise<PastVisits> {
+  const access = await requireBusinessAccess(db, actorUserId);
+  const { ofBusiness, read } = await calendarOf(db, access);
+  const { bookingId, after } = input;
+  const [visible, attendee] = await Promise.all([
+    read({ id: bookingId }),
+    db.attendee.findFirst({ where: { bookingId }, select: MATCH_FIELDS, orderBy: { id: "asc" } }),
+  ]);
+  if (!attendee || !visible.has(bookingId)) throw new FlowkoBusinessError("forbidden");
+
+  const asked = toMatch(bookingId, attendee);
+  const search: CustomerSearch = asked.phone
+    ? { digits: asked.phone }
+    : { words: foldName(asked.name).split(/\s+/) };
+  const found = await findMatches(db, ofBusiness, search);
+  const matches = found.find(([match]) => customerKey(match) === customerKey(asked)) ?? [];
+  const appointments = await read(bookingsOfMatches(search, matches));
+  const endedBy = after ? new Date(Math.min(Date.parse(after.endedBy), now.getTime())) : now;
+  const past = toCustomer(matches, appointments, endedBy)?.past ?? [];
+
+  const shownLast = after && { id: after.bookingId, start: new Date(after.start) };
+  const older = shownLast ? past.filter((visit) => newestFirst(shownLast, visit) < 0) : past;
+  const page = older.slice(0, PAST_PAGE);
+  const olderCount = older.length - page.length;
+  const last = page[page.length - 1];
+  return {
+    visits: Array.from((await toVisits(db, page)).values()),
+    olderCount,
+    next:
+      olderCount > 0
+        ? { start: last.start.toISOString(), bookingId: last.id, endedBy: endedBy.toISOString() }
+        : null,
   };
 }

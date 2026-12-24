@@ -20,6 +20,7 @@ export const deskTrpc = {
   freeStartsQuery: vi.fn(),
   customersQuery: vi.fn(),
   customerVisitsQuery: vi.fn(), // Flowko U35
+  pastVisits: vi.fn(), // Flowko U35: answers the request itself, a promise
   create: vi.fn(),
   move: vi.fn(),
   cancel: vi.fn(),
@@ -96,6 +97,14 @@ const mutation = (fn: (input: unknown) => unknown) => () => ({ mutateAsync: fn, 
 export const trpcModule = {
   trpc: {
     useUtils: () => ({
+      // Flowko U35
+      client: {
+        viewer: {
+          flowko: {
+            bookings: { pastVisits: { query: (input: unknown) => deskTrpc.pastVisits(input) } },
+          },
+        },
+      },
       viewer: {
         flowko: {
           bookings: {
