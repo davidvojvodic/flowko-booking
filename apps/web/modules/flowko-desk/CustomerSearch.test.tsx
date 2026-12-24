@@ -205,14 +205,12 @@ const cardOf = (name: string) => {
 };
 
 describe("searching", () => {
-  it("says how much to type and asks the server nothing below 2 letters or 3 digits", async () => {
+  it("shows nothing under the field and asks the server nothing below 2 letters or 3 digits", async () => {
     renderDesk();
     openPanel();
     for (const text of ["", "m", "04", "m 1"]) {
       type(text);
-      expect(
-        within(panel()).getByText("Vpišite vsaj 2 črki imena ali 3 številke telefona.")
-      ).toBeInTheDocument();
+      expect(panel()).toHaveTextContent(/^Poišči stranko$/);
     }
     await new Promise((resolve) => setTimeout(resolve, 350));
     expect(server).not.toHaveBeenCalled();
@@ -235,7 +233,7 @@ describe("searching", () => {
     openPanel();
     type("zupanova");
     expect(
-      await within(panel()).findByText(/^Preverite zapis ali poskusite s telefonsko številko\.$/)
+      await within(panel()).findByText(/^Preverite zapis ali poskusite še z imenom oziroma telefonsko številko\.$/)
     ).toBeVisible();
     expect(within(panel()).getByText("Ni najdenih strank.", { ignore: "[role=status]" })).toBeInTheDocument();
     expect(within(panel()).queryByRole("list")).toBeNull();
@@ -550,7 +548,7 @@ describe("the list", () => {
   });
 
   it("says when there are more customers than shown", async () => {
-    const more = "Prikazanih je prvih 8 strank. Za druge vpišite več črk ali številk.";
+    const more = "Prikazanih je prvih 8 strank.";
     server.mockResolvedValueOnce(found([MARIJA], true));
     renderDesk();
     await search("mar");

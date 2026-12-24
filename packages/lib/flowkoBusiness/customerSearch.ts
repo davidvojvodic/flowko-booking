@@ -1,5 +1,5 @@
-// Flowko U35: what a typed text means in „Poišči stranko“. Shared, so the panel asks for more letters exactly when the
-// server would not search. Pure and client-safe.
+// Flowko U35: what a typed text means in „Poišči stranko“. Shared, so the panel asks the server exactly when it would
+// search. Pure and client-safe.
 import { typedPhoneDigits, withoutPhonePrefix } from "./desk";
 
 /** The longest search text; the route's input is capped with it too. */

@@ -103,7 +103,6 @@ export function CustomerSearch(props: {
           )}
         </div>
         <SheetBody>
-          {!enoughTyped && <p className="text-subtle text-sm">{t("flowko_desk_search_hint")}</p>}
           {enoughTyped && !enoughAsked && <CustomerSearchSkeleton />}
           {enoughTyped && enoughAsked && (
             <CustomerSearchResults typed={typed} query={query} onChoose={props.onChoose} />

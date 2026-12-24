@@ -181,7 +181,6 @@ const U28_KEYS = [
   // Flowko U35: „Poišči stranko“.
   "flowko_desk_search",
   "flowko_desk_search_clear",
-  "flowko_desk_search_hint",
   "flowko_desk_search_none_hint",
   "flowko_desk_search_error",
   "flowko_desk_search_more",
