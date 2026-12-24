@@ -6,7 +6,7 @@
 // (phone). The now-line and the past shading follow the server's clock (R18).
 // Flowko U29e: the holiday banner starts with a capital (holidayLabel, E10.3); names pass RAW (E10.1); the day's
 // cancelled bookings arrive with the rest and WorkerColumn draws them (E6).
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import type { DeskView } from "@calcom/features/flowkoBusiness/desk";
 import { hourRange, rangeSpans, toPx } from "@calcom/lib/flowkoBusiness/desk";
@@ -87,6 +87,15 @@ export function DayGrid(props: {
     // Then the page on a phone, and the grid sideways.
     block.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [found, foundStart]);
+  // Flowko U35: moved or cancelled, it is drawn as a new button; the focus must not go with the old one.
+  const drawn = useRef<{ found: FoundBooking; block: HTMLButtonElement } | null>(null);
+  useLayoutEffect(() => {
+    const before = drawn.current;
+    const block = found?.ref.current;
+    drawn.current = found && block ? { found, block } : null;
+    if (!block || before?.found !== found || before?.block === block) return;
+    if (document.activeElement === document.body) block.focus({ preventScroll: true });
+  });
 
   const columns = dayData.columns.filter(
     (c) => props.onlyMemberId === undefined || props.onlyMemberId === null || c.memberId === props.onlyMemberId

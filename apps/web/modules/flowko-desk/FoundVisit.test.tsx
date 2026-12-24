@@ -476,6 +476,46 @@ describe("the focus", () => {
     }
   });
 
+  it.each([
+    {
+      name: "cancelled",
+      asked: deskTrpc.cancel,
+      over: { status: "CANCELLED" as const, cancelled: { by: "desk" as const, at: null } },
+      write: () => {
+        fireEvent.click(screen.getByRole("button", { name: "Odpovej termin" }));
+        const question = within(screen.getByRole("dialog", { name: "Odpovej termin" }));
+        fireEvent.click(question.getByRole("button", { name: "Odpovej termin" }));
+      },
+      drawn: /^Odpovedano · 13:00–13:30/,
+    },
+    {
+      name: "moved to another time",
+      asked: deskTrpc.move,
+      over: { start: iso("16:00", WEDNESDAY), end: iso("16:30", WEDNESDAY) },
+      write: () => {
+        fireEvent.click(screen.getByRole("button", { name: "Prestavi" }));
+        fireEvent.change(screen.getByLabelText("Čas"), { target: { value: "16:00" } });
+        fireEvent.click(screen.getByRole("button", { name: "Potrdi prestavitev" }));
+      },
+      drawn: /^16:00–16:30/,
+    },
+  ])("stays on the appointment when it is $name and drawn anew", async ({ asked, over, write, drawn }) => {
+    asked.mockResolvedValue({ status: "done" });
+    let answer: (day: DeskViewData) => void = () => undefined;
+    renderDesk();
+    await find(CUT);
+    await openedSheet("Moško striženje");
+    // The sheet closes at once, the day with the change comes later.
+    salon = [barvanje, beforeCut, { ...cut, ...over }];
+    dayServer.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    write();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(workingParts(301)[0]).toHaveFocus());
+    await act(async () => answer(dayOf(WEDNESDAY)));
+    await waitFor(() => expect(workingParts(301)[0]).toHaveAccessibleName(drawn));
+    expect(workingParts(301)[0]).toHaveFocus();
+  });
+
   it("stays in the sheet that „Naslednji termin“ opens", async () => {
     renderDesk();
     await find(CUT);
