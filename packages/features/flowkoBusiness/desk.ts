@@ -35,7 +35,13 @@ import {
   FlowkoBusinessRole,
   FlowkoMemberStatus,
 } from "@calcom/prisma/enums";
-import { type BusinessAccess, listMembers, mayOnBooking, requireBusinessAccess } from "./access";
+import {
+  type BookingOrganizer, // Flowko U35
+  type BusinessAccess,
+  listMembers,
+  mayOnBooking,
+  requireBusinessAccess,
+} from "./access";
 import type { CorrectedField } from "./bookingCorrect"; // Flowko U32d
 import { type GoogleBusy, googleBusyFor, HOLDING_STATUSES, toExistingBooking } from "./bookingDay";
 import type { FlowkoDb } from "./db";
@@ -156,8 +162,8 @@ export type DeskMember = {
 };
 export type DeskCustomer = { name: string; phone: string | null; email: string | null };
 
-/** A member as the views need it; userId and createdAt stay inside this module. */
-type MemberRow = {
+/** A member as the views need it; userId and createdAt stay inside the desk's reads. */
+export type MemberRow = {
   memberId: number;
   userId: number | null;
   displayName: string;
@@ -170,7 +176,7 @@ type MemberRow = {
 /** Which columns a view shows: every one (day view) or one member's (week view). */
 type ColumnFilter = { memberId: number } | null;
 
-async function businessTimeZone(db: FlowkoDb, businessId: number): Promise<string> {
+export async function businessTimeZone(db: FlowkoDb, businessId: number): Promise<string> {
   const business = await db.flowkoBusiness.findUnique({
     where: { id: businessId },
     select: { timeZone: true },
@@ -180,7 +186,7 @@ async function businessTimeZone(db: FlowkoDb, businessId: number): Promise<strin
 }
 
 /** Every member of the business with the fields the views need (LOCKED included), in roster order. */
-async function membersOf(db: FlowkoDb, businessId: number): Promise<MemberRow[]> {
+export async function membersOf(db: FlowkoDb, businessId: number): Promise<MemberRow[]> {
   const [views, joined] = await Promise.all([
     listMembers(db, businessId),
     db.flowkoBusinessMember.findMany({ where: { businessId }, select: { id: true, createdAt: true } }),
@@ -199,6 +205,15 @@ async function membersOf(db: FlowkoDb, businessId: number): Promise<MemberRow[]>
       memberSince,
     };
   });
+}
+
+/** The booking's organizer for `mayOnBooking`: the mirror's own member; any other organizer fails closed. */
+export function organizerOf(access: BusinessAccess, worker: MemberRow, bookingUserId: number): BookingOrganizer {
+  return {
+    userId: bookingUserId,
+    businessId: worker.userId === bookingUserId ? access.businessId : null,
+    memberSince: worker.memberSince,
+  };
 }
 
 /**
@@ -502,12 +517,7 @@ async function buildView(
     if (!worker || booking.userId === null || !wanted(worker.memberId)) continue;
     // Flowko U29e: E6, R10 — the old booking of a „Prestavi k drugemu delavcu“ is not shown.
     if (isHandoverCancel(booking)) continue;
-    const organizer = {
-      userId: booking.userId,
-      // The mirror's member is the organizer; any other organizer fails closed.
-      businessId: worker.userId === booking.userId ? access.businessId : null,
-      memberSince: worker.memberSince,
-    };
+    const organizer = organizerOf(access, worker, booking.userId);
     if (!mayOnBooking(access, organizer, booking, "see")) continue;
     const act = mayOnBooking(access, organizer, booking, "act");
     rows.push({ booking, worker, row: toDeskBooking(access, booking, worker, act, now) });

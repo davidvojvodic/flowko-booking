@@ -295,13 +295,21 @@ export function problemKey(p: FitProblem): string {
  * (a name search) or fewer than 3 digits remain.
  */
 export function phoneDigitsForSearch(q: string): string | null {
-  const text = q.trim();
-  if (!/^[\d\s+\-./()]+$/.test(text)) return null;
-  let digits = text.replace(/\D/g, "");
-  // Flowko U29j: "00" is the international prefix, not a national trunk 0
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  else if (digits.startsWith("0")) digits = digits.slice(1);
+  const typed = typedPhoneDigits(q);
+  if (typed === null) return null;
+  const digits = withoutPhonePrefix(typed);
   return digits.length >= 3 ? digits : null;
+}
+
+/** Flowko U35: the digits of a text with phone characters only; null for any other text. */
+export function typedPhoneDigits(q: string): string | null {
+  const text = q.trim();
+  return /^[\d\s+\-./()]+$/.test(text) ? text.replace(/\D/g, "") : null;
+}
+
+/** Flowko U29j: "00" is the international prefix, not a national trunk 0; either one goes. */
+export function withoutPhonePrefix(digits: string): string {
+  return digits.replace(/^00?/, "");
 }
 
 /**

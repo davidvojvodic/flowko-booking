@@ -6,6 +6,7 @@ import {
   ZCorrectInput,
   ZCreateBookingInput,
   ZCustomersInput,
+  ZCustomerVisitsInput,
   ZDayInput,
   ZFreeStartsInput,
   ZMoveBookingInput,
@@ -37,6 +38,10 @@ export const bookingsRouter = router({
   }),
   customers: authedProcedure.input(ZCustomersInput).query(async ({ ctx, input }) => {
     return (await load()).customersHandler({ ctx, input });
+  }),
+  // Flowko U35
+  customerVisits: authedProcedure.input(ZCustomerVisitsInput).query(async ({ ctx, input }) => {
+    return (await load()).customerVisitsHandler({ ctx, input });
   }),
   noShow: authedProcedure.input(ZNoShowInput).mutation(async ({ ctx, input }) => {
     return (await load()).noShowHandler({ ctx, input });
