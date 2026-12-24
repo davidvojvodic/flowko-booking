@@ -472,6 +472,8 @@ describe("flowko router wiring (Flowko U26)", () => {
         "bookings.customers",
         "bookings.noShow",
         "bookings.correct", // Flowko U32d
+        "bookings.customerVisits", // Flowko U35
+        "bookings.pastVisits", // Flowko U35
         "business.services",
         "business.members",
         // Flowko U29a (S14): the owner's settings and services (25 keys)
