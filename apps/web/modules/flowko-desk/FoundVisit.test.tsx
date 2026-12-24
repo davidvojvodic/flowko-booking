@@ -17,7 +17,6 @@ import {
   ANA,
   BOR,
   DAN,
-  DATE,
   NOW,
   OLGA,
   TZ,
