@@ -284,6 +284,26 @@ export function stepSegments(booking: { start: Ms; end: Ms; steps: DeskStep[] | 
   return [{ kind: "busy", start: booking.start, end: booking.end, serviceName: "" }];
 }
 
+/**
+ * Flowko U36: the steps as the lines of „Potek termina“. A working step is named by its service and a waiting step reads
+ * the same whatever its service, so neighbours that would repeat the same words become one line.
+ */
+export function visitLines<S extends Pick<DeskStep, "kind" | "serviceName"> & { end: unknown }>(
+  steps: S[]
+): S[] {
+  const lines: S[] = [];
+  for (const step of steps) {
+    const last = lines[lines.length - 1];
+    const repeats =
+      last !== undefined &&
+      last.kind === step.kind &&
+      (step.kind === "processing" || last.serviceName === step.serviceName);
+    if (repeats) lines[lines.length - 1] = { ...last, end: step.end };
+    else lines.push(step);
+  }
+  return lines;
+}
+
 /** i18n key of the override-dialog text for one fit problem. */
 export function problemKey(p: FitProblem): string {
   return `flowko_desk_problem_${p.kind}`;

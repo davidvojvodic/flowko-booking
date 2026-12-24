@@ -174,10 +174,11 @@ describe("BookingDetailsSheet (U28)", () => {
     });
     expect(screen.getByRole("dialog", { name: "Barvanje" })).toBeInTheDocument();
     expect(screen.getByTestId("desk-details-time").textContent).toContain("09:00–10:40");
+    expect(screen.getByRole("heading", { name: "Potek termina" })).toBeInTheDocument();
     expect(screen.getAllByTestId("desk-details-step").map((s) => s.textContent)).toEqual([
-      "09:00–09:30 · Barvanje · Delo",
-      "09:30–10:10 · Barvanje · Čakanje",
-      "10:10–10:40 · Barvanje · Delo",
+      "09:00–09:30 Barvanje",
+      "09:30–10:10 Stranka čaka",
+      "10:10–10:40 Barvanje",
     ]);
     expect(screen.getByText("Marija Novak")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "041 123 456" })).toHaveAttribute("href", "tel:+38641123456");
@@ -202,10 +203,48 @@ describe("BookingDetailsSheet (U28)", () => {
     expect(screen.queryByText("Brez kontakta")).toBeNull();
   });
 
-  it("an untrusted step copy shows the whole span as one step", () => {
-    renderDetails({ ...barvanje, steps: null, serviceNames: ["Barvanje", "Fen"] });
+  // Flowko U36: the title and the time above already say everything a single line would.
+  it.each<[string, Partial<DeskBooking>]>([
+    [
+      "one service without waiting time",
+      {
+        steps: [{ kind: "busy", start: iso("09:00"), end: iso("10:40"), serviceName: "Barvanje" }],
+      },
+    ],
+    [
+      "two working steps of one service",
+      {
+        steps: [
+          { kind: "busy", start: iso("09:00"), end: iso("09:30"), serviceName: "Barvanje" },
+          { kind: "busy", start: iso("09:30"), end: iso("10:40"), serviceName: "Barvanje" },
+        ],
+      },
+    ],
+    [
+      "an untrusted step copy",
+      { steps: null, title: "Barvanje + Fen med Ana in Marija Novak", serviceNames: ["Barvanje", "Fen"] },
+    ],
+  ])("%s: no „Potek termina“", (_name, over) => {
+    renderDetails({ ...barvanje, ...over });
+    expect(screen.getByRole("dialog", { name: over.title ?? "Barvanje" })).toBeInTheDocument();
+    expect(screen.getByTestId("desk-details-time").textContent).toContain("09:00–10:40");
+    expect(screen.queryByRole("heading", { name: "Potek termina" })).toBeNull();
+    expect(screen.queryAllByTestId("desk-details-step")).toEqual([]);
+  });
+
+  // Flowko U36
+  it("two services without waiting time: one line each", () => {
+    renderDetails({
+      ...barvanje,
+      serviceNames: ["Striženje", "Fen"],
+      steps: [
+        { kind: "busy", start: iso("09:00"), end: iso("10:00"), serviceName: "Striženje" },
+        { kind: "busy", start: iso("10:00"), end: iso("10:40"), serviceName: "Fen" },
+      ],
+    });
     expect(screen.getAllByTestId("desk-details-step").map((s) => s.textContent)).toEqual([
-      "09:00–10:40 · Barvanje, Fen",
+      "09:00–10:00 Striženje",
+      "10:00–10:40 Fen",
     ]);
   });
 

@@ -437,11 +437,7 @@ describe("BusinessProfileView: field rules (businessSettingsSchema)", () => {
       "  ",
       "Vnesite telefonsko številko. Na to številko vas stranke pokličejo, ko želijo termin prestaviti.",
     ],
-    [
-      "Telefon",
-      "nič",
-      "Vnesite veljavno telefonsko številko (6 do 20 znakov: števke, presledki, +, -, /, oklepaji).",
-    ],
+    ["Telefon", "nič", "Vnesite veljavno telefonsko številko."],
     ["Naslov", "x".repeat(201), "Naslov je predolg (največ 200 znakov)."],
     ["E-pošta podjetja", "salon", "Vnesite veljaven e-poštni naslov."],
     ["E-pošta podjetja", `${"a".repeat(250)}@x.si`, "E-poštni naslov je predolg (največ 254 znakov)."],

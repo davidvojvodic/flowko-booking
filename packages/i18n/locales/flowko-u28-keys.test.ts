@@ -83,7 +83,6 @@ const U28_KEYS = [
   "flowko_desk_error_forbidden",
   "flowko_desk_error_TOO_MANY_REQUESTS",
   "flowko_desk_steps",
-  "flowko_desk_step_busy",
   "flowko_desk_step_processing",
   "flowko_desk_history",
   "flowko_desk_history_created",

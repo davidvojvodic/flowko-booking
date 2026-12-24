@@ -19,6 +19,7 @@ import {
   stepSegments,
   tapToStart,
   toPx,
+  visitLines,
 } from "./desk";
 
 const TZ = "Europe/Ljubljana";
@@ -49,7 +50,16 @@ describe("hourRange", () => {
     expect(r.from).toBe(at(D, "08:00"));
     expect(r.to).toBe(at(D, "18:00"));
     expect(r.hours.map((h) => h.label)).toEqual([
-      "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00",
+      "08:00",
+      "09:00",
+      "10:00",
+      "11:00",
+      "12:00",
+      "13:00",
+      "14:00",
+      "15:00",
+      "16:00",
+      "17:00",
     ]);
   });
 
@@ -512,7 +522,12 @@ describe("columnBands", () => {
   it("clips to the day on a DST day", () => {
     const d = "2027-03-28";
     const day = dayBounds(d, TZ);
-    const bands = columnBands({ day, opening: [iv(d, "07:00", "20:00")], shifts: [iv(d, "08:00", "16:00")], timeOff: [] });
+    const bands = columnBands({
+      day,
+      opening: [iv(d, "07:00", "20:00")],
+      shifts: [iv(d, "08:00", "16:00")],
+      timeOff: [],
+    });
     expect(bands[0].start).toBe(day.start);
     expect(bands[bands.length - 1].end).toBe(day.end);
     for (let i = 1; i < bands.length; i++) expect(bands[i].start).toBe(bands[i - 1].end);
@@ -532,6 +547,56 @@ describe("stepSegments", () => {
     expect(stepSegments({ start: at(D, "09:00"), end: at(D, "10:10"), steps: null })).toEqual([
       { kind: "busy", start: at(D, "09:00"), end: at(D, "10:10"), serviceName: "" },
     ]);
+  });
+});
+
+// Flowko U36
+describe("visitLines", () => {
+  const D = "2026-11-16";
+  const step = (kind: "busy" | "processing", from: string, to: string, serviceName: string) => ({
+    kind,
+    start: at(D, from),
+    end: at(D, to),
+    serviceName,
+  });
+
+  it("a colouring and a cut stay four lines", () => {
+    const steps = [
+      step("busy", "09:00", "09:30", "Barvanje"),
+      step("processing", "09:30", "10:15", "Barvanje"),
+      step("busy", "10:15", "10:45", "Barvanje"),
+      step("busy", "10:45", "11:30", "Striženje"),
+    ];
+    expect(visitLines(steps)).toEqual(steps);
+  });
+
+  it("two working steps of one service in a row are one line, and the steps themselves stay as they are", () => {
+    const steps = [
+      step("busy", "09:00", "09:30", "Barvanje"),
+      step("busy", "09:30", "09:45", "Barvanje"),
+      step("busy", "09:45", "10:00", "Barvanje"),
+    ];
+    expect(visitLines(steps)).toEqual([step("busy", "09:00", "10:00", "Barvanje")]);
+    expect(steps[0].end).toBe(at(D, "09:30"));
+  });
+
+  it("two waiting steps in a row are one line, whatever their services", () => {
+    expect(
+      visitLines([
+        step("busy", "09:00", "09:30", "Barvanje"),
+        step("processing", "09:30", "09:50", "Barvanje"),
+        step("processing", "09:50", "10:10", "Pramenčki"),
+        step("busy", "10:10", "10:40", "Pramenčki"),
+      ])
+    ).toEqual([
+      step("busy", "09:00", "09:30", "Barvanje"),
+      step("processing", "09:30", "10:10", "Barvanje"),
+      step("busy", "10:10", "10:40", "Pramenčki"),
+    ]);
+  });
+
+  it("no steps, no lines", () => {
+    expect(visitLines([])).toEqual([]);
   });
 });
 
