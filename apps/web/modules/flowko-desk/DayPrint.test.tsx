@@ -77,6 +77,9 @@ describe("DayPrint (Flowko U32a)", () => {
     expect(ana.querySelectorAll("tr.empty")).toHaveLength(3);
     // Flowko U36: the time never breaks in the middle, it moves to the next line as a whole.
     expect(within(ana).getByText("09:30–10:10")).toHaveClass("time");
+    expect(text(screen.getByTestId("desk-print").querySelector("style") as HTMLElement)).toMatch(
+      /\.time \{[^}]*white-space: nowrap/
+    );
   });
 
   it("never prints an e-mail address or a cancelled booking", () => {
