@@ -17,7 +17,8 @@ import { Icon } from "@calcom/ui/components/icon";
 import { SkeletonText } from "@calcom/ui/components/skeleton";
 import { formatDateLabel } from "./DateBar";
 
-type OnChoose = (visit: CustomerVisit) => void;
+/** `date` = the visit's day in the business. */
+export type OnChoose = (visit: CustomerVisit, date: string) => void;
 /** The business's clock when the answer was given: „danes“ is its day, not the device's. */
 type Clock = { timeZone: string; now: string };
 
@@ -118,7 +119,8 @@ function Customer(props: { customer: CustomerEntry; clock: Clock; onChoose: OnCh
 
 function Visit({ visit, clock, onChoose }: { visit: CustomerVisit; clock: Clock; onChoose: OnChoose }) {
   const { t, i18n } = useLocale();
-  const day = visitDay(visit.start, clock, i18n?.language ?? "sl", t);
+  const date = todayIn(clock.timeZone, new Date(visit.start));
+  const day = visitDay(date, clock, i18n?.language ?? "sl", t);
   const at = (iso: string) => formatHm(new Date(iso).getTime(), clock.timeZone);
   const time = `${at(visit.start)}–${at(visit.end)}`;
   const services = visit.serviceNames.join(", ");
@@ -128,7 +130,7 @@ function Visit({ visit, clock, onChoose }: { visit: CustomerVisit; clock: Clock;
         type="button"
         aria-label={[day, time, visit.workerName, services].filter(Boolean).join(", ")}
         className="hover:bg-subtle flex min-h-12 w-full items-center justify-between gap-2 px-3 py-1 text-left"
-        onClick={() => onChoose(visit)}>
+        onClick={() => onChoose(visit, date)}>
         <span className="min-w-0 text-sm">
           <span className="text-emphasis block font-medium tabular-nums">{`${day} · ${time}`}</span>
           <span className="text-subtle block break-words">
@@ -143,13 +145,12 @@ function Visit({ visit, clock, onChoose }: { visit: CustomerVisit; clock: Clock;
 
 /** „torek, 24. november“ but „jutri, 17. november“; the year only when it is not the current one. */
 function visitDay(
-  start: string,
+  date: string,
   clock: Clock,
   language: string,
   t: ReturnType<typeof useLocale>["t"]
 ): string {
   const today = todayIn(clock.timeZone, new Date(clock.now));
-  const date = todayIn(clock.timeZone, new Date(start));
   const near = date === today ? "today" : date === addDays(today, 1) ? "tomorrow" : null;
   const label = formatDateLabel(date, language, {
     weekday: near !== null,

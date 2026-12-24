@@ -6,7 +6,7 @@
 // (phone). The now-line and the past shading follow the server's clock (R18).
 // Flowko U29e: the holiday banner starts with a capital (holidayLabel, E10.3); names pass RAW (E10.1); the day's
 // cancelled bookings arrive with the rest and WorkerColumn draws them (E6).
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import type { DeskView } from "@calcom/features/flowkoBusiness/desk";
 import { hourRange, rangeSpans, toPx } from "@calcom/lib/flowkoBusiness/desk";
@@ -17,7 +17,7 @@ import { useLocale } from "@calcom/lib/hooks/useLocale";
 import classNames from "@calcom/ui/classNames";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 
-import { ms } from "./BookingBlock";
+import { type FoundBooking, ms } from "./BookingBlock";
 import { HourAxis } from "./HourAxis";
 import { NowLine, deskNowMs, useMinuteTick } from "./NowLine";
 import type { DeskBookTarget } from "./WorkerColumn";
@@ -26,6 +26,8 @@ import { WorkerColumn } from "./WorkerColumn";
 export const DESK_PX_PER_MINUTE = 2;
 const AXIS_WIDTH = "3.5rem";
 const MINUTE_MS = 60_000;
+/** Flowko U35: where the found appointment comes to stand in the grid: below the names, with the time before it. */
+const FOUND_TOP_PX = 128;
 
 export function DayGrid(props: {
   view: DeskView;
@@ -40,6 +42,8 @@ export function DayGrid(props: {
   onOpenDetails?: (bookingId: number) => void;
   /** Flowko U28 (R12): move mode for this worker's booking: every other column is dimmed. */
   movingMemberId?: number | null;
+  /** Flowko U35 */
+  found?: FoundBooking | null;
 }) {
   const { t } = useLocale();
   const { view, date } = props;
@@ -70,6 +74,20 @@ export function DayGrid(props: {
   const pastUntil = day.start + Math.floor((now - day.start) / stepMs) * stepMs;
   const isToday = date === todayIn(tz, new Date(now));
 
+  // Flowko U35: once per choice, and again when that appointment gets another time. At once, not smoothly: the day under
+  // the sheet has just changed anyway, and some users ask for less motion.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const { found } = props;
+  const foundStart = found && dayData.bookings.find((b) => b.bookingId === found.bookingId)?.start;
+  useEffect(() => {
+    const box = boxRef.current;
+    const block = found?.ref.current;
+    if (!foundStart || !box || !block) return;
+    box.scrollTop += block.getBoundingClientRect().top - box.getBoundingClientRect().top - FOUND_TOP_PX;
+    // Then the page on a phone, and the grid sideways.
+    block.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [found, foundStart]);
+
   const columns = dayData.columns.filter(
     (c) => props.onlyMemberId === undefined || props.onlyMemberId === null || c.memberId === props.onlyMemberId
   );
@@ -93,6 +111,7 @@ export function DayGrid(props: {
         // Flowko U28b (B4): `isolate` keeps the sticky header and hour column (z-40/z-50) in the grid's own stacking
         // context, painted below the shell's fixed mobile bottom navigation (z-30).
         <div
+          ref={boxRef}
           data-testid="desk-grid-scroll"
           className="border-subtle bg-default isolate max-h-[calc(100dvh-13rem)] overflow-auto rounded-md border">
           <div className="grid min-w-full" style={{ gridTemplateColumns: template }}>
@@ -133,6 +152,7 @@ export function DayGrid(props: {
                       props.movingMemberId !== null &&
                       c.memberId !== props.movingMemberId
                     }
+                    found={props.found}
                   />
                 ))}
               </div>

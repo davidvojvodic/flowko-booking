@@ -17,10 +17,12 @@
 // view ends it; another date keeps it. Its lines live here (usePaperQueue), so a narrow window or a turned tablet keeps
 // them. While a line is open, leaving its date, worker or view asks through the leave guard, and the desk's „today“
 // waits: after midnight the page of the old day stays until it is done.
+// Flowko U35: „Poišči stranko“ in every view and on every size. A visit chosen there opens on its day and stays marked
+// (`found`) until something else is opened.
 "use client";
 
 // Flowko U29e (E10.1): the phone worker option and the move banners pass RAW (a name or a customer shows once).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createRef, useCallback, useEffect, useMemo, useState } from "react";
 
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 import { todayIn } from "@calcom/lib/flowkoBusiness/roster";
@@ -32,10 +34,12 @@ import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { useFlowkoBusiness } from "@calcom/web/lib/flowko/useFlowkoBusiness";
 
 import { ActorChip } from "./ActorChip";
+import type { FoundBooking } from "./BookingBlock"; // Flowko U35
 import { BookingDetailsSheet } from "./BookingDetailsSheet";
 import { BookingSheet } from "./BookingSheet";
 import { ConfirmProblemsDialog } from "./ConfirmProblemsDialog";
 import { CustomerSearch } from "./CustomerSearch"; // Flowko U35
+import type { OnChoose } from "./CustomerSearchResults"; // Flowko U35
 import { DateBar, type DeskViewKind, type RosterModeKind, useDeskParams } from "./DateBar";
 import { DayGrid } from "./DayGrid";
 import { DayPrint } from "./DayPrint"; // Flowko U32a
@@ -117,6 +121,20 @@ export default function DeskView() {
   // device, it is a customer's name.
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
+  // Flowko U35: the appointment chosen from the search. Another day, view or (on a phone) worker lets go of it, however
+  // it is opened: a button, a link or the browser's Back; then nothing opens later either.
+  const [found, setFound] = useState<(FoundBooking & { memberId: number; date: string }) | null>(null);
+  const foundInView =
+    found !== null &&
+    !weekMode &&
+    !inRoster &&
+    date === found.date &&
+    (!isPhone || params.state.worker === found.memberId);
+  useEffect(() => {
+    if (!found || foundInView) return;
+    setFound(null);
+    setDetailsBookingId((open) => (open === found.bookingId ? null : open));
+  }, [found, foundInView]);
 
   const writes = useDeskWrites({ actor, refetch: day.refetch, invalidate: day.invalidate });
   const closeDetails = useCallback(() => setDetailsBookingId(null), []);
@@ -126,7 +144,9 @@ export default function DeskView() {
   // Flowko U28 (R5): a WORKER (fixed actor) books and moves only in her own column; the server refuses the rest.
   const canBook = (column: { isMe: boolean }) => !actor.fixed || column.isMe;
   const onOpenDetails = (bookingId: number) => {
-    if (!moving) setDetailsBookingId(bookingId);
+    if (moving) return;
+    setDetailsBookingId(bookingId);
+    if (bookingId !== found?.bookingId) setFound(null); // Flowko U35
   };
   const detailsBooking =
     detailsBookingId === null
@@ -249,14 +269,29 @@ export default function DeskView() {
     setNextFrom,
   };
 
+  const onSearchOpenChange = (open: boolean) => {
+    if (open) setDetailsBookingId(null); // One chosen before and still waiting for its day must not open over it.
+    setSearchOpen(open);
+  };
+  // Flowko U35: from the search to the appointment. The search is newer than the day shown (another device may have
+  // booked since), so the day is read again; the appointment opens when it is there.
+  const openFound: OnChoose = ({ bookingId, memberId }, visitDate) => {
+    setSearchOpen(false);
+    openDay(visitDate);
+    params.setWorker(memberId);
+    setFound({ bookingId, memberId, date: visitDate, ref: createRef<HTMLButtonElement>() });
+    setDetailsBookingId(bookingId);
+    void utils.viewer.flowko.bookings.day.invalidate({ date: visitDate });
+  };
+
   // Flowko U35: in the row with the views on a phone, left of the other buttons from md up.
   const customerSearch = (
     <CustomerSearch
       open={searchOpen}
-      onOpenChange={setSearchOpen}
+      onOpenChange={onSearchOpenChange}
       text={searchText}
       onTextChange={setSearchText}
-      onChoose={() => undefined}
+      onChoose={openFound}
       isPhone={isPhone}
     />
   );
@@ -404,6 +439,7 @@ export default function DeskView() {
                 canBook={canBook}
                 onOpenDetails={onOpenDetails}
                 movingMemberId={moving?.memberId ?? null}
+                found={found}
               />
             )}
             {!view && day.error && (
@@ -449,7 +485,12 @@ export default function DeskView() {
         />
       )}
       {detailsBooking && (
-        <BookingDetailsSheet key={detailsBooking.bookingId} booking={detailsBooking} onClose={closeDetails} />
+        <BookingDetailsSheet
+          key={detailsBooking.bookingId}
+          booking={detailsBooking}
+          onClose={closeDetails}
+          returnFocusTo={found?.ref} // Flowko U35: any other appointment ends `found`
+        />
       )}
       {view && (
         <ConfirmProblemsDialog

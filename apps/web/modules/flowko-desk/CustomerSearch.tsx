@@ -3,7 +3,6 @@
 
 import { useRef } from "react";
 
-import type { CustomerVisit } from "@calcom/features/flowkoBusiness/customerVisits";
 import { CUSTOMER_SEARCH_MAX, parseCustomerSearch } from "@calcom/lib/flowkoBusiness/customerSearch";
 import { useDebounce } from "@calcom/lib/hooks/useDebounce";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -19,14 +18,14 @@ import {
   SheetTrigger,
 } from "@calcom/ui/components/sheet";
 import { LOOKUP_DEBOUNCE_MS } from "./CustomerField";
-import { CustomerSearchResults, CustomerSearchSkeleton } from "./CustomerSearchResults";
+import { CustomerSearchResults, CustomerSearchSkeleton, type OnChoose } from "./CustomerSearchResults";
 
 export function CustomerSearch(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   text: string;
   onTextChange: (text: string) => void;
-  onChoose: (visit: CustomerVisit) => void;
+  onChoose: OnChoose;
   isPhone: boolean;
 }) {
   const { t } = useLocale();
@@ -36,9 +35,16 @@ export function CustomerSearch(props: {
   const query = useDebounce(typed, LOOKUP_DEBOUNCE_MS);
   const enoughTyped = parseCustomerSearch(typed) !== null;
   const enoughAsked = parseCustomerSearch(query) !== null;
+  // Escape, X and a tap outside come from the panel; the calendar closes it when a visit is chosen.
+  const closedHere = useRef(false);
 
   return (
-    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+    <Sheet
+      open={props.open}
+      onOpenChange={(open) => {
+        closedHere.current = !open;
+        props.onOpenChange(open);
+      }}>
       <SheetTrigger asChild>
         <Button color="secondary" StartIcon="search" className={props.isPhone ? "h-11" : undefined}>
           {t("flowko_desk_search")}
@@ -51,6 +57,10 @@ export function CustomerSearch(props: {
           event.preventDefault();
           inputRef.current?.focus();
           inputRef.current?.select();
+        }}
+        onCloseAutoFocus={(event) => {
+          // After a choice the focus belongs to the appointment, not to the button.
+          if (!closedHere.current) event.preventDefault();
         }}>
         {/* Not SheetHeader: its X has no name for a screen reader. */}
         <div className="flex items-center justify-between gap-4 pb-3">
