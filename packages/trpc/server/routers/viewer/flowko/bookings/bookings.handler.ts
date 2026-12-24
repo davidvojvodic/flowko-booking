@@ -55,9 +55,7 @@ async function guarded<T>(run: () => Promise<T>): Promise<T> {
 
 export async function freeStartsHandler({ ctx, input }: Opts<TFreeStartsInput>) {
   await limited(ctx);
-  return guarded(() =>
-    getFreeStarts(prisma, ctx.user.id, input, new Date())
-  );
+  return guarded(() => getFreeStarts(prisma, ctx.user.id, input, new Date()));
 }
 
 export async function createHandler({ ctx, input }: Opts<TCreateBookingInput>) {

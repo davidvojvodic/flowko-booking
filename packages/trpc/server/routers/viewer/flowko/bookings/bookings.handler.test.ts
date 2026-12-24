@@ -108,8 +108,7 @@ const cases: Case[] = [
   {
     name: "cancel",
     service: m.cancelBusinessBooking,
-    run: () =>
-      handlers.cancelHandler({ ctx, input: { bookingId: 9, reason: "sick", actorMemberId: null } }),
+    run: () => handlers.cancelHandler({ ctx, input: { bookingId: 9, reason: "sick", actorMemberId: null } }),
     args: [m.prisma, 7, { bookingId: 9, reason: "sick", actorMemberId: null }, expect.any(Date)],
   },
   {
@@ -147,8 +146,7 @@ const cases: Case[] = [
   {
     name: "noShow",
     service: m.setBusinessNoShow,
-    run: () =>
-      handlers.noShowHandler({ ctx, input: { bookingId: 9, noShow: true, actorMemberId: 4 } }),
+    run: () => handlers.noShowHandler({ ctx, input: { bookingId: 9, noShow: true, actorMemberId: 4 } }),
     args: [m.prisma, 7, { bookingId: 9, noShow: true, actorMemberId: 4 }, expect.any(Date)],
   },
   // Flowko U32d
@@ -232,7 +230,9 @@ describe("viewer.flowko.bookings handlers (Flowko U27)", () => {
     await expect(c.run()).rejects.toBe(boom);
   });
 
-  it.each(cases)("$name rate limits as flowkoBookings:<id> (desk reads: flowkoDesk:<id>), before the service", async (c) => {
+  it.each(
+    cases
+  )("$name rate limits as flowkoBookings:<id> (desk reads: flowkoDesk:<id>), before the service", async (c) => {
     c.service.mockResolvedValue(undefined);
     await c.run();
     expect(m.checkRateLimitAndThrowError).toHaveBeenCalledTimes(1);
@@ -269,7 +269,10 @@ describe("viewer.flowko.bookings handlers (Flowko U27)", () => {
     await expect(cases[1].run()).resolves.toEqual(answer);
   });
 
-  it.each(["in_past", "booking_not_started"])("%s maps to BAD_REQUEST with the code as message", async (code) => {
+  it.each([
+    "in_past",
+    "booking_not_started",
+  ])("%s maps to BAD_REQUEST with the code as message", async (code) => {
     m.setBusinessNoShow.mockRejectedValue(new FlowkoBusinessError(code as never));
     m.createBusinessBooking.mockRejectedValue(new FlowkoBusinessError(code as never));
     for (const c of [cases[1], cases[7]]) {
@@ -351,7 +354,11 @@ const okInputs = {
   customerVisits: { query: "ana" },
   pastVisits: { bookingId: 9, after: AFTER },
   noShow: { bookingId: 9, noShow: false, actorMemberId: null },
-  correct: { bookingId: 9, customer: { name: "Ana", phone: null, email: "ana@example.si" }, actorMemberId: 4 },
+  correct: {
+    bookingId: 9,
+    customer: { name: "Ana", phone: null, email: "ana@example.si" },
+    actorMemberId: 4,
+  },
 } as const;
 
 const schemaByName = {
@@ -463,13 +470,14 @@ describe("bookings input schemas (Flowko U27)", () => {
   it("confirmOverride defaults to false and must be a real boolean", () => {
     const parsed = schemas.ZMoveBookingInput.safeParse({ bookingId: 1, start: START });
     expect(parsed.success && parsed.data.confirmOverride).toBe(false);
-    expect(schemas.ZMoveBookingInput.safeParse({ bookingId: 1, start: START, confirmOverride: "yes" }).success).toBe(
-      false
-    );
+    expect(
+      schemas.ZMoveBookingInput.safeParse({ bookingId: 1, start: START, confirmOverride: "yes" }).success
+    ).toBe(false);
   });
 
   it("customer: name required, email and phone optional or null, no extra keys", () => {
-    const ok = (c: unknown) => schemas.ZCreateBookingInput.safeParse({ ...okInputs.create, customer: c }).success;
+    const ok = (c: unknown) =>
+      schemas.ZCreateBookingInput.safeParse({ ...okInputs.create, customer: c }).success;
     expect(ok({ name: "Ana" })).toBe(true);
     expect(ok({ name: "Ana", email: null, phone: null })).toBe(true);
     expect(ok({ email: "a@b.si" })).toBe(false);

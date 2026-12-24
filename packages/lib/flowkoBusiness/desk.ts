@@ -121,7 +121,8 @@ export function laneLayout(
     if (list) list.push(i);
     else groups.set(root, [i]);
   }
-  const firstStart = (i: number) => (blocks[i].busy.length ? Math.min(...blocks[i].busy.map((b) => b.start)) : 0);
+  const firstStart = (i: number) =>
+    blocks[i].busy.length ? Math.min(...blocks[i].busy.map((b) => b.start)) : 0;
   const out = new Map<number, { lane: number; lanes: number }>();
   groups.forEach((members) => {
     const ordered = [...members].sort((a, b) => firstStart(a) - firstStart(b) || blocks[a].id - blocks[b].id);

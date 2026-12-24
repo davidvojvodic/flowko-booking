@@ -97,7 +97,8 @@ export function DayGrid(props: {
   });
 
   const columns = dayData.columns.filter(
-    (c) => props.onlyMemberId === undefined || props.onlyMemberId === null || c.memberId === props.onlyMemberId
+    (c) =>
+      props.onlyMemberId === undefined || props.onlyMemberId === null || c.memberId === props.onlyMemberId
   );
   const template = `${AXIS_WIDTH} repeat(${columns.length}, minmax(8.5rem, 1fr))`;
 
@@ -139,7 +140,9 @@ export function DayGrid(props: {
               <HourAxis range={range} pxPerMinute={px} />
             </div>
             <div className="relative" style={{ gridColumn: `2 / span ${columns.length}` }}>
-              <div className="grid" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(8.5rem, 1fr))` }}>
+              <div
+                className="grid"
+                style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(8.5rem, 1fr))` }}>
                 {columns.map((c) => (
                   <WorkerColumn
                     key={c.memberId}

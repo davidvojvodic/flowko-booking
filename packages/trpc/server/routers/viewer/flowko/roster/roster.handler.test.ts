@@ -112,7 +112,12 @@ const cases: Case[] = [
         ctx,
         input: { fromWeekStart: WEEK, toWeekStart: "2026-11-16", memberIds: [3, 4] },
       }),
-    args: [m.prisma, 7, { fromWeekStart: WEEK, toWeekStart: "2026-11-16", memberIds: [3, 4] }, expect.any(Date)],
+    args: [
+      m.prisma,
+      7,
+      { fromWeekStart: WEEK, toWeekStart: "2026-11-16", memberIds: [3, 4] },
+      expect.any(Date),
+    ],
   },
   {
     name: "addAbsence",
@@ -159,7 +164,11 @@ const cases: Case[] = [
     run: () =>
       handlers.saveWeekHandler({
         ctx,
-        input: { weekStart: WEEK, rows: [{ memberId: 3, version: VERSION, days: week as never }], confirm: true },
+        input: {
+          weekStart: WEEK,
+          rows: [{ memberId: 3, version: VERSION, days: week as never }],
+          confirm: true,
+        },
       }),
     args: [
       m.prisma,
@@ -260,7 +269,11 @@ describe("viewer.flowko.roster handlers (Flowko U26)", () => {
   it("addAbsence: an input without confirm reaches the service with confirm false; the result is forwarded", async () => {
     const saved = { status: "needs_confirm", bookings: 2 };
     m.addAbsence.mockResolvedValue(saved);
-    const input = schemas.ZAddAbsenceInput.parse({ memberId: 3, startDate: "2026-11-10", endDate: "2026-11-12" });
+    const input = schemas.ZAddAbsenceInput.parse({
+      memberId: 3,
+      startDate: "2026-11-10",
+      endDate: "2026-11-12",
+    });
     await expect(handlers.addAbsenceHandler({ ctx, input })).resolves.toBe(saved);
     expect(m.addAbsence.mock.calls[0]).toEqual([
       m.prisma,
@@ -270,20 +283,28 @@ describe("viewer.flowko.roster handlers (Flowko U26)", () => {
     ]);
   });
 
-  it.each(["saveWeek", "saveUsualWeeks"] as const)(
-    "%s: a roster_changed service error reaches the client as BAD_REQUEST with the code as message",
-    async (name) => {
-      const c = cases.find((x) => x.name === name)!;
-      c.service.mockRejectedValue(new FlowkoBusinessError("roster_changed"));
-      const err = await c.run().catch((e) => e);
-      expect(err).toBeInstanceOf(TRPCError);
-      expect(err.code).toBe("BAD_REQUEST");
-      expect(err.message).toBe("roster_changed");
-    }
-  );
+  it.each([
+    "saveWeek",
+    "saveUsualWeeks",
+  ] as const)("%s: a roster_changed service error reaches the client as BAD_REQUEST with the code as message", async (name) => {
+    const c = cases.find((x) => x.name === name)!;
+    c.service.mockRejectedValue(new FlowkoBusinessError("roster_changed"));
+    const err = await c.run().catch((e) => e);
+    expect(err).toBeInstanceOf(TRPCError);
+    expect(err.code).toBe("BAD_REQUEST");
+    expect(err.message).toBe("roster_changed");
+  });
 
   it("flowkoTrpcError: other business codes become BAD_REQUEST with the code", () => {
-    for (const code of ["bad_roster", "week_out_of_range", "bad_absence", "not_a_holiday", "same_week", "roster_conflict", "roster_changed"] as const) {
+    for (const code of [
+      "bad_roster",
+      "week_out_of_range",
+      "bad_absence",
+      "not_a_holiday",
+      "same_week",
+      "roster_conflict",
+      "roster_changed",
+    ] as const) {
       try {
         flowkoTrpcError(new FlowkoBusinessError(code));
         expect.unreachable();
@@ -305,7 +326,11 @@ const okInputs = {
   removeAbsence: { absenceId: 1 },
   setHolidaysClosed: { closed: true },
   setHolidayOpen: { date: "2026-12-25", open: false },
-  saveWeek: { weekStart: "2026-11-09", rows: [{ memberId: 1, version: VERSION, days: week }], confirm: false },
+  saveWeek: {
+    weekStart: "2026-11-09",
+    rows: [{ memberId: 1, version: VERSION, days: week }],
+    confirm: false,
+  },
   saveUsualWeeks: { rows: [{ memberId: 1, version: VERSION, usualWeek: usual }], confirm: false },
 } as const;
 
@@ -362,7 +387,9 @@ describe("roster input schemas (Flowko U26)", () => {
 
   it("memberId / absenceId: positive ints only", () => {
     for (const bad of [0, -1, 1.5, "1", null]) {
-      expect(schemas.ZAddAbsenceInput.safeParse({ ...okInputs.addAbsence, memberId: bad }).success).toBe(false);
+      expect(schemas.ZAddAbsenceInput.safeParse({ ...okInputs.addAbsence, memberId: bad }).success).toBe(
+        false
+      );
       expect(schemas.ZRemoveAbsenceInput.safeParse({ absenceId: bad }).success).toBe(false);
     }
   });
@@ -372,7 +399,14 @@ describe("roster input schemas (Flowko U26)", () => {
     expect(schemas.ZSetHolidayOpenInput.safeParse({ date: "2026-12-25", open: 1 }).success).toBe(false);
     const parsed = schemas.ZSetUsualWeekInput.safeParse({ memberId: 1, usualWeek: usual });
     expect(parsed.success && parsed.data.confirmOutsideOpening).toBe(false);
-    expect(schemas.ZSetWeekInput.safeParse({ memberId: 1, weekStart: WEEK, days: week, confirmOutsideOpening: "yes" }).success).toBe(false);
+    expect(
+      schemas.ZSetWeekInput.safeParse({
+        memberId: 1,
+        weekStart: WEEK,
+        days: week,
+        confirmOutsideOpening: "yes",
+      }).success
+    ).toBe(false);
   });
 
   it("addAbsence: confirm defaults to false and must be a boolean", () => {
@@ -437,7 +471,9 @@ describe("roster input schemas (Flowko U26)", () => {
 
   it("usualWeek may be null (clears it) but not missing-shaped junk", () => {
     expect(schemas.ZSetUsualWeekInput.safeParse({ memberId: 1, usualWeek: null }).success).toBe(true);
-    expect(schemas.ZSetUsualWeekInput.safeParse({ memberId: 1, usualWeek: { mon: "x" } }).success).toBe(false);
+    expect(schemas.ZSetUsualWeekInput.safeParse({ memberId: 1, usualWeek: { mon: "x" } }).success).toBe(
+      false
+    );
   });
 });
 

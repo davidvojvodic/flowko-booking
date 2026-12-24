@@ -208,7 +208,11 @@ export async function membersOf(db: FlowkoDb, businessId: number): Promise<Membe
 }
 
 /** The booking's organizer for `mayOnBooking`: the mirror's own member; any other organizer fails closed. */
-export function organizerOf(access: BusinessAccess, worker: MemberRow, bookingUserId: number): BookingOrganizer {
+export function organizerOf(
+  access: BusinessAccess,
+  worker: MemberRow,
+  bookingUserId: number
+): BookingOrganizer {
   return {
     userId: bookingUserId,
     businessId: worker.userId === bookingUserId ? access.businessId : null,
@@ -335,7 +339,9 @@ function deskActionDetails(details: unknown): DeskActionDetails | null {
   if (d.copied === true) out.copied = true; // Flowko U32b
   // Flowko U32d
   const { corrected } = d;
-  const fields = Array.isArray(corrected) ? CORRECTED_FIELDS.filter((field) => corrected.includes(field)) : [];
+  const fields = Array.isArray(corrected)
+    ? CORRECTED_FIELDS.filter((field) => corrected.includes(field))
+    : [];
   if (fields.length > 0) out.corrected = fields;
   return Object.keys(out).length > 0 ? out : null;
 }
@@ -425,8 +431,14 @@ function busyOf(b: {
   endTime: Date;
   flowkoBookingSteps: Array<{ index: number; kind: "busy" | "processing"; startTime: Date; endTime: Date }>;
 }): Interval[] {
-  const existing = toExistingBooking({ startTime: b.startTime, endTime: b.endTime, steps: b.flowkoBookingSteps });
-  return trustedSteps(existing) ? busyIntervals(existing.steps) : [{ start: existing.start, end: existing.end }];
+  const existing = toExistingBooking({
+    startTime: b.startTime,
+    endTime: b.endTime,
+    steps: b.flowkoBookingSteps,
+  });
+  return trustedSteps(existing)
+    ? busyIntervals(existing.steps)
+    : [{ start: existing.start, end: existing.end }];
 }
 
 /**
@@ -592,7 +604,9 @@ async function buildView(
   const askGoogle = Array.from(
     new Set(
       loaded.flatMap((d) =>
-        d.workers.filter((w) => wanted(w.memberId) && !byMember.get(w.memberId)?.deskOnly).map((w) => w.userId)
+        d.workers
+          .filter((w) => wanted(w.memberId) && !byMember.get(w.memberId)?.deskOnly)
+          .map((w) => w.userId)
       )
     )
   );
