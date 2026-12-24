@@ -17,6 +17,9 @@
 // view ends it; another date keeps it. Its lines live here (usePaperQueue), so a narrow window or a turned tablet keeps
 // them. While a line is open, leaving its date, worker or view asks through the leave guard, and the desk's „today“
 // waits: after midnight the page of the old day stays until it is done.
+// Flowko U35: „Poišči stranko“ in every view and on every size; a visit chosen there opens on its day and stays marked
+// (useFoundVisit). Unsaved work asks first, opening the search ends a move, and an appointment that another device has
+// moved away in the meantime gives a message over the day shown.
 "use client";
 
 // Flowko U29e (E10.1): the phone worker option and the move banners pass RAW (a name or a customer shows once).
@@ -35,6 +38,7 @@ import { ActorChip } from "./ActorChip";
 import { BookingDetailsSheet } from "./BookingDetailsSheet";
 import { BookingSheet } from "./BookingSheet";
 import { ConfirmProblemsDialog } from "./ConfirmProblemsDialog";
+import { CustomerSearch } from "./CustomerSearch"; // Flowko U35
 import { DateBar, type DeskViewKind, type RosterModeKind, useDeskParams } from "./DateBar";
 import { DayGrid } from "./DayGrid";
 import { DayPrint } from "./DayPrint"; // Flowko U32a
@@ -48,10 +52,12 @@ import { WorkerPicker } from "./WorkerPicker";
 import { useDeskActor } from "./useDeskActor";
 import { useDeskBusinessMePoll, useDeskDay, useDeskMembers, useDeskWeek } from "./useDeskData";
 import { useDeskWrites } from "./useDeskWrites";
+import { useFoundVisit } from "./useFoundVisit"; // Flowko U35
 import { useMoveMode } from "./useMoveMode";
 import { usePaperQueue } from "./usePaperQueue"; // Flowko U32c
 import { useRosterWeek } from "./useRosterData";
 import { useRosterDraft } from "./useRosterDraft";
+import { useSavingBooking } from "./useSavingBooking"; // Flowko U35
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
 /** Below Tailwind's md (768 px). */
@@ -114,14 +120,20 @@ export default function DeskView() {
   const [paperOpen, setPaperOpen] = useState(false); // Flowko U32c
 
   const writes = useDeskWrites({ actor, refetch: day.refetch, invalidate: day.invalidate });
-  const closeDetails = useCallback(() => setDetailsBookingId(null), []);
-  const moveMode = useMoveMode(writes, { onMoved: closeDetails });
+  // Flowko U35: only this one: when its change is saved, the search may have opened another.
+  const closeDetails = useCallback(
+    (bookingId: number) => setDetailsBookingId((open) => (open === bookingId ? null : open)),
+    []
+  );
+  const { savingId, whileSaving } = useSavingBooking(); // Flowko U35
+  const moveMode = useMoveMode(writes, { onMoved: closeDetails, whileSaving });
   const moving = moveMode.moving;
   const onBook = (target: DeskBookTarget) => (moving ? moveMode.tap(target) : setBookTarget(target));
   // Flowko U28 (R5): a WORKER (fixed actor) books and moves only in her own column; the server refuses the rest.
   const canBook = (column: { isMe: boolean }) => !actor.fixed || column.isMe;
   const onOpenDetails = (bookingId: number) => {
-    if (!moving) setDetailsBookingId(bookingId);
+    if (moving) return;
+    setDetailsBookingId(bookingId);
   };
   const detailsBooking =
     detailsBookingId === null
@@ -242,7 +254,30 @@ export default function DeskView() {
     setReenterFrom,
     nextFrom,
     setNextFrom,
+    whileSaving,
   };
+
+  // Flowko U35
+  const { found, search } = useFoundVisit({
+    view,
+    shown:
+      weekMode || inRoster || paperOpen
+        ? null
+        : { date, memberId: isPhone ? params.state.worker : undefined },
+    openId: detailsBookingId,
+    onOpen: setDetailsBookingId,
+    onClose: closeDetails,
+    savingId,
+    onSearch: moveMode.stop,
+    guard,
+    showDay: (d, memberId) => {
+      setPaperOpen(false);
+      openDay(d);
+      params.setWorker(memberId);
+    },
+  });
+  // In the row with the views on a phone, left of the other buttons from md up.
+  const customerSearch = <CustomerSearch {...search} isPhone={isPhone} />;
 
   // Flowko U28: the layout lets only members in, so „no business“ here is a failed or stale answer: no grid that
   // cannot write (no actor), the load error with a retry of business.me instead.
@@ -269,9 +304,11 @@ export default function DeskView() {
             rosterMode={rosterKind}
             onDateChange={onDateChange}
             onViewChange={onViewChange}
+            besideViews={isPhone && customerSearch}
           />
           {/* Flowko U29b (S1): no chip in Urnik: roster writes record the signed-in user. */}
           <div className="flex flex-wrap items-center gap-2">
+            {!isPhone && customerSearch}
             {/* Flowko U32a: a phone prints nothing from here (the browser's own print still gives the day). */}
             {!isPhone && !weekMode && !inRoster && (
               <Button color="secondary" disabled={!view} onClick={() => window.print()}>
@@ -385,6 +422,7 @@ export default function DeskView() {
                 canBook={canBook}
                 onOpenDetails={onOpenDetails}
                 movingMemberId={moving?.memberId ?? null}
+                found={found}
               />
             )}
             {!view && day.error && (
@@ -430,7 +468,12 @@ export default function DeskView() {
         />
       )}
       {detailsBooking && (
-        <BookingDetailsSheet key={detailsBooking.bookingId} booking={detailsBooking} onClose={closeDetails} />
+        <BookingDetailsSheet
+          key={detailsBooking.bookingId}
+          booking={detailsBooking}
+          onClose={() => closeDetails(detailsBooking.bookingId)}
+          returnFocusTo={found?.ref} // Flowko U35: any other appointment ends `found`
+        />
       )}
       {view && (
         <ConfirmProblemsDialog

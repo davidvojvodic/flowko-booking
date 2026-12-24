@@ -8,7 +8,7 @@ import type { RosterWeekView } from "@calcom/features/flowkoBusiness/roster";
 
 import { RosterView } from "./RosterView";
 import { ANA, BOR, CENE, DATE, OLGA, businessMe, localeT, rosterWeek } from "./desk.fixture";
-import { deskTrpc, resetDeskTrpc } from "./desk.testDoubles";
+import { WithQueryClient, deskTrpc, resetDeskTrpc } from "./desk.testDoubles";
 import { type RosterDraft, useRosterDraft } from "./useRosterDraft";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
@@ -49,7 +49,8 @@ function Harness(props: Partial<Props>) {
     </TooltipProvider>
   );
 }
-const renderRoster = (props: Partial<Props> = {}) => render(<Harness {...props} />);
+const renderRoster = (props: Partial<Props> = {}) =>
+  render(<Harness {...props} />, { wrapper: WithQueryClient });
 
 const cell = (memberId: number, key: string) => screen.getByTestId(`roster-cell-${memberId}-${key}`);
 const rowIds = () =>

@@ -2,25 +2,32 @@
 // are normal); `invalidate` refreshes every day and week view after a desk write, `refetch` the shown day (the
 // write hooks refetch before a dialog or an error shows, R13).
 // Flowko U28b (B3): `invalidate` covers the free starts too, so a booking sheet never offers a start a desk write
-// just took.
+// just took. Flowko U35: and what „Poišči stranko“ found, which may be open again while a write is still being saved.
+import { useQueryClient } from "@tanstack/react-query"; // Flowko U35
 import { useCallback } from "react";
 
 import type { DeskView } from "@calcom/features/flowkoBusiness/desk";
 import { trpc } from "@calcom/trpc/react";
 
 export const DESK_POLL_MS = 30_000;
+/** Flowko U35: first part of the query key of a customer's past visits, which are not read through trpc's own hooks. */
+export const PAST_VISITS_KEY = "flowkoPastVisits";
 
 // Flowko U29b (S16): exported, Urnik's saves refresh the desk's bookings and free starts too (shifts drive them).
 export function useInvalidateDesk() {
   const utils = trpc.useUtils();
+  const queryClient = useQueryClient(); // Flowko U35
   return useCallback(
     () =>
       Promise.all([
         utils.viewer.flowko.bookings.day.invalidate(),
         utils.viewer.flowko.bookings.week.invalidate(),
         utils.viewer.flowko.bookings.freeStarts.invalidate(),
+        // Flowko U35
+        utils.viewer.flowko.bookings.customerVisits.invalidate(),
+        queryClient.invalidateQueries({ queryKey: [PAST_VISITS_KEY] }),
       ]),
-    [utils]
+    [utils, queryClient]
   );
 }
 

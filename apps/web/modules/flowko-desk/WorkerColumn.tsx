@@ -27,7 +27,7 @@ import type { Interval, Ms } from "@calcom/lib/flowkoSalon";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import classNames from "@calcom/ui/classNames";
 
-import { BookingBlock, bookingSegments, ms } from "./BookingBlock";
+import { BookingBlock, type FoundBooking, bookingSegments, ms } from "./BookingBlock";
 
 const MINUTE_MS = 60_000;
 // Flowko U29b: exported for Urnik's absent cells.
@@ -69,6 +69,8 @@ export function WorkerColumn(props: {
   passThrough?: boolean;
   /** Flowko U28 (week view): the test-id key of this column; the week shows one worker seven times (default: the member id). */
   testKey?: string | number;
+  /** Flowko U35 */
+  found?: FoundBooking | null;
 }) {
   const { t } = useLocale();
   const { column, bookings, range, pxPerMinute } = props;
@@ -205,6 +207,7 @@ export function WorkerColumn(props: {
             zIndex={6 + Math.min(index, 3)}
             onOpenDetails={props.onOpenDetails}
             passThrough={props.passThrough}
+            found={props.found}
           />
         );
       })}
@@ -223,6 +226,7 @@ export function WorkerColumn(props: {
             onOpenDetails={props.onOpenDetails}
             passThrough={props.passThrough}
             tone={tones.get(b.bookingId)}
+            found={props.found}
           />
         );
       })}

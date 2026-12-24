@@ -2,7 +2,8 @@
 // `vi.mock("@calcom/trpc/react", async () => (await import("./desk.testDoubles")).trpcModule)`; the tests drive the
 // `deskTrpc` functions (queries return react-query-like objects, mutations resolve or reject `mutateAsync`).
 // `DeskTestProvider` gives a sheet the desk context (Olga at the desk, Monday 2026-11-16) with spies.
-import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"; // Flowko U35
+import { type ReactNode, useState } from "react";
 import { vi } from "vitest";
 
 import type { DeskContextValue } from "./DeskContext";
@@ -18,13 +19,18 @@ export const deskTrpc = {
   servicesQuery: vi.fn(),
   freeStartsQuery: vi.fn(),
   customersQuery: vi.fn(),
+  customerVisitsQuery: vi.fn(), // Flowko U35
+  pastVisits: vi.fn(), // Flowko U35: answers the request itself, a promise
   create: vi.fn(),
   move: vi.fn(),
   cancel: vi.fn(),
   noShow: vi.fn(),
   correct: vi.fn(), // Flowko U32d
   invalidateDay: vi.fn(),
+  resetDay: vi.fn(), // Flowko U35
+  cachedDay: vi.fn(), // Flowko U35: the day's last answer, if any
   invalidateWeek: vi.fn(),
+  invalidateCustomerVisits: vi.fn(), // Flowko U35
   // Flowko U28b (B3): free starts are refreshed after every desk write and before a dialog.
   invalidateFreeStarts: vi.fn(),
   refetchFreeStarts: vi.fn(),
@@ -58,8 +64,11 @@ export function resetDeskTrpc() {
   deskTrpc.servicesQuery.mockReturnValue({ data: services, error: null, refetch: vi.fn() });
   deskTrpc.freeStartsQuery.mockReturnValue({ data: undefined, isFetching: false });
   deskTrpc.customersQuery.mockReturnValue({ data: undefined, isFetching: false });
+  deskTrpc.customerVisitsQuery.mockReturnValue({ data: undefined, isFetching: false, error: null }); // Flowko U35
   deskTrpc.invalidateDay.mockResolvedValue(undefined);
+  deskTrpc.resetDay.mockResolvedValue(undefined); // Flowko U35
   deskTrpc.invalidateWeek.mockResolvedValue(undefined);
+  deskTrpc.invalidateCustomerVisits.mockResolvedValue(undefined); // Flowko U35
   deskTrpc.invalidateFreeStarts.mockResolvedValue(undefined);
   deskTrpc.refetchFreeStarts.mockResolvedValue(undefined);
   deskTrpc.refetchMe.mockResolvedValue(undefined);
@@ -80,16 +89,36 @@ export function trpcError(code: string, trpcCode = "BAD_REQUEST") {
   return Object.assign(new Error(code), { data: { code: trpcCode } });
 }
 
+/** Flowko U35: `render(…, { wrapper: WithQueryClient })`: the refresh after a write uses the app's query client too. */
+export function WithQueryClient({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 const mutation = (fn: (input: unknown) => unknown) => () => ({ mutateAsync: fn, isPending: false });
 
 export const trpcModule = {
   trpc: {
     useUtils: () => ({
+      // Flowko U35
+      client: {
+        viewer: {
+          flowko: {
+            bookings: { pastVisits: { query: (input: unknown) => deskTrpc.pastVisits(input) } },
+          },
+        },
+      },
       viewer: {
         flowko: {
           bookings: {
-            day: { invalidate: deskTrpc.invalidateDay },
+            // Flowko U35: `reset`, `getData`
+            day: {
+              invalidate: deskTrpc.invalidateDay,
+              reset: deskTrpc.resetDay,
+              getData: deskTrpc.cachedDay,
+            },
             week: { invalidate: deskTrpc.invalidateWeek },
+            customerVisits: { invalidate: deskTrpc.invalidateCustomerVisits }, // Flowko U35
             freeStarts: { invalidate: deskTrpc.invalidateFreeStarts, refetch: deskTrpc.refetchFreeStarts },
           },
           business: {
@@ -114,6 +143,7 @@ export const trpcModule = {
           week: { useQuery: (...args: unknown[]) => deskTrpc.weekQuery(...args) },
           freeStarts: { useQuery: (...args: unknown[]) => deskTrpc.freeStartsQuery(...args) },
           customers: { useQuery: (...args: unknown[]) => deskTrpc.customersQuery(...args) },
+          customerVisits: { useQuery: (...args: unknown[]) => deskTrpc.customerVisitsQuery(...args) }, // Flowko U35
           create: { useMutation: mutation((input) => deskTrpc.create(input)) },
           move: { useMutation: mutation((input) => deskTrpc.move(input)) },
           cancel: { useMutation: mutation((input) => deskTrpc.cancel(input)) },
@@ -183,6 +213,7 @@ export function contextValue(over: Partial<DeskContextValue> = {}): DeskContextV
     setReenterFrom: vi.fn(),
     nextFrom: null, // Flowko U33
     setNextFrom: vi.fn(),
+    whileSaving: (_bookingId, save) => save(), // Flowko U35
     ...over,
   };
 }

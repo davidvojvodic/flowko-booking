@@ -13,6 +13,10 @@
 // it sets the block off the white band), a tentative booking's dashed 2 px edge replacing it. Every busy step
 // of one booking takes its tone; processing steps and cancelled blocks are unchanged. The wrapper carries
 // data-tone (live only).
+// Flowko U35: the appointment chosen from „Poišči stranko“ is marked (`found`), each working part of it on its own:
+// another customer may be booked in the waiting time between them.
+import type { RefObject } from "react"; // Flowko U35
+
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 import { type BookingTone, formatHm, stepSegments, toPx } from "@calcom/lib/flowkoBusiness/desk";
 import type { Ms } from "@calcom/lib/flowkoSalon";
@@ -29,6 +33,17 @@ const TONE_CLASS: Record<BookingTone, string> = {
   a: "bg-brand-default text-brand",
   b: "bg-brand-subtle text-emphasis",
 };
+
+/** Flowko U35: one choice from the search; `ref` = the first working part, for the scroll and the focus. */
+export type FoundBooking = { bookingId: number; ref: RefObject<HTMLButtonElement> };
+
+/**
+ * Flowko U35: a dark line, and a light one inside it for the purple tone. All within the block, so the grid's edge and a
+ * neighbour never cut it; `outline` stays free for the browser's focus ring. The margins count when it is scrolled into
+ * view: the names of the workers above, the hours on the left and a phone's bottom bar lie over the grid.
+ */
+const FOUND_CLASS =
+  "scroll-mb-20 scroll-ml-14 scroll-mt-28 border-[color:var(--cal-text-emphasis)] shadow-[inset_0_0_0_2px_var(--cal-text-emphasis),inset_0_0_0_4px_var(--cal-bg)]";
 
 /** The booking's step segments in epoch ms (busy only for lanes and free time). */
 export function bookingSegments(b: DeskBooking) {
@@ -61,6 +76,8 @@ export function BookingBlock(props: {
   passThrough?: boolean;
   /** Flowko U29f (R8, R11): the live booking's tone from its column; absent = "a"; never when cancelled. */
   tone?: BookingTone;
+  /** Flowko U35 */
+  found?: FoundBooking | null;
 }) {
   const { t } = useLocale();
   const { booking: b, range, pxPerMinute, timeZone } = props;
@@ -76,6 +93,7 @@ export function BookingBlock(props: {
     .map((s) => ({ ...s, start: Math.max(s.start, top), end: Math.min(s.end, bottom) }))
     .filter((s) => s.end > s.start);
   const firstBusy = segments.findIndex((s) => s.kind === "busy");
+  const found = props.found?.bookingId === b.bookingId ? props.found : null; // Flowko U35
   const wrapperStyle = {
     top: `${px(top)}px`,
     height: `${px(bottom) - px(top)}px`,
@@ -96,8 +114,10 @@ export function BookingBlock(props: {
         style={wrapperStyle}>
         <div className="relative h-full">
           <button
+            ref={found?.ref}
             type="button"
             data-kind="cancelled"
+            aria-current={found ? "true" : undefined}
             disabled={!props.onOpenDetails} // Flowko U32c
             aria-label={`${cancelledText} · ${label}`}
             title={`${cancelledText} · ${label}`}
@@ -106,7 +126,10 @@ export function BookingBlock(props: {
               e.stopPropagation();
               props.onOpenDetails?.(b.bookingId);
             }}
-            className="bg-muted text-default border-subtle absolute inset-x-0 overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-xs leading-tight opacity-60"
+            className={classNames(
+              "bg-muted text-default absolute inset-x-0 overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-xs leading-tight opacity-60",
+              found ? FOUND_CLASS : "border-subtle"
+            )}
             style={{
               top: "0px",
               height: `${px(bottom) - px(top)}px`,
@@ -152,8 +175,10 @@ export function BookingBlock(props: {
           ) : (
             <button
               key={`${s.kind}-${s.start}`}
+              ref={i === firstBusy ? found?.ref : undefined}
               type="button"
               data-kind="busy"
+              aria-current={found ? "true" : undefined}
               disabled={!props.onOpenDetails} // Flowko U32c
               aria-label={label}
               title={label}
@@ -163,7 +188,8 @@ export function BookingBlock(props: {
                 props.onOpenDetails?.(b.bookingId);
               }}
               className={classNames(
-                "border-brand-default absolute inset-x-0 overflow-hidden rounded-md px-1.5 py-0.5 text-left text-xs leading-tight shadow-sm",
+                "absolute inset-x-0 overflow-hidden rounded-md px-1.5 py-0.5 text-left text-xs leading-tight",
+                found ? FOUND_CLASS : "border-brand-default shadow-sm",
                 TONE_CLASS[tone],
                 tentative ? "border-2 border-dashed opacity-80" : "border"
               )}

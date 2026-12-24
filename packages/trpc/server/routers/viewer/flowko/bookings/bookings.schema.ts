@@ -1,6 +1,7 @@
 // Flowko U27: strict input shapes for viewer.flowko.bookings.*. The services trust input shape, so every schema pins it
 // exactly. Opening hours, roster, notice and fit rules stay in the services; the actor is always ctx.user.id.
 import { localDateSchema } from "@calcom/lib/flowkoBusiness";
+import { CUSTOMER_SEARCH_MAX } from "@calcom/lib/flowkoBusiness/customerSearch";
 import { z } from "zod";
 
 const MAX_INT4 = 2147483647;
@@ -71,6 +72,22 @@ export type TWeekInput = z.infer<typeof ZWeekInput>;
 
 export const ZCustomersInput = z.object({ query: z.string().trim().min(1).max(80) }).strict();
 export type TCustomersInput = z.infer<typeof ZCustomersInput>;
+
+// Flowko U35: a text too short to search is answered with nobody, not refused.
+export const ZCustomerVisitsInput = z
+  .object({ query: z.string().trim().min(1).max(CUSTOMER_SEARCH_MAX) })
+  .strict();
+export type TCustomerVisitsInput = z.infer<typeof ZCustomerVisitsInput>;
+
+// Flowko U35: the customer is named by one of their appointments, so no name or phone travels here. `after` comes from
+// the answer before it.
+export const ZPastVisitsInput = z
+  .object({
+    bookingId: idSchema,
+    after: z.object({ start: startSchema, bookingId: idSchema, endedBy: startSchema }).strict().optional(),
+  })
+  .strict();
+export type TPastVisitsInput = z.infer<typeof ZPastVisitsInput>;
 
 export const ZNoShowInput = z
   .object({ bookingId: idSchema, noShow: z.boolean(), actorMemberId: actorMemberIdSchema })

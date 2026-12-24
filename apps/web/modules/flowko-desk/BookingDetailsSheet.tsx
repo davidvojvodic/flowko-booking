@@ -11,7 +11,7 @@
 // with a name only reads „Brez kontakta“. Flowko U32d: „Popravi podatke“ under the customer (CorrectCustomerPanel), only one
 // of the two panels open at a time; its history line names the corrected fields. Flowko U33: „Naslednji termin“ starts a new booking from this one, whatever
 // its state (also cancelled, ended or a no-show); a worker's own login gets it on her own bookings only. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import dayjs from "@calcom/dayjs";
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
@@ -32,6 +32,7 @@ import { cancelledLabelKey, ms } from "./BookingBlock";
 import { CorrectCustomerPanel } from "./CorrectCustomerPanel"; // Flowko U32d
 import { useDeskContext } from "./DeskContext";
 import { FreeStartChips } from "./FreeStartChips";
+import { focusUnlessTaken } from "./focusUnlessTaken"; // Flowko U35
 import { useDeskWrites } from "./useDeskWrites";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
@@ -99,7 +100,12 @@ export function historyLines(actions: Action[], timeZone: string, t: T): string[
   return lines;
 }
 
-export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () => void }) {
+export function BookingDetailsSheet(props: {
+  booking: DeskBooking;
+  onClose: () => void;
+  /** Flowko U35: the appointment on the calendar that gets the focus when this closes. */
+  returnFocusTo?: RefObject<HTMLElement>;
+}) {
   const { t } = useLocale();
   const ctx = useDeskContext();
   const writes = useDeskWrites(ctx);
@@ -158,19 +164,25 @@ export function BookingDetailsSheet(props: { booking: DeskBooking; onClose: () =
     setBusy(false);
   };
 
-  const cancel = async () => {
-    setBusy(true);
-    const outcome = await writes.cancel({ bookingId: booking.bookingId, reason: reason.trim() || null });
-    setBusy(false);
-    if (outcome.kind === "done") {
-      setCancelOpen(false);
-      onClose();
-    }
-  };
+  const cancel = () =>
+    ctx.whileSaving(booking.bookingId, async () => {
+      setBusy(true);
+      const outcome = await writes.cancel({ bookingId: booking.bookingId, reason: reason.trim() || null });
+      setBusy(false);
+      if (outcome.kind === "done") {
+        setCancelOpen(false);
+        onClose();
+      }
+    });
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent aria-describedby={undefined}>
+      <SheetContent
+        aria-describedby={undefined}
+        onCloseAutoFocus={() => {
+          // Flowko U35: unless the next sheet („Naslednji termin“) has it already.
+          focusUnlessTaken(props.returnFocusTo?.current);
+        }}>
         <SheetHeader>
           <SheetTitle>{booking.title}</SheetTitle>
           <p data-testid="desk-details-time" className="text-default text-sm">

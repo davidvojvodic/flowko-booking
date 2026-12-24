@@ -12,6 +12,7 @@ import type { Locale } from "date-fns";
 import { enUS } from "date-fns/locale/en-US";
 import { sl } from "date-fns/locale/sl";
 import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
+import type { ReactNode } from "react"; // Flowko U35
 
 import { addDays, localDateSchema } from "@calcom/lib/flowkoBusiness/roster";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -61,13 +62,17 @@ export function deskPickerLocale(language: string | undefined): Locale {
   return (language ?? "sl").startsWith("sl") ? sl : enUS;
 }
 
-// Flowko U32a: exported for the printed day's heading.
-export function formatDateLabel(date: string, language: string): string {
+// Flowko U32a: exported for the printed day's heading. Flowko U35: `hide` for the shorter dates of the search.
+export function formatDateLabel(
+  date: string,
+  language: string,
+  hide: { weekday?: boolean; year?: boolean } = {}
+): string {
   return new Intl.DateTimeFormat(language, {
-    weekday: "long",
+    weekday: hide.weekday ? undefined : "long",
     day: "numeric",
     month: "long",
-    year: "numeric",
+    year: hide.year ? undefined : "numeric",
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
 }
@@ -95,6 +100,8 @@ export function DateBar(props: {
   rosterMode?: RosterModeKind;
   onDateChange: (date: string | null) => void;
   onViewChange: (view: DeskViewKind) => void;
+  /** Flowko U35: stands in one row with the views, which then take the whole width (a phone). */
+  besideViews?: ReactNode;
 }) {
   const { t, i18n } = useLocale();
   const { date, today, onDateChange } = props;
@@ -160,16 +167,19 @@ export function DateBar(props: {
           />
         </>
       )}
-      <ToggleGroup
-        value={props.view}
-        onValueChange={(v) => props.onViewChange(v as DeskViewKind)}
-        options={[
-          { value: "day", label: t("flowko_desk_view_day") },
-          { value: "week", label: t("flowko_desk_view_week"), disabled: !weekAvailable },
-          // Flowko U29b (S1, D2): Urnik on every size.
-          { value: "roster", label: t("flowko_roster_view") },
-        ]}
-      />
+      <div className={props.besideViews ? "flex w-full items-center justify-between gap-2" : "contents"}>
+        <ToggleGroup
+          value={props.view}
+          onValueChange={(v) => props.onViewChange(v as DeskViewKind)}
+          options={[
+            { value: "day", label: t("flowko_desk_view_day") },
+            { value: "week", label: t("flowko_desk_view_week"), disabled: !weekAvailable },
+            // Flowko U29b (S1, D2): Urnik on every size.
+            { value: "roster", label: t("flowko_roster_view") },
+          ]}
+        />
+        {props.besideViews}
+      </div>
       {!weekAvailable && (
         <span data-testid="desk-week-hint" className="text-subtle text-xs">
           {t("flowko_desk_week_phone_hint")}
