@@ -54,7 +54,11 @@ const buildEvent = async (locale: string, released?: boolean): Promise<CalendarE
 
 // The text is checked against the plain sentence, so HTML entity escaping is undone first.
 const plain = (html: string) =>
-  html.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  html
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
 
 const STRINGS = {
   sl: {
