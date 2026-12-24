@@ -233,7 +233,9 @@ describe("searching", () => {
     openPanel();
     type("zupanova");
     expect(
-      await within(panel()).findByText(/^Preverite zapis ali poskusite še z imenom oziroma telefonsko številko\.$/)
+      await within(panel()).findByText(
+        /^Preverite zapis ali poskusite še z imenom oziroma telefonsko številko\.$/
+      )
     ).toBeVisible();
     expect(within(panel()).getByText("Ni najdenih strank.", { ignore: "[role=status]" })).toBeInTheDocument();
     expect(within(panel()).queryByRole("list")).toBeNull();

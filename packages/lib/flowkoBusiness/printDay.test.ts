@@ -63,12 +63,14 @@ describe("printDayModel (Flowko U32a)", () => {
     ]);
   });
 
+  const step = (kind: "busy" | "processing", from: string, to: string) => ({
+    kind,
+    start: iso(from),
+    end: iso(to),
+    serviceName: "Barvanje",
+  });
+
   it("a colouring with a customer in its gap is two rows, and the first names the gap", () => {
-    const step = (kind: "busy" | "processing", from: string, to: string) => ({
-      kind,
-      start: iso(from),
-      end: iso(to),
-    });
     const [ana] = model({
       bookings: [
         booking({ bookingId: 2, start: iso("09:30"), end: iso("10:00") }),
@@ -90,12 +92,28 @@ describe("printDayModel (Flowko U32a)", () => {
     ]);
   });
 
-  it("leaves out a cancelled booking and keeps a no-show with its mark", () => {
+  // Flowko U36
+  it("two waiting steps in a row are one waiting time, like in the details", () => {
     const [ana] = model({
       bookings: [
-        booking({ cancelled: { by: "customer" } }),
-        booking({ bookingId: 2, noShow: true }),
+        booking({
+          start: iso("09:00"),
+          end: iso("10:40"),
+          steps: [
+            step("busy", "09:00", "09:30"),
+            step("processing", "09:30", "09:50"),
+            step("processing", "09:50", "10:10"),
+            step("busy", "10:10", "10:40"),
+          ],
+        }),
       ],
+    });
+    expect(ana.rows).toMatchObject([{ waiting: [{ from: "09:30", to: "10:10" }] }]);
+  });
+
+  it("leaves out a cancelled booking and keeps a no-show with its mark", () => {
+    const [ana] = model({
+      bookings: [booking({ cancelled: { by: "customer" } }), booking({ bookingId: 2, noShow: true })],
     });
     expect(ana.rows).toMatchObject([{ key: "booking-2", noShow: true }]);
   });
@@ -130,11 +148,7 @@ describe("printDayModel (Flowko U32a)", () => {
 
   it("marks who is away: no shift and no rows is one line, a booking outside the shift still prints", () => {
     const [off, outside, empty] = model({
-      columns: [
-        column({ shifts: [] }),
-        column({ memberId: 2, shifts: [] }),
-        column({ memberId: 3 }),
-      ],
+      columns: [column({ shifts: [] }), column({ memberId: 2, shifts: [] }), column({ memberId: 3 })],
       bookings: [booking({ memberId: 2 })],
     });
     expect(off).toMatchObject({ away: true, rows: [] });
@@ -145,7 +159,12 @@ describe("printDayModel (Flowko U32a)", () => {
 
   it("keeps the roster order of eight workers, a locked one and an unread Google calendar included", () => {
     const columns = [5, 3, 8, 1, 2, 7, 4, 6].map((memberId) =>
-      column({ memberId, displayName: `D${memberId}`, locked: memberId === 6, googleUnavailable: memberId === 3 })
+      column({
+        memberId,
+        displayName: `D${memberId}`,
+        locked: memberId === 6,
+        googleUnavailable: memberId === 3,
+      })
     );
     const workers = model({ columns, bookings: [booking({ memberId: 6, steps: null })] });
     expect(workers.map((w) => w.name)).toEqual(["D5", "D3", "D8", "D1", "D2", "D7", "D4", "D6"]);

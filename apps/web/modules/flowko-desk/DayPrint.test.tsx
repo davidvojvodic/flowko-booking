@@ -26,7 +26,9 @@ describe("DayPrint (Flowko U32a)", () => {
     expect(container).toBeEmptyDOMElement();
     const sheet = screen.getByTestId("desk-print");
     expect(sheet.parentElement).toBe(document.body);
-    expect(within(sheet).getByRole("heading", { name: "ponedeljek, 16. november 2026", hidden: true })).toBeInTheDocument();
+    expect(
+      within(sheet).getByRole("heading", { name: "ponedeljek, 16. november 2026", hidden: true })
+    ).toBeInTheDocument();
     expect(text(sheet)).toContain("Stanje 16. 11. 2026 ob 08:12.");
     expect(text(sheet)).toContain("List vsebuje osebne podatke strank.");
   });
@@ -68,11 +70,16 @@ describe("DayPrint (Flowko U32a)", () => {
         .map((r) => Array.from(r.querySelectorAll("td"), (c) => c.textContent));
     expect(rows(olga)).toEqual([["12:00–13:00", "Zasedeno"]]);
     expect(rows(ana)).toEqual([
-      ["09:00–10:40", "Marija Novak", "041 123 456", "Barvanječakanje 09:30–10:10", ""],
+      ["09:00–10:40", "Marija Novak", "041 123 456", "Barvanjestranka čaka 09:30–10:10", ""],
       ["14:00–15:00", "Odsotnost"],
     ]);
     expect(text(bor)).toContain("Google koledar ni dosegljiv");
     expect(ana.querySelectorAll("tr.empty")).toHaveLength(3);
+    // Flowko U36: the time never breaks in the middle, it moves to the next line as a whole.
+    expect(within(ana).getByText("09:30–10:10")).toHaveClass("time");
+    expect(text(screen.getByTestId("desk-print").querySelector("style") as HTMLElement)).toMatch(
+      /\.time \{[^}]*white-space: nowrap/
+    );
   });
 
   it("never prints an e-mail address or a cancelled booking", () => {

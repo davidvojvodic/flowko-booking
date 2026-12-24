@@ -121,7 +121,8 @@ export function laneLayout(
     if (list) list.push(i);
     else groups.set(root, [i]);
   }
-  const firstStart = (i: number) => (blocks[i].busy.length ? Math.min(...blocks[i].busy.map((b) => b.start)) : 0);
+  const firstStart = (i: number) =>
+    blocks[i].busy.length ? Math.min(...blocks[i].busy.map((b) => b.start)) : 0;
   const out = new Map<number, { lane: number; lanes: number }>();
   groups.forEach((members) => {
     const ordered = [...members].sort((a, b) => firstStart(a) - firstStart(b) || blocks[a].id - blocks[b].id);
@@ -281,6 +282,26 @@ export function columnBands(input: {
 export function stepSegments(booking: { start: Ms; end: Ms; steps: DeskStep[] | null }): DeskStep[] {
   if (booking.steps && booking.steps.length > 0) return booking.steps;
   return [{ kind: "busy", start: booking.start, end: booking.end, serviceName: "" }];
+}
+
+/**
+ * Flowko U36: the steps as the lines of „Potek termina“. A working step is named by its service and a waiting step reads
+ * the same whatever its service, so neighbours that would repeat the same words become one line.
+ */
+export function visitLines<S extends Pick<DeskStep, "kind" | "serviceName"> & { end: unknown }>(
+  steps: S[]
+): S[] {
+  const lines: S[] = [];
+  for (const step of steps) {
+    const last = lines[lines.length - 1];
+    const repeats =
+      last !== undefined &&
+      last.kind === step.kind &&
+      (step.kind === "processing" || last.serviceName === step.serviceName);
+    if (repeats) lines[lines.length - 1] = { ...last, end: step.end };
+    else lines.push(step);
+  }
+  return lines;
 }
 
 /** i18n key of the override-dialog text for one fit problem. */

@@ -10,12 +10,13 @@
 // false, so of the actions only „Naslednji termin“ shows. Flowko U32b: a copied booking's first history line is „Prepisano iz zvezka: …“; a customer
 // with a name only reads „Brez kontakta“. Flowko U32d: „Popravi podatke“ under the customer (CorrectCustomerPanel), only one
 // of the two panels open at a time; its history line names the corrected fields. Flowko U33: „Naslednji termin“ starts a new booking from this one, whatever
-// its state (also cancelled, ended or a no-show); a worker's own login gets it on her own bookings only. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
+// its state (also cancelled, ended or a no-show); a worker's own login gets it on her own bookings only. Flowko U36: „Potek termina“ (the steps in words) only when it has more than one line; a single one,
+// or an untrusted copy, would repeat the title and the time above it. E10.1: every name, time and reason interpolation passes RAW (React escapes once).
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 import dayjs from "@calcom/dayjs";
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
-import { formatHm } from "@calcom/lib/flowkoBusiness/desk";
+import { formatHm, visitLines } from "@calcom/lib/flowkoBusiness/desk";
 import { printPhone } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U32c
 import { localDateSchema, todayIn } from "@calcom/lib/flowkoBusiness/roster";
 import type { Ms } from "@calcom/lib/flowkoSalon";
@@ -135,9 +136,7 @@ export function BookingDetailsSheet(props: {
     panelTitleRef.current?.focus();
   }, [moveOpen]);
 
-  const steps = booking.steps ?? [
-    { kind: null, start: booking.start, end: booking.end, serviceName: booking.serviceNames.join(", ") },
-  ];
+  const lines = visitLines(booking.steps ?? []); // Flowko U36
   const history = historyLines(booking.actions, timeZone, t);
   const cancelledKey = cancelledLabelKey(booking);
   // Flowko U33: the desk's booking right (desk-view's canBook); the server checks it again.
@@ -202,22 +201,26 @@ export function BookingDetailsSheet(props: {
           )}
         </SheetHeader>
         <SheetBody className="flex flex-col gap-5">
-          <section className="flex flex-col gap-1">
-            <h3 className="text-emphasis text-sm font-semibold">{t("flowko_desk_steps")}</h3>
-            <ul className="text-default text-sm">
-              {steps.map((s) => (
-                <li key={s.start} data-testid="desk-details-step" className="tabular-nums">
-                  {[
-                    `${formatHm(ms(s.start), timeZone)}–${formatHm(ms(s.end), timeZone)}`,
-                    s.serviceName,
-                    s.kind ? t(`flowko_desk_step_${s.kind}`) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </li>
-              ))}
-            </ul>
-          </section>
+          {lines.length > 1 && (
+            <section className="flex flex-col gap-1">
+              <h3 className="text-emphasis text-sm font-semibold">{t("flowko_desk_steps")}</h3>
+              <ul className="text-default flex flex-col gap-1 text-sm">
+                {lines.map((line) => (
+                  <li
+                    key={line.start}
+                    data-testid="desk-details-step"
+                    className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3.5">
+                    <span className="tabular-nums">
+                      {formatHm(ms(line.start), timeZone)}–{formatHm(ms(line.end), timeZone)}
+                    </span>{" "}
+                    <span className="break-words">
+                      {line.kind === "processing" ? t("flowko_desk_step_processing") : line.serviceName}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="flex flex-col gap-1">
             <h3 className="text-emphasis text-sm font-semibold">{t("flowko_desk_customer")}</h3>

@@ -69,7 +69,12 @@ function RowCells(props: { row: PrintRow }) {
       <td>
         {row.services}
         {row.waiting.map((gap) => (
-          <div key={gap.from}>{t("flowko_desk_print_waiting", { from: gap.from, to: gap.to, ...RAW })}</div>
+          <div key={gap.from}>
+            {t("flowko_desk_print_waiting")}{" "}
+            <span className="time">
+              {gap.from}–{gap.to}
+            </span>
+          </div>
         ))}
       </td>
       <td />
