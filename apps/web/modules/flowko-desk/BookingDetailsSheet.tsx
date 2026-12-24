@@ -32,6 +32,7 @@ import { cancelledLabelKey, ms } from "./BookingBlock";
 import { CorrectCustomerPanel } from "./CorrectCustomerPanel"; // Flowko U32d
 import { useDeskContext } from "./DeskContext";
 import { FreeStartChips } from "./FreeStartChips";
+import { focusUnlessTaken } from "./focusUnlessTaken"; // Flowko U35
 import { useDeskWrites } from "./useDeskWrites";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
@@ -163,15 +164,16 @@ export function BookingDetailsSheet(props: {
     setBusy(false);
   };
 
-  const cancel = async () => {
-    setBusy(true);
-    const outcome = await writes.cancel({ bookingId: booking.bookingId, reason: reason.trim() || null });
-    setBusy(false);
-    if (outcome.kind === "done") {
-      setCancelOpen(false);
-      onClose();
-    }
-  };
+  const cancel = () =>
+    ctx.whileSaving(booking.bookingId, async () => {
+      setBusy(true);
+      const outcome = await writes.cancel({ bookingId: booking.bookingId, reason: reason.trim() || null });
+      setBusy(false);
+      if (outcome.kind === "done") {
+        setCancelOpen(false);
+        onClose();
+      }
+    });
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
@@ -179,7 +181,7 @@ export function BookingDetailsSheet(props: {
         aria-describedby={undefined}
         onCloseAutoFocus={() => {
           // Flowko U35: unless the next sheet („Naslednji termin“) has it already.
-          if (document.activeElement === document.body) props.returnFocusTo?.current?.focus();
+          focusUnlessTaken(props.returnFocusTo?.current);
         }}>
         <SheetHeader>
           <SheetTitle>{booking.title}</SheetTitle>

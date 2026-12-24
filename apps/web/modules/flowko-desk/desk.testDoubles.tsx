@@ -27,6 +27,8 @@ export const deskTrpc = {
   noShow: vi.fn(),
   correct: vi.fn(), // Flowko U32d
   invalidateDay: vi.fn(),
+  resetDay: vi.fn(), // Flowko U35
+  cachedDay: vi.fn(), // Flowko U35: the day's last answer, if any
   invalidateWeek: vi.fn(),
   invalidateCustomerVisits: vi.fn(), // Flowko U35
   // Flowko U28b (B3): free starts are refreshed after every desk write and before a dialog.
@@ -64,6 +66,7 @@ export function resetDeskTrpc() {
   deskTrpc.customersQuery.mockReturnValue({ data: undefined, isFetching: false });
   deskTrpc.customerVisitsQuery.mockReturnValue({ data: undefined, isFetching: false, error: null }); // Flowko U35
   deskTrpc.invalidateDay.mockResolvedValue(undefined);
+  deskTrpc.resetDay.mockResolvedValue(undefined); // Flowko U35
   deskTrpc.invalidateWeek.mockResolvedValue(undefined);
   deskTrpc.invalidateCustomerVisits.mockResolvedValue(undefined); // Flowko U35
   deskTrpc.invalidateFreeStarts.mockResolvedValue(undefined);
@@ -108,7 +111,12 @@ export const trpcModule = {
       viewer: {
         flowko: {
           bookings: {
-            day: { invalidate: deskTrpc.invalidateDay },
+            // Flowko U35: `reset`, `getData`
+            day: {
+              invalidate: deskTrpc.invalidateDay,
+              reset: deskTrpc.resetDay,
+              getData: deskTrpc.cachedDay,
+            },
             week: { invalidate: deskTrpc.invalidateWeek },
             customerVisits: { invalidate: deskTrpc.invalidateCustomerVisits }, // Flowko U35
             freeStarts: { invalidate: deskTrpc.invalidateFreeStarts, refetch: deskTrpc.refetchFreeStarts },
@@ -205,6 +213,7 @@ export function contextValue(over: Partial<DeskContextValue> = {}): DeskContextV
     setReenterFrom: vi.fn(),
     nextFrom: null, // Flowko U33
     setNextFrom: vi.fn(),
+    whileSaving: (_bookingId, save) => save(), // Flowko U35
     ...over,
   };
 }

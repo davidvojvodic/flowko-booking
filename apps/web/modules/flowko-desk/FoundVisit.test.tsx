@@ -16,6 +16,7 @@ import DeskView from "./desk-view";
 import {
   ANA,
   BOR,
+  DAN,
   DATE,
   NOW,
   OLGA,
@@ -121,10 +122,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 1000 } } });
   salon = [barvanje, beforeCut, cut];
   toast.mockReset();
-  dayServer.mockReset().mockImplementation(async (date) => {
-    vi.setSystemTime(Date.now() + 40); // An answer is always later than its question.
-    return dayOf(date);
-  });
+  dayServer.mockReset().mockImplementation(async (date) => dayOf(date));
   searchServer.mockReset().mockImplementation(async () => visitsOf());
   deskTrpc.dayQuery.mockImplementation((input: { date: string }, options: object) =>
     useQuery({
@@ -142,6 +140,10 @@ beforeEach(() => {
   );
   deskTrpc.invalidateDay.mockImplementation((input?: { date: string }) =>
     client.invalidateQueries({ queryKey: input ? ["day", input] : ["day"] })
+  );
+  deskTrpc.cachedDay.mockImplementation((input: { date: string }) => client.getQueryData(["day", input]));
+  deskTrpc.resetDay.mockImplementation((input: { date: string }) =>
+    client.resetQueries({ queryKey: ["day", input] })
   );
   deskTrpc.invalidateCustomerVisits.mockImplementation(() =>
     client.invalidateQueries({ queryKey: ["customerVisits"] })
@@ -236,7 +238,10 @@ describe("a tap on a visit", () => {
     });
     salon.push(earlier);
     const [customer] = visitsOf().customers;
-    searchServer.mockResolvedValue({ ...visitsOf(), customers: [{ ...customer, upcoming: [], pastCount: 1 }] });
+    searchServer.mockResolvedValue({
+      ...visitsOf(),
+      customers: [{ ...customer, upcoming: [], pastCount: 1 }],
+    });
     deskTrpc.pastVisits.mockResolvedValue({ visits: [visitOf(earlier)], olderCount: 0, next: null });
     renderDesk();
     await find(/^Pretekli termini \(1\)$/);
@@ -527,6 +532,18 @@ describe("the focus", () => {
     await act(async () => answer(dayOf(WEDNESDAY)));
     await waitFor(() => expect(workingParts(301)[0]).toHaveAccessibleName(drawn));
     expect(workingParts(301)[0]).toHaveFocus();
+  });
+
+  it("is not pulled to the appointment when another device changes it", async () => {
+    renderDesk();
+    await find(CUT);
+    await closeSheet("Moško striženje");
+    await waitFor(() => expect(workingParts(301)[0]).toHaveFocus());
+    (document.activeElement as HTMLElement).blur(); // A tap on an empty spot of the page.
+    salon = [barvanje, beforeCut, { ...cut, start: iso("16:00", WEDNESDAY), end: iso("16:30", WEDNESDAY) }];
+    await act(() => client.invalidateQueries({ queryKey: ["day"] }));
+    await waitFor(() => expect(workingParts(301)[0]).toHaveAccessibleName(/^16:00–16:30/));
+    expect(document.body).toHaveFocus();
   });
 
   it("stays in the sheet that „Naslednji termin“ opens", async () => {
@@ -861,21 +878,101 @@ describe("while an appointment is being moved", () => {
     expect(deskTrpc.move).not.toHaveBeenCalled();
   });
 
-  it("a move that is still being saved does not close the visit chosen meanwhile", async () => {
-    let saved: (answer: object) => void = () => undefined;
-    deskTrpc.move.mockReturnValue(new Promise((resolve) => (saved = resolve)));
-    renderDesk();
-    await find(CUT);
-    await openedSheet("Moško striženje");
+  const slowly = (write: typeof deskTrpc.move) => {
+    let answer: (value: object) => void = () => undefined;
+    write.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    return (value: object) => act(async () => answer(value));
+  };
+  const moveInSheet = () => {
     click("Prestavi");
     fireEvent.change(screen.getByLabelText("Čas"), { target: { value: "16:00" } });
     click("Potrdi prestavitev");
-    await closeSheet("Moško striženje");
+  };
+  const cancelInSheet = () => {
+    click("Odpovej termin");
+    const question = screen.getByRole("dialog", { name: "Odpovej termin" });
+    fireEvent.click(within(question).getByRole("button", { name: "Odpovej termin" }));
+  };
+  /** Escape until every sheet and question is closed. */
+  const closeAll = async () => {
+    while (screen.queryByRole("dialog")) {
+      await tick();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await tick();
+    }
+  };
+
+  it.each([
+    { name: "a move", asked: deskTrpc.move, write: moveInSheet },
+    { name: "a cancellation", asked: deskTrpc.cancel, write: cancelInSheet },
+  ])("$name that is still being saved does not close the visit chosen meanwhile", async ({
+    asked,
+    write,
+  }) => {
+    const saved = slowly(asked);
+    renderDesk();
+    await find(CUT);
+    await openedSheet("Moško striženje");
+    write();
+    await waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+    await closeAll();
     await find(BARVANJE);
     await openedSheet("Barvanje");
-    await act(async () => saved({ status: "moved" }));
+    await saved({ status: "done" });
     await tick();
     expect(screen.getByRole("dialog", { name: "Barvanje" })).toBeInTheDocument();
+  });
+
+  it("a move that is still being saved does not end the next one", async () => {
+    const saved = slowly(deskTrpc.move);
+    renderDesk();
+    await find(CUT);
+    await openedSheet("Moško striženje");
+    moveInSheet();
+    await waitFor(() => expect(deskTrpc.move).toHaveBeenCalledTimes(1));
+    await closeAll();
+    await find(BARVANJE);
+    await openedSheet("Barvanje");
+    click("Prestavi");
+    click("ali izberite čas na koledarju");
+    await waitFor(() => expect(banner()).not.toBeNull());
+    await saved({ status: "moved" });
+    await tick();
+    expect(banner()).toHaveTextContent("Kliknite nov čas v stolpcu: Ana");
+  });
+
+  it.each([
+    {
+      name: "on the calendar",
+      send: async () => {
+        click("Prestavi");
+        click("ali izberite čas na koledarju");
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        fireEvent.click(screen.getByTestId(`desk-column-${BOR}`), { clientY: 0 });
+      },
+    },
+    {
+      name: "in the sheet",
+      send: async () => {
+        moveInSheet();
+        await closeAll();
+      },
+    },
+  ])("a move sent $name before the search that needs a confirmation is not asked about any more", async (it) => {
+    const answered = slowly(deskTrpc.move);
+    renderDesk();
+    await find(CUT);
+    await openedSheet("Moško striženje");
+    await it.send();
+    await waitFor(() => expect(deskTrpc.move).toHaveBeenCalledTimes(1));
+    await find(BARVANJE);
+    await openedSheet("Barvanje");
+    const problems = [{ kind: "outside_shift", step: 0 }];
+    await answered({ status: "needs_confirm", problems, googleUnavailable: false });
+    await tick();
+    expect(screen.queryByRole("button", { name: "Vseeno shrani" })).toBeNull();
+    expect(screen.getAllByRole("dialog")).toEqual([screen.getByRole("dialog", { name: "Barvanje" })]);
+    expect(deskTrpc.move).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -948,11 +1045,7 @@ describe("the appointment was changed after it was found", () => {
   it("the day as it was read before the choice decides nothing", async () => {
     let answer: (day: DeskViewData) => void = () => undefined;
     const slowDay = () => dayServer.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    const answered = () =>
-      act(async () => {
-        vi.setSystemTime(Date.now() + 40);
-        answer(dayOf(WEDNESDAY));
-      });
+    const answered = () => act(async () => answer(dayOf(WEDNESDAY)));
     // It was not there then, but it is now.
     salon = [barvanje, beforeCut];
     renderDesk("?date=2026-11-18");
@@ -978,6 +1071,41 @@ describe("the appointment was changed after it was found", () => {
     expect(opener()).toHaveFocus();
   });
 
+  it("neither does its first read, still running since before the choice: the day is asked again", async () => {
+    const answers: Array<(day: DeskViewData) => void> = [];
+    dayServer.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const before = deskView({ bookings: [beforeCut] }, WEDNESDAY);
+    renderDesk("?date=2026-11-18");
+    await find(CUT);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[0](before));
+    await tick();
+    expect(messages()).toEqual([]);
+    await act(async () => answers[1](dayOf(WEDNESDAY)));
+    await openedSheet("Moško striženje");
+    expect(messages()).toEqual([]);
+  });
+
+  it.each([
+    { name: "back", hours: -1 },
+    { name: "forward", hours: 1 },
+  ])("the device's clock set $name meanwhile decides nothing either", async ({ hours }) => {
+    salon = [barvanje, beforeCut];
+    renderDesk("?date=2026-11-18");
+    await screen.findByTestId("desk-booking-302");
+    salon = [barvanje, beforeCut, cut];
+    let answer: (day: DeskViewData) => void = () => undefined;
+    dayServer.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    vi.setSystemTime(NOW.getTime() + hours * 3_600_000);
+    await find(CUT);
+    await tick();
+    expect(messages()).toEqual([]);
+    vi.setSystemTime(NOW);
+    change(tomorrow);
+    await act(async () => answer(dayOf(WEDNESDAY)));
+    await waitFor(() => expect(messages()).toEqual([GONE]));
+  });
+
   it("another time on the same day with the same worker: it opens there", async () => {
     renderDesk();
     await findChanged(() =>
@@ -988,21 +1116,81 @@ describe("the appointment was changed after it was found", () => {
     expect(messages()).toEqual([]);
   });
 
-  it("the user's own move to another day is no such change", async () => {
-    deskTrpc.move.mockImplementation(async () => {
-      toAnotherDay();
-      return { status: "moved" };
+  // The server saves, and answers only after the mail and Google: a refresh between the two shows the day as changed.
+  describe("the user's own change, the calendar read again before the server has answered", () => {
+    const button = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const fill = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const noted = {
+      memberId: DAN,
+      start: iso("13:00", WEDNESDAY),
+      end: iso("13:30", WEDNESDAY),
+      mayReenter: false,
+    };
+
+    it.each([
+      {
+        name: "a move to another day",
+        found: cut,
+        asked: deskTrpc.move,
+        saved: toAnotherDay,
+        write: () => {
+          button("Prestavi");
+          fill("Datum", "2026-11-19");
+          fill("Čas", "13:00");
+          button("Potrdi prestavitev");
+        },
+        said: "Termin je prestavljen.",
+      },
+      {
+        name: "a hand-over to another worker",
+        found: cut,
+        asked: deskTrpc.cancel,
+        saved: toAnotherWorker,
+        write: () => {
+          deskTrpc.create.mockResolvedValue({ status: "created", bookingId: 305, uid: "u" });
+          button("Prestavi k drugemu delavcu");
+          fill("Delavec", String(ANA));
+          button("Shrani");
+        },
+        said: "Termin je prestavljen k: Ana",
+      },
+      {
+        // The calendar has no column for them once nothing is booked there, so a cancelled one is not on it.
+        name: "a cancellation at a locked worker",
+        found: { ...cut, ...noted },
+        asked: deskTrpc.cancel,
+        saved: () => change(),
+        write: () => {
+          button("Odpovej termin");
+          const question = within(screen.getByRole("dialog", { name: "Odpovej termin" }));
+          fireEvent.click(question.getByRole("button", { name: "Odpovej termin" }));
+        },
+        said: "Termin je odpovedan.",
+      },
+    ])("$name: the day stays, and only the change itself is reported", async (own) => {
+      let answer: (value: object) => void = () => undefined;
+      own.asked.mockImplementation(() => {
+        own.saved();
+        return new Promise((resolve) => (answer = resolve));
+      });
+      salon = [barvanje, beforeCut, own.found];
+      renderDesk();
+      await find(CUT);
+      await openedSheet("Moško striženje");
+      own.write();
+      await waitFor(() => expect(own.asked).toHaveBeenCalledTimes(1));
+      await act(() => client.invalidateQueries({ queryKey: ["day"] }));
+      await waitFor(() => expect(screen.queryByTestId("desk-booking-301")).toBeNull());
+      await tick();
+      expect(messages()).toEqual([]);
+      expect(screen.getByTestId("desk-booking-302")).toBeInTheDocument();
+      await act(async () => answer({ status: "done" }));
+      await waitFor(() => expect(messages()).toEqual([own.said]));
+      await tick();
+      expect(messages()).toEqual([own.said]);
+      expect(screen.queryByRole("dialog")).toBeNull();
     });
-    renderDesk();
-    await find(CUT);
-    await openedSheet("Moško striženje");
-    fireEvent.click(screen.getByRole("button", { name: "Prestavi" }));
-    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2026-11-19" } });
-    fireEvent.change(screen.getByLabelText("Čas"), { target: { value: "13:00" } });
-    fireEvent.click(screen.getByRole("button", { name: "Potrdi prestavitev" }));
-    await waitFor(() => expect(screen.queryByTestId("desk-booking-301")).toBeNull());
-    await tick();
-    expect(messages()).toEqual(["Termin je prestavljen."]);
   });
 
   describe("the day cannot be loaded", () => {
@@ -1035,10 +1223,7 @@ describe("the appointment was changed after it was found", () => {
       await findChanged(toAnotherDay);
       await failed();
       expect(messages()).toEqual([]);
-      dayServer.mockImplementation(async (date) => {
-        vi.setSystemTime(Date.now() + 40);
-        return dayOf(date);
-      });
+      dayServer.mockImplementation(async (date) => dayOf(date));
       retry();
       await waitFor(() => expect(messages()).toEqual([GONE]));
       expect(await screen.findByTestId("desk-booking-302")).toBeInTheDocument();

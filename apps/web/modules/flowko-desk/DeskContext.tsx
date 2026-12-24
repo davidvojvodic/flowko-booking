@@ -8,6 +8,7 @@ import type { DeskBooking, DeskView } from "@calcom/features/flowkoBusiness/desk
 import type { DeskBookTarget } from "./WorkerColumn";
 import type { DeskActorState } from "./useDeskActor";
 import type { MoveModeState } from "./useMoveMode";
+import type { WhileSaving } from "./useSavingBooking"; // Flowko U35
 
 export type DeskContextValue = {
   /** Business-local "YYYY-MM-DD" of the shown day. */
@@ -32,6 +33,8 @@ export type DeskContextValue = {
   /** Flowko U33: „Naslednji termin“ opens the booking sheet for a new booking started from this one. Null when closed. */
   nextFrom: DeskBooking | null;
   setNextFrom: (booking: DeskBooking | null) => void;
+  /** Flowko U35: runs a change of this appointment (useSavingBooking). */
+  whileSaving: WhileSaving;
 };
 
 export const DeskContext = createContext<DeskContextValue | null>(null);

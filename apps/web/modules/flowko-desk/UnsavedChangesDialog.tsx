@@ -9,6 +9,8 @@ import { useRef } from "react";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { ConfirmationContent, Dialog, DialogContent } from "@calcom/ui/components/dialog";
 
+import { focusUnlessTaken } from "./focusUnlessTaken"; // Flowko U35
+
 export function UnsavedChangesDialog(props: {
   open: boolean;
   onStay: () => void;
@@ -34,8 +36,7 @@ export function UnsavedChangesDialog(props: {
         onCloseAutoFocus={(event) => {
           // Flowko U35
           event.preventDefault();
-          if (document.activeElement !== document.body) return;
-          if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus();
+          if (cameFrom.current instanceof HTMLElement) focusUnlessTaken(cameFrom.current);
         }}>
         <ConfirmationContent
           variety="warning"

@@ -87,14 +87,13 @@ export function DayGrid(props: {
     // Then the page on a phone, and the grid sideways.
     block.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [found, foundStart]);
-  // Flowko U35: moved or cancelled, it is drawn as a new button; the focus must not go with the old one.
-  const drawn = useRef<{ found: FoundBooking; block: HTMLButtonElement } | null>(null);
+  // Flowko U35: moved or cancelled, it is drawn as a new button; the focus must not go with the old one. No dependency
+  // list: whether it is a new one is known only after each drawing.
+  const block = found?.ref.current ?? null;
+  const hadFocus = block !== null && block === document.activeElement;
   useLayoutEffect(() => {
-    const before = drawn.current;
-    const block = found?.ref.current;
-    drawn.current = found && block ? { found, block } : null;
-    if (!block || before?.found !== found || before?.block === block) return;
-    if (document.activeElement === document.body) block.focus({ preventScroll: true });
+    const drawn = found?.ref.current;
+    if (hadFocus && drawn !== block) drawn?.focus({ preventScroll: true });
   });
 
   const columns = dayData.columns.filter(
