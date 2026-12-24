@@ -48,8 +48,13 @@ export function WhoInfo(props: { calEvent: CalendarEvent; t: TFunction }) {
             <PersonInfo
               key={attendee.id || attendee.name}
               name={attendee.name}
-              // Flowko U39: the first one booked, the others were added; other languages keep their word for a guest
-              role={index === 0 ? t("flowko_mail_customer", { defaultValue: t("guest") }) : t("guest")}
+              // Flowko U39: the first one booked, the others were added (with seats everybody booked); other languages
+              // keep their word for a guest
+              role={
+                index === 0 || props.calEvent.seatsPerTimeSlot
+                  ? t("flowko_mail_customer", { defaultValue: t("guest") })
+                  : t("guest")
+              }
               email={attendee.email}
               phoneNumber={attendee.phoneNumber ?? undefined}
             />

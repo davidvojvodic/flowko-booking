@@ -1,3 +1,4 @@
+import { getTranslation } from "@calcom/i18n/server";
 import { describe, expect, it } from "vitest";
 
 import en from "./en/common.json";
@@ -21,7 +22,8 @@ const SL: Record<string, string> = {
   booker_event_not_found: "Storitve, ki jo želite rezervirati, nismo našli.",
   timeslot_missing_description: "Za rezervacijo izberite termin.",
   booking_time_out_of_bounds_error: "Te storitve v tem času ni mogoče rezervirati. Izberite drug termin.",
-  booker_upcoming_limit_reached: "Dosegli ste največje dovoljeno število prihajajočih rezervacij ({{count}}).",
+  booker_upcoming_limit_reached:
+    "Dosegli ste največje dovoljeno število prihajajočih rezervacij ({{count}}).",
   your_event_has_been_scheduled: "Termin je rezerviran",
   event_has_been_rescheduled: "Termin je prestavljen",
   event_request_cancelled: "Termin je odpovedan",
@@ -34,7 +36,8 @@ const SL: Record<string, string> = {
   location_changed_event_type_subject: "Sprememba lokacije: {{eventType}} ({{name}}), {{date}}",
   requested_to_reschedule_subject_attendee: "Izberite nov termin: {{eventType}}",
   request_reschedule_booking: "Izberite nov termin",
-  request_reschedule_subtitle: "Vaš prejšnji termin je odpovedan. {{organizer}} vas prosi, da izberete nov termin.",
+  request_reschedule_subtitle:
+    "Vaš prejšnji termin je odpovedan. {{organizer}} vas prosi, da izberete nov termin.",
   new_event_scheduled: "Nova rezervacija",
   event_awaiting_approval: "Rezervacija čaka na vašo potrditev",
   event_still_awaiting_approval: "Rezervacija še vedno čaka na vašo potrditev",
@@ -58,7 +61,22 @@ describe("the texts a customer sees", () => {
 
   it("each text takes only values that the English one has too", () => {
     const values = (text: string) => [...text.matchAll(/{{(\w+)}}/g)].map((m) => m[1]);
-    for (const key of Object.keys(SL)) expect(values(english[key] ?? "")).toEqual(expect.arrayContaining(values(SL[key])));
+    for (const key of Object.keys(SL))
+      expect(values(english[key] ?? "")).toEqual(expect.arrayContaining(values(SL[key])));
+  });
+
+  it("the notes field has no typing hint, not even the English one", async () => {
+    expect(slovene.share_additional_notes).toBe("");
+    expect((await getTranslation("sl", "common"))("share_additional_notes")).toBe("");
+  });
+
+  it.each([
+    ["sl", "Rezervacija je zavrnjena"],
+    ["de", "Termin abgelehnt"],
+    ["en", "Booking rejected"],
+  ])("a declined booking in %s", async (locale, text) => {
+    const t = await getTranslation(locale, "common");
+    expect(t("flowko_booking_declined", { defaultValue: t("booking_rejected") })).toBe(text);
   });
 
   it("a guest the customer adds stays a guest", () => {
@@ -67,7 +85,8 @@ describe("the texts a customer sees", () => {
 
   // Without our own text the app takes the older one, so a German page never shows an English word.
   it("our two own texts are only Slovene", () => {
-    for (const key of ["flowko_booking_declined", "flowko_mail_customer"]) expect(english[key]).toBeUndefined();
+    for (const key of ["flowko_booking_declined", "flowko_mail_customer"])
+      expect(english[key]).toBeUndefined();
     for (const key of ["booking_rejected", "guest"]) expect(english[key]).toBeDefined();
   });
 });

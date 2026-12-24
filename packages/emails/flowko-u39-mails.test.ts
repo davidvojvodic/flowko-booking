@@ -52,8 +52,17 @@ describe("mails of a visit (U39)", () => {
     expect(body).toContain("Bor Kos - Gost");
   });
 
+  it("a group visit: everybody booked", async () => {
+    const { body } = await read(new OrganizerScheduledEmail({ calEvent: { ...evt, seatsPerTimeSlot: 5 } }));
+    expect(body).toContain("Ana Novak - Stranka");
+    expect(body).toContain("Bor Kos - Stranka");
+  });
+
   it("another language keeps its own word", async () => {
-    const german = { ...customer, language: { translate: await getTranslation("de", "common"), locale: "de" } };
+    const german = {
+      ...customer,
+      language: { translate: await getTranslation("de", "common"), locale: "de" },
+    };
     const { body } = await read(new AttendeeScheduledEmail({ ...evt, attendees: [german] }, german));
     expect(body).toContain("Ana Novak - Gast");
   });

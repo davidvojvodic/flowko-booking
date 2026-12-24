@@ -226,7 +226,7 @@
   "additional_notes": "Dodatne opombe",
   "booking_fail": "Termina ni bilo mogoče rezervirati.",
   "reschedule_fail": "Termina ni bilo mogoče prestaviti.",
-  "share_additional_notes": "Napišite vse, kar bo pomagalo pri pripravi na najin sestanek.",
+  "share_additional_notes": "",
   "booking_confirmation": "Potrdite {{eventTypeTitle}} z {{profileName}}",
   "booking_reschedule_confirmation": "Prestavite {{eventTypeTitle}} z {{profileName}}",
   "in_person_meeting": "Sestanek v živo",
