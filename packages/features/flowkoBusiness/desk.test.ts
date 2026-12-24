@@ -432,7 +432,7 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
       status: BookingStatus.ACCEPTED,
       start: iso("09:00"),
       end: iso("10:40"),
-      title: "Barvanje med Ana in Marija Novak",
+      title: "Barvanje (Ana, Marija Novak)",
       customer: { name: "Marija Novak", phone: "+38641123456", email: "marija@example.com" },
       serviceNames: ["Barvanje"],
       serviceIds: [f.services.colouring],

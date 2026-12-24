@@ -59,7 +59,7 @@ vi.mock("@calcom/web/components/booking/CancelBooking", () => ({
 
 const BOOKER_EMAIL = "booker@example.com";
 const BUSINESS_NAME = "Salon Lepota";
-const STORED_TITLE = "Barvanje med Ana in Marija Novak";
+const STORED_TITLE = "Barvanje (Ana, Marija Novak)";
 
 const baseProps = {
   eventType: {

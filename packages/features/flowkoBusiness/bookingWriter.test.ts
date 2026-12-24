@@ -258,7 +258,7 @@ describe("createBusinessBooking: the booking (W1)", () => {
       userId: f.users.ana,
       eventTypeId: mirror?.eventTypeId,
       status: BookingStatus.ACCEPTED,
-      title: "Barvanje med Ana in Marija Novak",
+      title: "Barvanje (Ana, Marija Novak)",
       userPrimaryEmail: ana?.email,
       startTime: at("09:00"),
       endTime: at("10:40"),
@@ -342,7 +342,7 @@ describe("createBusinessBooking: the booking (W1)", () => {
       create(f.users.olga, { serviceIds: [f.services.colouring, f.services.mens] })
     );
     const booking = await prismock.booking.findUnique({ where: { id: bookingId } });
-    expect(booking?.title).toBe("Barvanje + Moško striženje med Ana in Marija Novak");
+    expect(booking?.title).toBe("Barvanje + Moško striženje (Ana, Marija Novak)");
     expect(booking?.endTime).toEqual(at("11:10"));
     const steps = await stepsOf(bookingId);
     expect(steps).toHaveLength(4);
@@ -581,7 +581,7 @@ describe("createBusinessBooking: mails after commit", () => {
     expect(evt.type).toBe("Salon A");
     expect(evt.title).toBe(booking?.title);
     const attendee = evt.attendees[0];
-    expect(getBookerEventTitle(evt, attendee, titleSource)).toBe("Barvanje med Ana in Marija Novak");
+    expect(getBookerEventTitle(evt, attendee, titleSource)).toBe("Barvanje (Ana, Marija Novak)");
 
     // INTEGRATION_TEST_MODE collects every payload before the transport.
     const mails = (globalThis.testEmails ?? []) as unknown as Array<{ to: string; subject: string }>;

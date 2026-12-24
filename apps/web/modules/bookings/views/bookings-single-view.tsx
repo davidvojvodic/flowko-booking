@@ -317,7 +317,7 @@ export default function Success(props: PageProps & { isEmbed?: boolean }) {
   const isRoundRobin = eventType.schedulingType === SchedulingType.ROUND_ROBIN;
 
   // Flowko U27: a business booking (on a hidden mirror event type) keeps the title it was stored with, e.g.
-  // "Barvanje med Ana in Marija Novak"; the mirror's "{Event type title}" template would show the business name.
+  // "Barvanje (Ana, Marija Novak)"; the mirror's "{Event type title}" template would show the business name.
   // Like the round-robin branch below, it falls back to the built name when the title is not a string.
   const eventName =
     eventType.metadata?.flowkoMirror === true && typeof bookingInfo.title === "string"

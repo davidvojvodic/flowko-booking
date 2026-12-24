@@ -606,7 +606,7 @@ describe("moveBusinessBooking (W9)", () => {
       rescheduled: false,
       fromReschedule: "earlier-uid",
       rescheduledBy: "earlier@example.com",
-      title: "Barvanje med Ana in Marija Novak",
+      title: "Barvanje (Ana, Marija Novak)",
     });
     expect(await stepTimes(f.ana.bookingId)).toEqual([
       [0, "busy", at("09:15"), at("09:45"), f.services.colouring, "Barvanje"],
