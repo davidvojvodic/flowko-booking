@@ -75,4 +75,7 @@ async function publicHandler(req: NextApiRequest & RequestMeta) {
   return createdBookings.map((booking) => toPublicBookingResponse(booking, bookerSubmittedEmails));
 }
 
+// Flowko U38: anybody may call this route; a real booking is a few kB (Next allows 1 MB).
+export const config = { api: { bodyParser: { sizeLimit: "64kb" } } };
+
 export default defaultResponder(publicHandler);
