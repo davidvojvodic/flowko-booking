@@ -10,6 +10,7 @@ import type {
   PastVisits,
   PastVisitsCursor,
 } from "@calcom/features/flowkoBusiness/customerVisits";
+import { PAST_VISITS_PAGE } from "@calcom/lib/flowkoBusiness/customerSearch";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
@@ -20,8 +21,6 @@ import { PAST_VISITS_KEY } from "./useDeskData";
 
 const LINK =
   "text-brand-default flex min-h-11 items-center gap-1.5 px-3 text-sm font-medium underline-offset-2 hover:underline";
-/** The most visits in one answer. */
-const PAGE = 5;
 
 export function CustomerPastVisits(props: {
   customer: CustomerEntry;
@@ -65,13 +64,18 @@ export function CustomerPastVisits(props: {
     listRef.current?.querySelectorAll("button")[focusAt.current]?.focus();
     focusAt.current = null;
   }, [past.data]);
-  const loadOlder = () => {
+  // How the last request for older ones failed, to tell it from a failure to read the shown ones again.
+  const olderError = useRef<Error | null>(null);
+  const loadOlder = async () => {
     if (past.isFetchingNextPage) return;
     focusAt.current = visits.length;
-    void past.fetchNextPage();
+    olderError.current = (await past.fetchNextPage()).error;
   };
   const tryAgain = () => {
-    if (past.hasNextPage) return loadOlder();
+    if (past.error === olderError.current) {
+      void loadOlder();
+      return;
+    }
     lineRef.current?.focus();
     void past.refetch();
   };
@@ -112,7 +116,7 @@ export function CustomerPastVisits(props: {
             <button
               type="button"
               className={classNames(LINK, past.isFetchingNextPage && "opacity-60")}
-              onClick={loadOlder}>
+              onClick={() => void loadOlder()}>
               {t("flowko_desk_search_older", { number: olderCount })}
             </button>
           )}
@@ -126,13 +130,13 @@ export function CustomerPastVisits(props: {
 function PastSkeleton({ count }: { count: number }) {
   return (
     <div aria-hidden="true">
-      {Array.from({ length: Math.min(count, PAGE) }, (_, i) => (
+      {Array.from({ length: Math.min(count, PAST_VISITS_PAGE) }, (_, i) => (
         <div key={i} className="flex h-12 flex-col justify-center gap-2 px-3">
           <SkeletonText className="h-3 w-52" />
           <SkeletonText className="h-3 w-28" />
         </div>
       ))}
-      {count > PAGE && <div className="h-11" />}
+      {count > PAST_VISITS_PAGE && <div className="h-11" />}
     </div>
   );
 }

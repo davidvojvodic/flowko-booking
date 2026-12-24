@@ -7,6 +7,7 @@
 import {
   type CustomerSearch,
   foldName,
+  PAST_VISITS_PAGE,
   parseCustomerSearch,
 } from "@calcom/lib/flowkoBusiness/customerSearch";
 import { escapeLikeValue } from "@calcom/lib/flowkoBusiness/desk";
@@ -20,7 +21,6 @@ import { businessTimeZone, type MemberRow, membersOf, organizerOf } from "./desk
 import { FlowkoBusinessError } from "./errors";
 
 const MAX_CUSTOMERS = 8;
-const PAST_PAGE = 5;
 /** Postgres refuses a question with too many values, so a longer list of ids is asked for by the text again. */
 const MAX_IDS = 10_000;
 
@@ -61,7 +61,7 @@ export type CustomerVisits = {
  */
 export type PastVisitsCursor = { start: string; bookingId: number; endedBy: string };
 export type PastVisits = {
-  /** At most 5, newest first. */
+  /** At most PAST_VISITS_PAGE, newest first. */
   visits: CustomerVisit[];
   /** How many older ones follow. */
   olderCount: number;
@@ -92,9 +92,9 @@ type Found = { customers: Customer[]; hasMore: boolean };
  * `_`, which Prisma does not escape, so the answer holds every match and a few others: `matchesExactly` decides.
  */
 function attendeeFilter(search: CustomerSearch): Prisma.AttendeeWhereInput {
-  if ("digits" in search) {
+  if ("phonePart" in search) {
     // NOT/OR as in findCustomers: prismock would run `contains` on a null phone.
-    return { NOT: { OR: [{ phoneNumber: null }, { NOT: { phoneNumber: { contains: search.digits } } }] } };
+    return { NOT: { OR: [{ phoneNumber: null }, { NOT: { phoneNumber: { contains: search.phonePart } } }] } };
   }
   return {
     AND: search.words.map((word) => ({
@@ -104,7 +104,7 @@ function attendeeFilter(search: CustomerSearch): Prisma.AttendeeWhereInput {
 }
 
 function matchesExactly(search: CustomerSearch, name: string): boolean {
-  if ("digits" in search) return true;
+  if ("phonePart" in search) return true;
   const folded = foldName(name);
   return search.words.every((word) => folded.includes(word));
 }
@@ -231,9 +231,10 @@ async function calendarOf(db: FlowkoDb, access: BusinessAccess) {
     membersOf(db, businessId),
     db.flowkoWorkerMirror.findMany({ where: { businessId }, select: { eventTypeId: true, memberId: true } }),
   ]);
+  const byId = new Map(members.map((m) => [m.memberId, m]));
   const workers = new Map<number, MemberRow>();
   for (const { eventTypeId, memberId } of mirrors) {
-    const worker = members.find((m) => m.memberId === memberId);
+    const worker = byId.get(memberId);
     if (worker) workers.set(eventTypeId, worker);
   }
   const ofBusiness = { eventTypeId: { in: Array.from(workers.keys()) } };
@@ -283,16 +284,18 @@ async function toVisits(db: FlowkoDb, appointments: Appointment[]): Promise<Map<
     select: { bookingId: true, serviceName: true },
     orderBy: [{ bookingId: "asc" }, { index: "asc" }],
   });
+  // A service with a waiting time has several steps and is named once.
+  const services = new Map<number, Set<string>>(appointments.map(({ id }) => [id, new Set()]));
+  for (const step of steps) services.get(step.bookingId)?.add(step.serviceName);
   const visits = new Map<number, CustomerVisit>();
   for (const { id, start, end, worker } of appointments) {
-    const services = steps.filter((s) => s.bookingId === id).map((s) => s.serviceName);
     visits.set(id, {
       bookingId: id,
       start: start.toISOString(),
       end: end.toISOString(),
       memberId: worker.memberId,
       workerName: worker.displayName,
-      serviceNames: Array.from(new Set(services)),
+      serviceNames: Array.from(services.get(id) ?? []),
     });
   }
   return visits;
@@ -354,7 +357,7 @@ export async function findPastVisits(
 
   const asked = toMatch(bookingId, attendee);
   const search: CustomerSearch = asked.phone
-    ? { digits: asked.phone }
+    ? { phonePart: asked.phone }
     : { words: foldName(asked.name).split(/\s+/) };
   const found = await findMatches(db, ofBusiness, search);
   const matches = found.find(([match]) => customerKey(match) === customerKey(asked)) ?? [];
@@ -364,7 +367,7 @@ export async function findPastVisits(
 
   const shownLast = after && { id: after.bookingId, start: new Date(after.start) };
   const older = shownLast ? past.filter((visit) => newestFirst(shownLast, visit) < 0) : past;
-  const page = older.slice(0, PAST_PAGE);
+  const page = older.slice(0, PAST_VISITS_PAGE);
   const olderCount = older.length - page.length;
   const last = page[page.length - 1];
   return {

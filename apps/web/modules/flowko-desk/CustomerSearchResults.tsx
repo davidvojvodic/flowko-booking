@@ -73,12 +73,7 @@ export function CustomerSearchResults(props: { typed: string; query: string; onC
           aria-label={t("flowko_desk_search_results")}
           className={classNames(LIST, "transition-opacity", busy && "opacity-60")}>
           {found.customers.map((c) => (
-            <Customer
-              key={`${c.name}|${c.phone ?? ""}|${c.email ?? ""}`}
-              customer={c}
-              clock={found}
-              onChoose={props.onChoose}
-            />
+            <Customer key={c.bookingId} customer={c} clock={found} onChoose={props.onChoose} />
           ))}
         </ul>
       )}
@@ -147,7 +142,10 @@ function Visit(props: { visit: CustomerVisit; clock: Clock; onChoose: OnChoose; 
             className={classNames(
               "block tabular-nums",
               props.past ? "text-default" : "text-emphasis font-medium"
-            )}>{`${day} · ${time}`}</span>
+            )}>
+            {`${day} · `}
+            <span className="whitespace-nowrap">{time}</span>
+          </span>
           <span className="text-subtle block break-words">
             {[visit.workerName, services].filter(Boolean).join(" · ")}
           </span>
