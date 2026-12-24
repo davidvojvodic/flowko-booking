@@ -62,13 +62,17 @@ export function deskPickerLocale(language: string | undefined): Locale {
   return (language ?? "sl").startsWith("sl") ? sl : enUS;
 }
 
-// Flowko U32a: exported for the printed day's heading.
-export function formatDateLabel(date: string, language: string, show = { year: true }): string {
+// Flowko U32a: exported for the printed day's heading. Flowko U35: `hide` for the shorter dates of the search.
+export function formatDateLabel(
+  date: string,
+  language: string,
+  hide: { weekday?: boolean; year?: boolean } = {}
+): string {
   return new Intl.DateTimeFormat(language, {
-    weekday: "long",
+    weekday: hide.weekday ? undefined : "long",
     day: "numeric",
     month: "long",
-    year: show.year ? "numeric" : undefined, // Flowko U35
+    year: hide.year ? undefined : "numeric",
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
 }

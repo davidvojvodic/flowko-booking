@@ -141,7 +141,7 @@ function Visit({ visit, clock, onChoose }: { visit: CustomerVisit; clock: Clock;
   );
 }
 
-/** „jutri, torek, 17. november“; the year only when it is not the current one. */
+/** „torek, 24. november“ but „jutri, 17. november“; the year only when it is not the current one. */
 function visitDay(
   start: string,
   clock: Clock,
@@ -150,10 +150,12 @@ function visitDay(
 ): string {
   const today = todayIn(clock.timeZone, new Date(clock.now));
   const date = todayIn(clock.timeZone, new Date(start));
-  const label = formatDateLabel(date, language, { year: date.slice(0, 4) !== today.slice(0, 4) });
-  if (date === today) return t("flowko_desk_search_today", { date: label });
-  if (date === addDays(today, 1)) return t("flowko_desk_search_tomorrow", { date: label });
-  return label;
+  const near = date === today ? "today" : date === addDays(today, 1) ? "tomorrow" : null;
+  const label = formatDateLabel(date, language, {
+    weekday: near !== null,
+    year: date.slice(0, 4) === today.slice(0, 4),
+  });
+  return near ? t(`flowko_desk_search_${near}`, { date: label }) : label;
 }
 
 export function CustomerSearchSkeleton() {

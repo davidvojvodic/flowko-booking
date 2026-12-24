@@ -304,7 +304,7 @@ describe("the list", () => {
     expect(headings.map((h) => h.textContent)).toEqual(["Marija Novak", "Luka Novak"]);
     const marija = cardOf("Marija Novak");
     expect(marija.getByText("041 123 456")).toBeInTheDocument();
-    expect(marija.getByText("jutri, torek, 17. november · 10:30–12:15")).toBeInTheDocument();
+    expect(marija.getByText("jutri, 17. november · 10:30–12:15")).toBeInTheDocument();
     expect(marija.getByText("Ana · Barvanje")).toBeInTheDocument();
     // Another year is written out.
     expect(marija.getByText("torek, 19. januar 2027 · 09:00–09:45")).toBeInTheDocument();
@@ -319,7 +319,7 @@ describe("the list", () => {
     server.mockResolvedValue({ ...found([MARIJA]), now: "2026-11-16T23:30:00.000Z" });
     renderDesk();
     await search("marija");
-    expect(cardOf("Marija Novak").getByText("danes, torek, 17. november · 10:30–12:15")).toBeInTheDocument();
+    expect(cardOf("Marija Novak").getByText("danes, 17. november · 10:30–12:15")).toBeInTheDocument();
   });
 
   it("without a phone the e-mail stands there; with neither, the note about different people", async () => {
@@ -357,7 +357,7 @@ describe("the list", () => {
     expect(said).toHaveTextContent(/^Najdene stranke: 2$/);
     const visits = within(cardOf("Marija Novak").getByRole("list", { name: "Prihajajoči termini" }));
     expect(visits.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
-      "jutri, torek, 17. november, 10:30–12:15, Ana, Barvanje",
+      "jutri, 17. november, 10:30–12:15, Ana, Barvanje",
       "torek, 19. januar 2027, 09:00–09:45, Bor, Moško striženje, Fen",
     ]);
     server.mockResolvedValueOnce(found([MARIJA], true));
@@ -375,7 +375,7 @@ describe("the list", () => {
     renderDesk();
     await search("ana");
     expect(
-      cardOf("Ana & Maja O'Hara").getByText("danes, ponedeljek, 16. november · 09:00–09:30")
+      cardOf("Ana & Maja O'Hara").getByText("danes, 16. november · 09:00–09:30")
     ).toBeTruthy();
   });
 
@@ -386,6 +386,6 @@ describe("the list", () => {
     fireEvent.click(screen.getByRole("button", { name: "Find a customer" }));
     const dialog = within(screen.getByRole("dialog", { name: "Find a customer" }));
     fireEvent.change(dialog.getByRole("textbox", { name: "Name or phone" }), { target: { value: "marija" } });
-    expect(await dialog.findByText("tomorrow, Tuesday, November 17 · 10:30–12:15")).toBeInTheDocument();
+    expect(await dialog.findByText("tomorrow, November 17 · 10:30–12:15")).toBeInTheDocument();
   });
 });
