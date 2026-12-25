@@ -53,6 +53,12 @@ describe("BookEventForm getError", () => {
     );
   });
 
+  it("says a sentence, not the code, when the visit can only be booked through the business (Flowko U40)", () => {
+    const error = new HttpError({ statusCode: 400, message: "flowko_business_booking" });
+
+    expect(renderError(error)).toBe("t(error_booking_event)");
+  });
+
   it("keeps the fallback when the error has no message", () => {
     expect(renderError({})).toBe("t(can_you_try_again)");
   });
