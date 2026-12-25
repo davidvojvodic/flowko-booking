@@ -14,6 +14,7 @@ import { Button } from "@calcom/ui/components/button";
 import { EmptyScreen } from "@calcom/ui/components/empty-screen";
 import { ShellSubHeading } from "@calcom/ui/components/layout";
 import { showToast } from "@calcom/ui/components/toast";
+import { useFlowkoHidesCalScreens } from "@calcom/web/lib/flowko/useFlowkoHidesCalScreens"; // Flowko U40
 import AppListCardWebWrapper from "@calcom/web/modules/apps/components/AppListCardWebWrapper";
 import { removeAppErrorMessage } from "@calcom/web/modules/apps/components/removeAppErrorMessage";
 import { SkeletonLoader } from "@calcom/web/modules/apps/components/SkeletonLoader";
@@ -40,6 +41,7 @@ const IntegrationsContainer = ({
 }: IntegrationsContainerProps): JSX.Element => {
   const { t } = useLocale();
   const utils = trpc.useUtils();
+  const hidesCalScreens = useFlowkoHidesCalScreens(); // Flowko U40
   const query = trpc.viewer.apps.integrations.useQuery({
     variant,
     exclude,
@@ -168,6 +170,7 @@ const IntegrationsContainer = ({
               handleConnectDisconnectIntegrationMenuToggle={handleConnectDisconnectIntegrationMenuToggle}
               handleBulkEditDialogToggle={handleBulkEditDialogToggle}
               AppListCardComponent={AppListCardWebWrapper}
+              offersEventTypes={!hidesCalScreens} // Flowko U40
             />
           </div>
         );

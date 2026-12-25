@@ -56,6 +56,7 @@ vi.mock("@calcom/trpc/react", () => {
     trpc: {
       useUtils: () => utils,
       viewer: {
+        flowko: { business: { me: { useQuery: () => ({ data: null }) } } }, // Flowko U40: a user in no business
         credentials: {
           delete: {
             useMutation: (options?: { onError?: (error: unknown) => void }) => {

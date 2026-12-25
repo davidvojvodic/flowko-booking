@@ -49,6 +49,7 @@ vi.mock("@calcom/trpc/react", () => ({
       },
     }),
     viewer: {
+      flowko: { business: { me: { useQuery: () => ({ data: null }) } } }, // Flowko U40: a user in no business
       apps: {
         updateUserDefaultConferencingApp: {
           useMutation: () => ({ mutate: updateDefaultAppMutate, isPending: false }),
