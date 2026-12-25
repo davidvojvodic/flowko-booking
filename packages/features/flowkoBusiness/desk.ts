@@ -43,7 +43,13 @@ import {
   requireBusinessAccess,
 } from "./access";
 import type { CorrectedField } from "./bookingCorrect"; // Flowko U32d
-import { type GoogleBusy, googleBusyFor, HOLDING_STATUSES, toExistingBooking } from "./bookingDay";
+import {
+  type GoogleBusy,
+  googleBusyFor,
+  googleWithTimeout, // Flowko U41: moved to bookingDay.ts
+  HOLDING_STATUSES,
+  toExistingBooking,
+} from "./bookingDay";
 import type { FlowkoDb } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { type LoadedBusinessDay, loadBusinessDay } from "./roster";
@@ -51,8 +57,6 @@ import { type LoadedBusinessDay, loadBusinessDay } from "./roster";
 // Flowko U29c: P4
 const log = logger.getSubLogger({ prefix: ["flowko-business-desk"] });
 
-/** R3: how long the desk waits for one column user's Google busy time. */
-const GOOGLE_TIMEOUT_MS = 3_000;
 /** R11: at most this many customers come back. */
 const MAX_CUSTOMERS = 8;
 /** R11: attendee rows scanned for the distinct customers (bookings per business are few, phase 1). */
@@ -218,28 +222,6 @@ export function organizerOf(
     businessId: worker.userId === bookingUserId ? access.businessId : null,
     memberSince: worker.memberSince,
   };
-}
-
-/**
- * R3: one user's Google busy time for the whole range, never longer than 3 s. A failure (googleBusyFor's
- * whole-range `unavailable` block, a rejection or the timeout) is unavailable with no Google block at all.
- */
-async function googleWithTimeout(
-  googleBusy: typeof googleBusyFor,
-  userId: number,
-  range: Interval
-): Promise<GoogleBusy> {
-  const unavailable: GoogleBusy = { busy: [], unavailable: true };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<GoogleBusy>((resolve) => {
-    timer = setTimeout(() => resolve(unavailable), GOOGLE_TIMEOUT_MS);
-  });
-  try {
-    const result = await Promise.race([googleBusy(userId, range).catch(() => unavailable), timeout]);
-    return result.unavailable ? unavailable : { busy: result.busy, unavailable: false };
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 type BookingRow = {

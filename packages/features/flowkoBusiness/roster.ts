@@ -450,21 +450,35 @@ export async function getRosterWeek(
   };
 }
 
+/** Flowko U41: what the days of a business from `from` to `to` are made of, read once (businessDayOf makes a day). */
+export type BusinessDays = {
+  businessId: number;
+  from: LocalDate;
+  to: LocalDate;
+  settings: BusinessSettings;
+  members: Array<{
+    memberId: number;
+    userId: number;
+    displayName: string;
+    usualWeek: WeekHours | null;
+    planned: Map<LocalDate, ShiftEntry[]>;
+    absences: Array<{ startDate: LocalDate; endDate: LocalDate }>;
+  }>;
+};
+
 /**
- * Flowko U26: the roster of one business day as the U24 engine takes it (G8: no actor check; the caller has
- * decided who may see it). ACTIVE owner and worker members in position order; a planned day wins over the usual
- * week, an absence covering the date is whole-day time off. `rules.opening` is [] on a closed work-free day
- * (businessDayRules), while the workers keep their shifts. A column member without a user breaks the U25 CHECK:
- * thrown, never skipped. A missing business answers forbidden.
+ * Flowko U41: the hours, holiday settings, workers, week changes and absences of the business for all days from
+ * `from` to `to`, with the same four queries for one day or ninety. No actor check, as loadBusinessDay.
  */
-export async function loadBusinessDay(
+export async function loadBusinessDays(
   db: FlowkoDb,
   businessId: number,
-  date: LocalDate
-): Promise<LoadedBusinessDay> {
-  const day = dateOrFail(date, "bad_roster");
-  const business = await loadBusiness(db, businessId);
-  const rules = businessDayRules(business, day);
+  from: LocalDate,
+  to: LocalDate
+): Promise<BusinessDays> {
+  const first = dateOrFail(from, "bad_roster");
+  const last = dateOrFail(to, "bad_roster");
+  const settings = await loadBusiness(db, businessId);
 
   const members = await db.flowkoBusinessMember.findMany({
     where: { businessId, role: { in: COLUMN_ROLES }, status: FlowkoMemberStatus.ACTIVE },
@@ -476,8 +490,8 @@ export async function loadBusinessDay(
     memberIds.length === 0
       ? []
       : await db.flowkoRosterDay.findMany({
-          where: { memberId: { in: memberIds }, date: { gte: toDbDate(day), lte: toDbDate(day) } },
-          select: { memberId: true, shifts: true },
+          where: { memberId: { in: memberIds }, date: { gte: toDbDate(first), lte: toDbDate(last) } },
+          select: { memberId: true, date: true, shifts: true },
         });
   const absences =
     memberIds.length === 0
@@ -485,32 +499,63 @@ export async function loadBusinessDay(
       : await db.flowkoAbsence.findMany({
           where: {
             memberId: { in: memberIds },
-            startDate: { lte: toDbDate(day) },
-            endDate: { gte: toDbDate(day) },
+            startDate: { lte: toDbDate(last) },
+            endDate: { gte: toDbDate(first) },
           },
-          select: { memberId: true },
+          select: { memberId: true, startDate: true, endDate: true },
         });
-  const planned = new Map(rows.map((row) => [row.memberId, readShifts(row.shifts)]));
-  const absent = new Set(absences.map((a) => a.memberId));
 
   return {
     businessId,
-    date: day,
-    rules: { opening: rules.opening, day: rules.day, slotStepMinutes: rules.slotStepMinutes },
-    holiday: rules.holiday,
-    workers: members.map((m) => {
+    from: first,
+    to: last,
+    settings,
+    members: members.map((m) => {
       if (m.userId === null) throw new Error("Flowko U26: column member without user");
-      const resolved = resolveMemberDay(
-        {
-          usualWeek: readUsualWeek(m.usualWeek),
-          planned: planned.get(m.id) ?? null,
-          absent: absent.has(m.id),
-        },
-        day,
-        business.timeZone
-      );
       return {
         memberId: m.id,
+        userId: m.userId,
+        displayName: m.displayName,
+        usualWeek: readUsualWeek(m.usualWeek),
+        planned: new Map(
+          rows
+            .filter((row) => row.memberId === m.id)
+            .map((row): [LocalDate, ShiftEntry[]] => [fromDbDate(row.date), readShifts(row.shifts)])
+        ),
+        absences: absences
+          .filter((a) => a.memberId === m.id)
+          .map((a) => ({ startDate: fromDbDate(a.startDate), endDate: fromDbDate(a.endDate) })),
+      };
+    }),
+  };
+}
+
+/**
+ * Flowko U26: the roster of one business day as the U24 engine takes it. ACTIVE owner and worker members in
+ * position order; a planned day wins over the usual week, an absence covering the date is whole-day time off.
+ * `rules.opening` is [] on a closed work-free day (businessDayRules), while the workers keep their shifts.
+ * Flowko U41: made from days that were read before; a date outside them is an error, never a day without changes.
+ */
+export function businessDayOf(days: BusinessDays, date: LocalDate): LoadedBusinessDay {
+  if (date < days.from || date > days.to) throw new RangeError("Flowko U41: day was not read");
+  const rules = businessDayRules(days.settings, date);
+  return {
+    businessId: days.businessId,
+    date,
+    rules: { opening: rules.opening, day: rules.day, slotStepMinutes: rules.slotStepMinutes },
+    holiday: rules.holiday,
+    workers: days.members.map((m) => {
+      const resolved = resolveMemberDay(
+        {
+          usualWeek: m.usualWeek,
+          planned: m.planned.get(date) ?? null,
+          absent: m.absences.some((a) => a.startDate <= date && date <= a.endDate),
+        },
+        date,
+        days.settings.timeZone
+      );
+      return {
+        memberId: m.memberId,
         userId: m.userId,
         displayName: m.displayName,
         shifts: resolved.shifts,
@@ -518,6 +563,18 @@ export async function loadBusinessDay(
       };
     }),
   };
+}
+
+/**
+ * Flowko U26: one business day read and made (G8: no actor check; the caller has decided who may see it). A column
+ * member without a user breaks the U25 CHECK: thrown, never skipped. A missing business answers forbidden.
+ */
+export async function loadBusinessDay(
+  db: FlowkoDb,
+  businessId: number,
+  date: LocalDate
+): Promise<LoadedBusinessDay> {
+  return businessDayOf(await loadBusinessDays(db, businessId, date, date), date);
 }
 
 /** The owner sets (or clears with null = SQL NULL) a column member's usual week. */
