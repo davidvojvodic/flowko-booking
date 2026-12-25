@@ -5,13 +5,14 @@
 import { getBusinessAccess } from "@calcom/features/flowkoBusiness/access";
 import { listDeskMembers, listDeskServices } from "@calcom/features/flowkoBusiness/desk";
 import { calScreensClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U40
+import { getOnlineSettings, updateOnlineSettings } from "@calcom/features/flowkoBusiness/onlineSettings"; // Flowko U41
 import { getBusinessSettings, updateBusinessSettings } from "@calcom/features/flowkoBusiness/settings"; // Flowko U29a
 import { checkRateLimitAndThrowError } from "@calcom/lib/checkRateLimitAndThrowError";
 import { prisma } from "@calcom/prisma";
 import type { TrpcSessionUser } from "@calcom/trpc/server/types";
 
 import { flowkoTrpcError } from "../flowkoTrpcError";
-import type { TUpdateSettingsInput } from "./business.schema"; // Flowko U29a
+import type { TUpdateOnlineSettingsInput, TUpdateSettingsInput } from "./business.schema"; // Flowko U29a, U41
 
 type Ctx = { user: NonNullable<TrpcSessionUser> };
 
@@ -104,6 +105,37 @@ export async function updateSettingsHandler({ ctx, input }: { ctx: Ctx; input: T
       },
       new Date()
     );
+  } catch (e) {
+    return flowkoTrpcError(e);
+  }
+}
+
+// Flowko U41: the booking page's settings: the owner of a team, and as long as the page is on (the service decides).
+export async function onlineSettingsHandler({ ctx }: { ctx: Ctx }) {
+  await limitedSettings(ctx);
+  try {
+    return await getOnlineSettings(prisma, ctx.user.id);
+  } catch (e) {
+    return flowkoTrpcError(e);
+  }
+}
+
+/** What the page cannot be switched on without comes back as data. */
+export async function updateOnlineSettingsHandler({
+  ctx,
+  input,
+}: {
+  ctx: Ctx;
+  input: TUpdateOnlineSettingsInput;
+}) {
+  await limitedSettings(ctx);
+  try {
+    return await updateOnlineSettings(prisma, ctx.user.id, {
+      on: input.on,
+      services: input.services,
+      workers: input.workers,
+      expectedUpdatedAt: input.expectedUpdatedAt,
+    });
   } catch (e) {
     return flowkoTrpcError(e);
   }

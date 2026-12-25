@@ -42,3 +42,16 @@ export const ZUpdateSettingsInput = z
   })
   .strict();
 export type TUpdateSettingsInput = z.infer<typeof ZUpdateSettingsInput>;
+
+// Flowko U41: the exact input of viewer.flowko.business.updateOnlineSettings; the caps are those of the services router.
+const MAX_INT4 = 2147483647;
+const idSchema = z.number().int().positive().max(MAX_INT4);
+export const ZUpdateOnlineSettingsInput = z
+  .object({
+    on: z.boolean(),
+    services: z.array(z.object({ id: idSchema, open: z.boolean() }).strict()).max(500),
+    workers: z.array(z.object({ memberId: idSchema, online: z.boolean() }).strict()).max(200),
+    expectedUpdatedAt: z.date(),
+  })
+  .strict();
+export type TUpdateOnlineSettingsInput = z.infer<typeof ZUpdateOnlineSettingsInput>;

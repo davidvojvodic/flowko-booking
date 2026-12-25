@@ -3,6 +3,7 @@
 // Uses the global client and getBusinessAccess (as deskPage.ts), so a locked member, a desk-only placeholder and a
 // user in no business have no access. The tRPC procedures behind the pages check the owner again. Server only.
 import { getBusinessAccess, mayManageBusiness } from "@calcom/features/flowkoBusiness/access";
+import { calScreensClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U41
 import { prisma } from "@calcom/prisma";
 import { redirect } from "next/navigation";
 import { FLOWKO_MEMBER_HOME } from "./deskPage";
@@ -23,4 +24,13 @@ export async function requireBusinessOwnerPage(userId: number): Promise<{ busine
     redirect(FLOWKO_MEMBER_HOME);
   }
   return { businessId: access.businessId };
+}
+
+/**
+ * Flowko U41: „Spletne rezervacije“ is there for the owner of a team and as long as the booking page is on, the same
+ * rule that closes Cal's screens for the owner. An owner who works alone goes to the business profile.
+ */
+export async function requireOnlineSettingsPage(userId: number): Promise<void> {
+  await requireBusinessOwnerPage(userId);
+  if (!(await calScreensClosedFor(prisma, userId))) redirect("/settings/podjetje/profil");
 }

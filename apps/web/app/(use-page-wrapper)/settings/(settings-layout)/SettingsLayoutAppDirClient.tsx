@@ -30,6 +30,8 @@ import Shell from "~/shell/Shell";
 
 // Flowko U29a: the name (i18n key) of the business settings tab
 const FLOWKO_SETTINGS_SECTION = "flowko_settings_section";
+// Flowko U41: the page „Spletne rezervacije“ in it
+const FLOWKO_ONLINE_BOOKING = "flowko_online_settings_title";
 
 const getTabs = (
   orgBranding: {
@@ -51,6 +53,7 @@ const getTabs = (
         { name: "flowko_settings_services", href: "/settings/podjetje/storitve" },
         // Flowko U29c: the staff page (Delavci), after the services
         { name: "flowko_workers_title", href: "/settings/podjetje/delavci" },
+        { name: FLOWKO_ONLINE_BOOKING, href: "/settings/podjetje/spletne-rezervacije" },
       ],
     },
     {
@@ -305,6 +308,11 @@ export const useTabs = ({
 
   const processTabsMemod = useMemo(() => {
     const processedTabs = getTabs(orgBranding).map((tab) => {
+      if (tab.name === FLOWKO_SETTINGS_SECTION) {
+        // Flowko U41: for a team, and for an owner alone while the page is on: exactly when Cal's screens are closed
+        const children = tab.children?.filter((child) => hidesCalScreens || child.name !== FLOWKO_ONLINE_BOOKING);
+        return { ...tab, children };
+      }
       if (tab.href === "/settings/my-account") {
         return {
           ...tab,

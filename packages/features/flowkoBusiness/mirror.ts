@@ -286,12 +286,30 @@ export async function mirrorIdsOfUser(
   return { eventTypeIds: [mirror.eventTypeId], scheduleIds: [mirror.scheduleId] };
 }
 
+/** Flowko U41: what bookedByTheBusiness reads of a business. */
+export const bookedByTheBusinessSelect = {
+  onlinePageOn: true,
+  members: {
+    where: { role: FlowkoBusinessRole.WORKER, status: FlowkoMemberStatus.ACTIVE },
+    select: { id: true },
+    take: 1,
+  },
+} satisfies Prisma.FlowkoBusinessSelect;
+
+/**
+ * Flowko U40: is everyone here booked through the business? True for a team: a business where at least one more worker
+ * is ACTIVE, with or without a login (reception is nobody to choose from, a LOCKED colleague does not work there; the
+ * owner is always a worker and can never be locked). Flowko U41: and while its booking page is on, so the page and its
+ * link go on working when one worker is left. Nothing is stored for the team part.
+ */
+export function bookedByTheBusiness(business: { onlinePageOn: boolean; members: { id: number }[] }): boolean {
+  return business.onlinePageOn || business.members.length > 0;
+}
+
 /**
  * Flowko U40: are Cal's own screens (event types, availability, out of office, holidays) closed for this user? The
- * business's slug when they are, else null. Closed for a WORKER and STAFF member in any status, and for the OWNER of
- * a team: a business where at least one more worker is ACTIVE, with or without a login (reception is nobody to choose
- * from, a LOCKED colleague does not work there; the owner is always a worker and can never be locked). Nothing is
- * stored: when only the owner is left, the answer is null again. The pages, the write routes and the menus ask
+ * business's slug when they are, else null. Closed for a WORKER and STAFF member in any status, and for the OWNER
+ * while everyone is booked through the business (bookedByTheBusiness). The pages, the write routes and the menus ask
  * this one rule, and so does everything that opens or books that person's own event types (calBookingClosedFor).
  */
 export async function calScreensClosedFor(
@@ -300,23 +318,10 @@ export async function calScreensClosedFor(
 ): Promise<{ businessSlug: string } | null> {
   const member = await db.flowkoBusinessMember.findUnique({
     where: { userId },
-    select: {
-      role: true,
-      business: {
-        select: {
-          slug: true,
-          members: {
-            where: { role: FlowkoBusinessRole.WORKER, status: FlowkoMemberStatus.ACTIVE },
-            select: { id: true },
-            take: 1,
-          },
-        },
-      },
-    },
+    select: { role: true, business: { select: { slug: true, ...bookedByTheBusinessSelect } } },
   });
   if (!member) return null;
-  const isTeam = member.business.members.length > 0;
-  if (member.role === FlowkoBusinessRole.OWNER && !isTeam) return null;
+  if (member.role === FlowkoBusinessRole.OWNER && !bookedByTheBusiness(member.business)) return null;
   return { businessSlug: member.business.slug };
 }
 
