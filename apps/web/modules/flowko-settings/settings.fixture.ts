@@ -5,6 +5,7 @@
 // Flowko U29e (E10.1): that `t` escapes interpolated strings like production's i18next (escapeValue true by
 // default) unless the call opts out (RAW), so a test sees a name printed as „Ana &amp; Maja“.
 
+import type { OnlineSettingsView } from "@calcom/features/flowkoBusiness/onlineSettings"; // Flowko U41
 import type {
   OwnerService,
   OwnerServicesView,
@@ -41,6 +42,23 @@ export const SETTINGS: BusinessSettingsView = {
   reminderOffsets: [1440],
   sharedDevice: false,
   callPagePath: "/poklicite/flowko-test",
+  updatedAt: UPDATED_AT,
+};
+
+/** Flowko U41: the booking page's settings of a salon that has not opened anything yet. */
+export const ONLINE_SETTINGS: OnlineSettingsView = {
+  slug: "salon-lina",
+  on: false,
+  phone: "040 000 123",
+  services: [
+    { id: 31, name: "Striženje", category: "Lasje", minutes: 45, priceCents: 2500, open: false },
+    { id: 32, name: "Barvanje & nega", category: "Lasje", minutes: 105, priceCents: 6000, open: false },
+    { id: 33, name: "Nega obraza", category: null, minutes: 60, priceCents: null, open: true },
+  ],
+  workers: [
+    { memberId: 11, displayName: "Maja", online: true },
+    { memberId: 12, displayName: "Petra", online: false },
+  ],
   updatedAt: UPDATED_AT,
 };
 
