@@ -122,7 +122,10 @@ describe("„Vaš termin“ (U41)", () => {
 
   it("while it is sent the button waits; a double tap sends one request", async () => {
     let finish: (value: unknown) => void = () => undefined;
-    answer = () => new Promise((resolve) => (finish = resolve));
+    answer = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
     show();
     await tap();
     expect(button()).toHaveAttribute("aria-disabled", "true");

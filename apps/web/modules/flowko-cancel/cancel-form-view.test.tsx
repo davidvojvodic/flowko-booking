@@ -149,7 +149,11 @@ describe("„Odpoved termina“ (U41)", () => {
 
   it("a double tap sends once", async () => {
     let finish: (value: unknown) => void = () => undefined;
-    mocks.fetch.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    mocks.fetch.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
     show();
     fill();
     await send();
