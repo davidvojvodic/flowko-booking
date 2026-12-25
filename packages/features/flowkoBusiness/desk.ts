@@ -149,7 +149,7 @@ export type DeskService = {
   workerMemberIds: number[];
   /**
    * Flowko U29e: E8, R16 — euro cents, null = no price; shown on the desk while booking only (every desk role books).
-   * Never on a DeskBooking row, the booking, a mail or a customer page.
+   * Never on a DeskBooking row, the booking or a mail. Flowko U41: the booking page reads it itself (onlinePage.ts).
    */
   priceCents: number | null;
 };
