@@ -1,4 +1,4 @@
-// Flowko U41: from the services to the details, one question per screen. What is chosen lives in useVisitSteps, what is
+// Flowko U41: from the services to the details, one question per screen. What is chosen lives in useSteps, what is
 // free in the two answers of useOnlineAnswer.ts; what stands on the screen is always both together, so a choice that
 // no longer fits is not shown as chosen and does not lead on. A booked visit takes the place of the steps: the choice is
 // empty again and the history is back at the page's first entry, so nothing leads into the sent form.
@@ -8,25 +8,28 @@ import { type OnlinePage, visitOf } from "@calcom/lib/flowkoBusiness/online";
 import type { OnlineSaved } from "@calcom/lib/flowkoBusiness/onlineRequests";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
-import { ArrowLeftIcon, TriangleAlertIcon } from "@coss/ui/icons";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { BackButton } from "./BackButton";
 import type { Details } from "./checkDetails";
 import { DetailsForm, type FormRefusal } from "./DetailsForm";
 import { BeforeBooking, DetailsStep, DetailsSummary } from "./DetailsStep";
 import { DoneStep } from "./DoneStep";
-import { LoadFailed, Loading } from "./LoadFailed";
+import { Waiting } from "./LoadFailed";
+import { Notice } from "./Notice";
 import { OnlineSteps } from "./OnlineSteps";
 import { localTime } from "./onlineDates";
 import { peopleOf } from "./people";
 import { ServicesStep } from "./ServicesStep";
 import { TimeStep } from "./TimeStep";
-import { CARD, FOCUS, HEADING, MAIN_BUTTON } from "./theme";
+import { CARD, MAIN_BUTTON } from "./theme";
 import { useDay, useOverview } from "./useOnlineAnswer";
 import { useSaveVisit } from "./useSaveVisit";
-import { useVisitSteps } from "./useVisitSteps";
+import { useScreen } from "./useScreen";
+import { useSteps } from "./useSteps";
 import { VisitBar, visitMeta } from "./VisitBar";
 import {
+  BOOKING,
   fitTo,
   indexOf,
   moveTo,
@@ -42,30 +45,6 @@ import {
 } from "./visitSteps";
 import { WorkerStep } from "./WorkerStep";
 
-/** What happened meanwhile, above the step it led back to. */
-function Notice({ children }: { children: string }) {
-  return (
-    <p
-      role="alert"
-      className="border-subtle bg-subtle text-emphasis mb-4 flex items-start gap-2.5 rounded-[10px] border px-3.5 py-3">
-      <TriangleAlertIcon aria-hidden className="mt-0.5 size-[18px] shrink-0" />
-      {children}
-    </p>
-  );
-}
-
-/** The history can lead past the people, before it is known again who has time. */
-function Waiting(props: { title: string; failed: boolean; onAgain: () => void }) {
-  return (
-    <div className="flex flex-col gap-4">
-      <h2 tabIndex={-1} className={HEADING}>
-        {props.title}
-      </h2>
-      {props.failed ? <LoadFailed onAgain={props.onAgain} /> : <Loading rows={3} className="h-11" />}
-    </div>
-  );
-}
-
 export function BookingSteps(props: {
   page: Extract<OnlinePage, { on: true }>;
   slug: string;
@@ -75,7 +54,7 @@ export function BookingSteps(props: {
   const { page, slug, onOff } = props;
   const { t } = useLocale();
   const router = useRouter();
-  const { state, update, backTo } = useVisitSteps();
+  const { state, update, backTo } = useSteps(BOOKING);
   const { step } = state;
   const visit = visitOf(page.services, state.serviceIds);
   const choice = { slug, serviceIds: visit.services.map((service) => service.id) };
@@ -164,23 +143,7 @@ export function BookingSteps(props: {
     }
   }
 
-  // A new screen starts at its top, with the focus on its heading, which a screen reader then reads.
-  const content = useRef<HTMLDivElement>(null);
-  const screen = booked === null ? step : "booked";
-  const shownScreen = useRef<string>(screen);
-  const toHeading = () => content.current?.querySelector("h2")?.focus({ preventScroll: true });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the screen changes
-  useEffect(() => {
-    if (shownScreen.current === screen) return;
-    shownScreen.current = screen;
-    window.scrollTo(0, 0);
-    toHeading();
-  }, [screen]);
-  // The heading that stood there while the times were on their way is another one than the step's own.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the times have arrived
-  useEffect(() => {
-    if (offer !== null && document.activeElement === document.body) toHeading();
-  }, [offer === null]);
+  const { content, toHeading } = useScreen(booked === null ? step : "booked", offer !== null);
 
   /** The button that asks again goes away while the answer is on its way: the focus waits at the heading. */
   const askAgain = (again: () => void) => () => {
@@ -213,15 +176,7 @@ export function BookingSteps(props: {
     <>
       <div className="mb-3 sm:mb-4">
         <OnlineSteps current={step} onBackTo={backTo} />
-        {step !== "services" && (
-          <button
-            type="button"
-            onClick={() => backTo(ONLINE_STEPS[indexOf(step) - 1])}
-            className={`text-brand-default -ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 font-medium underline-offset-2 hover:underline ${FOCUS}`}>
-            <ArrowLeftIcon aria-hidden className="size-4" />
-            {t("flowko_online_back")}
-          </button>
-        )}
+        {step !== "services" && <BackButton onClick={() => backTo(ONLINE_STEPS[indexOf(step) - 1])} />}
       </div>
       <div className={`${CARD} flex flex-1 flex-col justify-between sm:flex-none`}>
         <div
