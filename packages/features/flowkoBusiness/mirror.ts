@@ -287,32 +287,12 @@ export async function mirrorIdsOfUser(
 }
 
 /**
- * D2: the user's role and business slug when they are a WORKER or STAFF member of a business, in any status
- * (a LOCKED member counts); null for an OWNER and for a user in no business. Cal's public pages and booking
- * service use it to decide what such a user may be booked for (Cal's own screens ask calScreensClosedFor).
- */
-export async function nonOwnerMemberOf(
-  db: FlowkoDb,
-  userId: number
-): Promise<{ role: "WORKER" | "STAFF"; businessSlug: string } | null> {
-  const member = await db.flowkoBusinessMember.findUnique({
-    where: { userId },
-    select: { role: true, business: { select: { slug: true } } },
-  });
-  if (!member) return null;
-  if (member.role === FlowkoBusinessRole.WORKER)
-    return { role: "WORKER", businessSlug: member.business.slug };
-  if (member.role === FlowkoBusinessRole.STAFF) return { role: "STAFF", businessSlug: member.business.slug };
-  return null;
-}
-
-/**
  * Flowko U40: are Cal's own screens (event types, availability, out of office, holidays) closed for this user? The
  * business's slug when they are, else null. Closed for a WORKER and STAFF member in any status, and for the OWNER of
  * a team: a business where at least one more worker is ACTIVE, with or without a login (reception is nobody to choose
  * from, a LOCKED colleague does not work there; the owner is always a worker and can never be locked). Nothing is
  * stored: when only the owner is left, the answer is null again. The pages, the write routes and the menus ask
- * this one rule.
+ * this one rule, and so does everything that opens or books that person's own event types (calBookingClosedFor).
  */
 export async function calScreensClosedFor(
   db: FlowkoDb,
@@ -338,4 +318,42 @@ export async function calScreensClosedFor(
   const isTeam = member.business.members.length > 0;
   if (member.role === FlowkoBusinessRole.OWNER && !isTeam) return null;
   return { businessSlug: member.business.slug };
+}
+
+/**
+ * Flowko U40: is this event type booked only through the business? The business's slug when it is, else null: a
+ * worker mirror, and every event type of a person whose Cal screens are closed. The pages, the public requests and
+ * Cal's booking service ask this for an event type.
+ */
+export async function calBookingClosedFor(
+  db: FlowkoDb,
+  eventType: { id: number; userId: number | null }
+): Promise<{ businessSlug: string } | null> {
+  const [closed, mirror] = await Promise.all([
+    eventType.userId === null ? null : calScreensClosedFor(db, eventType.userId),
+    db.flowkoWorkerMirror.findUnique({
+      where: { eventTypeId: eventType.id },
+      select: { business: { select: { slug: true } } },
+    }),
+  ]);
+  return closed ?? (mirror ? { businessSlug: mirror.business.slug } : null);
+}
+
+/**
+ * Flowko U40: is this visit moved only by the business? The business's slug when it is, else null: a business booking,
+ * and a visit made on the Cal page of a person whose Cal screens are closed now. The event type's owner counts, for a
+ * visit without an event type its organizer. Such a visit stays and can be cancelled; it is entered again to move it.
+ */
+export async function calMovingClosedFor(
+  db: FlowkoDb,
+  uid: string
+): Promise<{ businessSlug: string } | null> {
+  const booking = await db.booking.findUnique({
+    where: { uid },
+    select: { userId: true, eventTypeId: true, eventType: { select: { userId: true } } },
+  });
+  if (!booking) return null;
+  const userId = booking.eventType?.userId ?? booking.userId;
+  if (booking.eventTypeId !== null) return calBookingClosedFor(db, { id: booking.eventTypeId, userId });
+  return userId === null ? null : calScreensClosedFor(db, userId);
 }

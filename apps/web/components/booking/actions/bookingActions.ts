@@ -19,6 +19,7 @@ export interface BookingActionContext {
   isTabUnconfirmed: boolean;
   isDisabledCancelling: boolean;
   isDisabledRescheduling: boolean;
+  hidesCalScreens?: boolean; // Flowko U40: see isMovingClosed
   isCalVideoLocation: boolean;
   showPendingPayment: boolean;
   isAttendee: boolean;
@@ -43,6 +44,14 @@ const MIRROR_HIDDEN_EDIT_ACTIONS = ["reschedule", "reschedule_request", "change_
 export function isFlowkoMirrorBooking(booking: BookingItemProps): boolean {
   const metadata = booking.eventType?.metadata as { flowkoMirror?: unknown } | null | undefined;
   return metadata?.flowkoMirror === true;
+}
+
+// Flowko U40: Cal moves nothing for a person who is booked only through the business, so a visit they have from before
+// (theirs as the host) offers no move and no request for a new time; the server refuses both (calMovingClosedFor).
+const MOVING_ACTIONS = ["reschedule", "reschedule_request"];
+
+function isMovingClosed(context: BookingActionContext): boolean {
+  return context.hidesCalScreens === true && isViewerTheHost(context.booking);
 }
 
 export function shouldShowReportAction(context: BookingActionContext): boolean {
@@ -121,14 +130,7 @@ export function getVideoOptionsActions(context: BookingActionContext): ActionTyp
 }
 
 export function getEditEventActions(context: BookingActionContext): ActionType[] {
-  const {
-    booking,
-    isBookingInPast,
-    isDisabledRescheduling,
-    getSeatReferenceUid,
-    isAttendee,
-    t,
-  } = context;
+  const { booking, isBookingInPast, isDisabledRescheduling, getSeatReferenceUid, isAttendee, t } = context;
   const seatReferenceUid = getSeatReferenceUid();
 
   const isReassignableRoundRobin =
@@ -193,8 +195,11 @@ export function getEditEventActions(context: BookingActionContext): ActionType[]
 
   // Flowko U27: see isFlowkoMirrorBooking
   const hideOnMirror = isFlowkoMirrorBooking(booking);
+  const hideMoving = isMovingClosed(context); // Flowko U40
   return (actions.filter(Boolean) as ActionType[]).filter(
-    (action) => !(hideOnMirror && MIRROR_HIDDEN_EDIT_ACTIONS.includes(action.id))
+    (action) =>
+      !(hideOnMirror && MIRROR_HIDDEN_EDIT_ACTIONS.includes(action.id)) &&
+      !(hideMoving && MOVING_ACTIONS.includes(action.id))
   );
 }
 

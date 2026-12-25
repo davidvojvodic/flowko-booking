@@ -1,6 +1,7 @@
 // Flowko U27: the guards Cal's booking paths call (G1, G2), on prismock through the global client. Business A
 // (owner Olga, worker Ana, staff Rok, locked worker Dan); Ana's mirror carries one business booking, Olga's own
-// event type an ordinary one.
+// event type a visit from before the team. Flowko U40: Olga has a team, so her event types follow the workers'; Sonja
+// owns a business and works alone.
 import prismock from "@calcom/testing/lib/__mocks__/prisma";
 import "@calcom/prisma";
 import { HttpError } from "@calcom/lib/http-error";
@@ -12,8 +13,9 @@ import { addLoginMember, createBusiness } from "./business";
 import {
   assertNotBusinessBooking,
   assertNotBusinessBookingTrpc,
-  assertNotMirrorEventType,
-  assertNotNonOwnerMemberEventType,
+  assertOpenForCalBooking,
+  assertOpenForCalMoving,
+  assertOpenForCalMovingTrpc,
   FLOWKO_BUSINESS_BOOKING,
 } from "./calGuards";
 import type { FlowkoDb } from "./db";
@@ -48,11 +50,13 @@ async function bookingOn(eventTypeId: number, userId: number): Promise<{ id: num
 }
 
 type Fixture = {
-  users: { olga: number; ana: number; rok: number; dan: number; stranger: number };
+  users: { olga: number; ana: number; rok: number; dan: number; stranger: number; sonja: number };
   mirrorEventTypeId: number;
   ownEventTypeId: number;
+  sonjaEventTypeId: number;
   business: { id: number; uid: string };
-  ordinary: { id: number; uid: string };
+  oldVisit: { id: number; uid: string };
+  sonjaVisit: { id: number; uid: string };
 };
 
 async function setUp(): Promise<Fixture> {
@@ -82,12 +86,27 @@ async function setUp(): Promise<Fixture> {
     data: { title: "Posvet", slug: `posvet-${seq}`, length: 30, userId: olga },
     select: { id: true },
   });
+
+  const sonja = await makeUser("Sonja");
+  const alone = await createBusiness(db, {
+    ownerUserId: sonja,
+    name: "Salon Sonja",
+    slug: `salon-sonja-${seq}`,
+    templateId: "hair-salon",
+  });
+  await prismock.flowkoBusiness.update({ where: { id: alone.businessId }, data: { openHolidays: [] } });
+  const sonjas = await prismock.eventType.create({
+    data: { title: "Posvet", slug: `posvet-${seq}`, length: 30, userId: sonja },
+    select: { id: true },
+  });
   return {
-    users: { olga, ana, rok, dan, stranger },
+    users: { olga, ana, rok, dan, stranger, sonja },
     mirrorEventTypeId: mirror.eventTypeId,
     ownEventTypeId: own.id,
+    sonjaEventTypeId: sonjas.id,
     business: await bookingOn(mirror.eventTypeId, ana),
-    ordinary: await bookingOn(own.id, olga),
+    oldVisit: await bookingOn(own.id, olga),
+    sonjaVisit: await bookingOn(sonjas.id, sonja),
   };
 }
 
@@ -114,34 +133,45 @@ describe("calGuards", () => {
     expect(FLOWKO_BUSINESS_BOOKING).toBe("flowko_business_booking");
   });
 
-  it("assertNotMirrorEventType refuses a mirror with HttpError 400, lets any other event type through", async () => {
-    expect(await outcome(assertNotMirrorEventType(f.mirrorEventTypeId))).toBe(
-      "http:400:flowko_business_booking"
-    );
-    expect(await outcome(assertNotMirrorEventType(f.ownEventTypeId))).toBe("ok");
-    expect(await outcome(assertNotMirrorEventType(987654))).toBe("ok");
-    expect(await outcome(assertNotMirrorEventType(null))).toBe("ok");
-    expect(await outcome(assertNotMirrorEventType(undefined))).toBe("ok");
+  it("assertOpenForCalBooking refuses a mirror, whoever owns it, with HttpError 400", async () => {
+    const refused = "http:400:flowko_business_booking";
+    const mirror = { id: f.mirrorEventTypeId };
+    expect(await outcome(assertOpenForCalBooking({ ...mirror, userId: f.users.ana }))).toBe(refused);
+    expect(await outcome(assertOpenForCalBooking({ ...mirror, userId: f.users.sonja }))).toBe(refused);
+    expect(await outcome(assertOpenForCalBooking({ ...mirror, userId: null }))).toBe(refused);
   });
 
-  it("assertNotNonOwnerMemberEventType refuses a worker's or staff member's event type (locked too), not the owner's", async () => {
+  it("assertOpenForCalBooking refuses an event type of a worker, reception (locked too) and the owner of a team, not of an owner alone", async () => {
     const refused = "http:400:flowko_business_booking";
-    expect(await outcome(assertNotNonOwnerMemberEventType(f.users.ana))).toBe(refused);
-    expect(await outcome(assertNotNonOwnerMemberEventType(f.users.rok))).toBe(refused);
-    expect(await outcome(assertNotNonOwnerMemberEventType(f.users.dan))).toBe(refused);
-    expect(await outcome(assertNotNonOwnerMemberEventType(f.users.olga))).toBe("ok");
-    expect(await outcome(assertNotNonOwnerMemberEventType(f.users.stranger))).toBe("ok");
-    expect(await outcome(assertNotNonOwnerMemberEventType(null))).toBe("ok");
-    expect(await outcome(assertNotNonOwnerMemberEventType(undefined))).toBe("ok");
+    const ofUser = (userId: number | null) =>
+      outcome(assertOpenForCalBooking({ id: f.sonjaEventTypeId, userId }));
+    expect(await ofUser(f.users.ana)).toBe(refused);
+    expect(await ofUser(f.users.rok)).toBe(refused);
+    expect(await ofUser(f.users.dan)).toBe(refused);
+    expect(await ofUser(f.users.olga)).toBe(refused);
+    expect(await ofUser(f.users.sonja)).toBe("ok");
+    expect(await ofUser(f.users.stranger)).toBe("ok");
+    expect(await ofUser(null)).toBe("ok");
+  });
+
+  it("moving is refused for a business booking and for a visit from before the team, not for an owner alone", async () => {
+    for (const { uid } of [f.business, f.oldVisit]) {
+      expect(await outcome(assertOpenForCalMoving(uid))).toBe("http:400:flowko_business_booking");
+      expect(await outcome(assertOpenForCalMovingTrpc(uid))).toBe("trpc:FORBIDDEN:flowko_business_booking");
+    }
+    for (const uid of [f.sonjaVisit.uid, "no-such-uid"]) {
+      expect(await outcome(assertOpenForCalMoving(uid))).toBe("ok");
+      expect(await outcome(assertOpenForCalMovingTrpc(uid))).toBe("ok");
+    }
   });
 
   it("assertNotBusinessBooking refuses a business booking by id or uid with HttpError 400", async () => {
     const refused = "http:400:flowko_business_booking";
     expect(await outcome(assertNotBusinessBooking({ id: f.business.id }))).toBe(refused);
     expect(await outcome(assertNotBusinessBooking({ uid: f.business.uid }))).toBe(refused);
-    expect(await outcome(assertNotBusinessBooking({ id: f.ordinary.id, uid: f.business.uid }))).toBe(refused);
-    expect(await outcome(assertNotBusinessBooking({ id: f.ordinary.id }))).toBe("ok");
-    expect(await outcome(assertNotBusinessBooking({ uid: f.ordinary.uid }))).toBe("ok");
+    expect(await outcome(assertNotBusinessBooking({ id: f.oldVisit.id, uid: f.business.uid }))).toBe(refused);
+    expect(await outcome(assertNotBusinessBooking({ id: f.oldVisit.id }))).toBe("ok");
+    expect(await outcome(assertNotBusinessBooking({ uid: f.oldVisit.uid }))).toBe("ok");
     expect(await outcome(assertNotBusinessBooking({ uid: "no-such-uid" }))).toBe("ok");
     expect(await outcome(assertNotBusinessBooking({ id: 987654 }))).toBe("ok");
     expect(await outcome(assertNotBusinessBooking({}))).toBe("ok");
@@ -151,8 +181,8 @@ describe("calGuards", () => {
     const refused = "trpc:FORBIDDEN:flowko_business_booking";
     expect(await outcome(assertNotBusinessBookingTrpc({ id: f.business.id }))).toBe(refused);
     expect(await outcome(assertNotBusinessBookingTrpc({ uid: f.business.uid }))).toBe(refused);
-    expect(await outcome(assertNotBusinessBookingTrpc({ id: f.ordinary.id }))).toBe("ok");
-    expect(await outcome(assertNotBusinessBookingTrpc({ uid: f.ordinary.uid }))).toBe("ok");
+    expect(await outcome(assertNotBusinessBookingTrpc({ id: f.oldVisit.id }))).toBe("ok");
+    expect(await outcome(assertNotBusinessBookingTrpc({ uid: f.oldVisit.uid }))).toBe("ok");
     expect(await outcome(assertNotBusinessBookingTrpc({}))).toBe("ok");
   });
 });

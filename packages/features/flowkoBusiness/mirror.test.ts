@@ -1,9 +1,9 @@
 // Flowko U27: the worker mirror services on prismock. Business A (owner Olga, login workers Ana and Bor, desk-only
 // Cene, staff Rok with a login, locked worker Dan) and B (owner Zala, worker Bea). Covers M2 (every mirror event
 // type field), M4 (one empty schedule per worker, owned by the worker, business time zone), M5 (default schedule
-// of a user without one), M6 (a business booking is a booking on a mirror), idempotency, the refusals and the
-// D2 predicate nonOwnerMemberOf. Prismock ignores unique keys: mirror.schema.integration-test.ts proves them on
-// Postgres, and mirror.integration-test.ts runs Cal's own slot engine on a mirror.
+// of a user without one), M6 (a business booking is a booking on a mirror), idempotency and the refusals. Prismock
+// ignores unique keys: mirror.schema.integration-test.ts proves them on Postgres, and mirror.integration-test.ts runs
+// Cal's own slot engine on a mirror. Who is booked only by the business (D2): calScreens.integration-test.ts.
 import prismock from "@calcom/testing/lib/__mocks__/prisma";
 // The prismock factory runs when @calcom/prisma is first imported; mirror.ts takes `db` and never imports it.
 import "@calcom/prisma";
@@ -20,7 +20,6 @@ import {
   mirrorIdsOfUser,
   mirrorOfEventType,
   mirrorReminders,
-  nonOwnerMemberOf,
   updateBusinessMirrors,
 } from "./mirror";
 
@@ -529,18 +528,5 @@ describe("mirror lookups", () => {
     expect(await mirrorIdsOfUser(db, f.users.bor)).toEqual({ eventTypeIds: [], scheduleIds: [] });
     const stranger = await makeUser("Tujec");
     expect(await mirrorIdsOfUser(db, stranger)).toEqual({ eventTypeIds: [], scheduleIds: [] });
-  });
-});
-
-describe("nonOwnerMemberOf (D2)", () => {
-  it("WORKER / STAFF with the business slug for any status; null for an owner and a non-member", async () => {
-    expect(await nonOwnerMemberOf(db, f.users.ana)).toEqual({ role: "WORKER", businessSlug: f.aSlug });
-    expect(await nonOwnerMemberOf(db, f.users.cene)).toEqual({ role: "WORKER", businessSlug: f.aSlug });
-    expect(await nonOwnerMemberOf(db, f.users.rok)).toEqual({ role: "STAFF", businessSlug: f.aSlug });
-    expect(await nonOwnerMemberOf(db, f.users.dan)).toEqual({ role: "WORKER", businessSlug: f.aSlug });
-    expect(await nonOwnerMemberOf(db, f.users.olga)).toBeNull();
-    expect(await nonOwnerMemberOf(db, f.users.zala)).toBeNull();
-    const stranger = await makeUser("Tujec");
-    expect(await nonOwnerMemberOf(db, stranger)).toBeNull();
   });
 });

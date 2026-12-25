@@ -1,6 +1,8 @@
 // Flowko U27 (G1): Cal's booking service never writes a business booking. It refuses a worker mirror, an event type
 // owned by a worker or staff member of a business, and a reschedule of a business booking, each with HttpError 400
-// flowko_business_booking and before any write. The owner's own event types still book and reschedule as before.
+// flowko_business_booking and before any write.
+// Flowko U40: the same for the owner of a team (Olga): no new visit on her own event types, and a visit made there
+// before the team stays where it is. An owner who works alone (Sonja) books and moves as before.
 import prismaMock from "@calcom/testing/lib/__mocks__/prisma";
 
 import { addLoginMember, createBusiness } from "@calcom/features/flowkoBusiness/business";
@@ -27,8 +29,9 @@ import { getNewBookingHandler } from "../handleNewBooking/test/getNewBookingHand
 
 const refusal = { statusCode: 400, message: "flowko_business_booking" };
 
-const OLGA = 101; // business owner
+const OLGA = 101; // business owner with a team
 const ANA = 102; // worker
+const SONJA = 103; // business owner who works alone
 
 const booker = getBooker({ email: "booker@example.com", name: "Booker" });
 const bookerResponses = {
@@ -49,11 +52,14 @@ function user(id: number, name: string) {
 }
 
 const BUSINESS_UID = "flowko-business-booking";
-const ORDINARY_UID = "olga-ordinary-booking";
+const OLD_VISIT_UID = "olga-visit-from-before-the-team";
+const OLD_VISIT_WITHOUT_TYPE_UID = "olga-visit-whose-event-type-is-gone";
+const SONJA_UID = "sonja-visit";
 
 /**
- * Olga's event type 1 and Ana's own event type 2 (both ordinary Cal event types), Olga's ordinary booking, then
- * business A (owner Olga, worker Ana) with Ana's mirror and one business booking on it.
+ * Olga's event type 1, Ana's own event type 2 and Sonja's event type 3 (ordinary Cal event types) with visits of Olga
+ * and Sonja, then business A (owner Olga, worker Ana) with Ana's mirror and one business booking on it, and business B
+ * (owner Sonja, nobody else).
  */
 async function setUp(): Promise<{ mirrorEventTypeId: number; plus2DateString: string }> {
   const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
@@ -77,19 +83,35 @@ async function setUp(): Promise<{ mirrorEventTypeId: number; plus2DateString: st
           locations: [{ type: "inPerson", address: "Ljubljana" }],
           users: [{ id: ANA }],
         },
+        {
+          id: 3,
+          slotInterval: 30,
+          length: 30,
+          userId: SONJA,
+          locations: [{ type: "inPerson", address: "Ljubljana" }],
+          users: [{ id: SONJA }],
+        },
       ],
       bookings: [
         {
-          uid: ORDINARY_UID,
+          uid: OLD_VISIT_UID,
           eventTypeId: 1,
           userId: OLGA,
           status: BookingStatus.ACCEPTED,
           startTime: `${plus1DateString}T05:00:00.000Z`,
           endTime: `${plus1DateString}T05:30:00.000Z`,
         },
+        {
+          uid: SONJA_UID,
+          eventTypeId: 3,
+          userId: SONJA,
+          status: BookingStatus.ACCEPTED,
+          startTime: `${plus1DateString}T05:00:00.000Z`,
+          endTime: `${plus1DateString}T05:30:00.000Z`,
+        },
       ],
       organizer: user(OLGA, "Olga"),
-      usersApartFromOrganizer: [user(ANA, "Ana")],
+      usersApartFromOrganizer: [user(ANA, "Ana"), user(SONJA, "Sonja")],
       apps: [TestData.apps["google-calendar"]],
     })
   );
@@ -116,6 +138,24 @@ async function setUp(): Promise<{ mirrorEventTypeId: number; plus2DateString: st
       status: BookingStatus.ACCEPTED,
     },
   });
+  await prismaMock.booking.create({
+    data: {
+      uid: OLD_VISIT_WITHOUT_TYPE_UID,
+      title: "Posvet",
+      startTime: new Date(`${plus1DateString}T08:00:00.000Z`),
+      endTime: new Date(`${plus1DateString}T08:30:00.000Z`),
+      eventTypeId: null,
+      userId: OLGA,
+      status: BookingStatus.ACCEPTED,
+    },
+  });
+  const alone = await createBusiness(db, {
+    ownerUserId: SONJA,
+    name: "Salon Sonja",
+    slug: "salon-sonja",
+    templateId: "hair-salon",
+  });
+  await prismaMock.flowkoBusiness.update({ where: { id: alone.businessId }, data: { openHolidays: [] } });
   return { mirrorEventTypeId: mirror.eventTypeId, plus2DateString };
 }
 
@@ -146,54 +186,64 @@ describe("RegularBookingService refuses business bookings (Flowko U27 G1)", () =
     expect(await bookingCount()).toBe(before);
   });
 
-  test("refuses a booking of a worker's own ordinary event type, signed in or not", async () => {
+  test("refuses a booking of a worker's or a team owner's own event type, signed in or not", async () => {
     const handleNewBooking = getNewBookingHandler();
     await setUp();
     const before = await bookingCount();
 
-    for (const userId of [undefined, OLGA, ANA]) {
-      await expect(
-        handleNewBooking({
-          bookingData: getMockRequestDataForBooking({ data: { eventTypeId: 2, responses: bookerResponses } }),
-          userId,
-        })
-      ).rejects.toMatchObject(refusal);
+    for (const eventTypeId of [1, 2]) {
+      for (const userId of [undefined, OLGA, ANA]) {
+        await expect(
+          handleNewBooking({
+            bookingData: getMockRequestDataForBooking({ data: { eventTypeId, responses: bookerResponses } }),
+            userId,
+          })
+        ).rejects.toMatchObject(refusal);
+      }
     }
 
     expect(await bookingCount()).toBe(before);
   });
 
-  test("refuses to reschedule a business booking through the owner's own event type, the booking stays", async () => {
+  // Event type 3 is open (Sonja works alone), so here only the visit that is moved can be the reason.
+  test.each([
+    ["a business booking", BUSINESS_UID, 3],
+    ["a team owner's visit from before the team", OLD_VISIT_UID, 1],
+    ["the same visit through another person's event type", OLD_VISIT_UID, 3],
+    ["such a visit whose event type is gone", OLD_VISIT_WITHOUT_TYPE_UID, 3],
+  ])("refuses to move %s, and it stays", async (_name, rescheduleUid, eventTypeId) => {
     const handleNewBooking = getNewBookingHandler();
     const { plus2DateString } = await setUp();
     const before = await bookingCount();
 
-    await expect(
-      handleNewBooking({
-        bookingData: getMockRequestDataForBooking({
-          data: {
-            eventTypeId: 1,
-            rescheduleUid: BUSINESS_UID,
-            start: `${plus2DateString}T04:00:00.000Z`,
-            end: `${plus2DateString}T04:30:00.000Z`,
-            responses: bookerResponses,
-          },
-        }),
-        userId: OLGA,
-      })
-    ).rejects.toMatchObject(refusal);
+    for (const userId of [undefined, OLGA]) {
+      await expect(
+        handleNewBooking({
+          bookingData: getMockRequestDataForBooking({
+            data: {
+              eventTypeId,
+              rescheduleUid,
+              start: `${plus2DateString}T04:00:00.000Z`,
+              end: `${plus2DateString}T04:30:00.000Z`,
+              responses: bookerResponses,
+            },
+          }),
+          userId,
+        })
+      ).rejects.toMatchObject(refusal);
+    }
 
-    expect(await statusOf(BUSINESS_UID)).toBe(BookingStatus.ACCEPTED);
+    expect(await statusOf(rescheduleUid)).toBe(BookingStatus.ACCEPTED);
     expect(await bookingCount()).toBe(before);
   });
 
-  test("still books the owner's own event type", async () => {
+  test("still books the event type of an owner who works alone", async () => {
     const handleNewBooking = getNewBookingHandler();
     await setUp();
     await mockCalendarToHaveNoBusySlots("googlecalendar", {});
 
     const createdBooking = await handleNewBooking({
-      bookingData: getMockRequestDataForBooking({ data: { eventTypeId: 1, responses: bookerResponses } }),
+      bookingData: getMockRequestDataForBooking({ data: { eventTypeId: 3, responses: bookerResponses } }),
     });
 
     expect(createdBooking).toEqual(
@@ -201,7 +251,7 @@ describe("RegularBookingService refuses business bookings (Flowko U27 G1)", () =
     );
   });
 
-  test("still reschedules an ordinary booking", async () => {
+  test("still moves the visit of an owner who works alone", async () => {
     const handleNewBooking = getNewBookingHandler();
     const { plus2DateString } = await setUp();
     await mockCalendarToHaveNoBusySlots("googlecalendar", {});
@@ -209,21 +259,21 @@ describe("RegularBookingService refuses business bookings (Flowko U27 G1)", () =
     const createdBooking = await handleNewBooking({
       bookingData: getMockRequestDataForBooking({
         data: {
-          eventTypeId: 1,
-          rescheduleUid: ORDINARY_UID,
+          eventTypeId: 3,
+          rescheduleUid: SONJA_UID,
           start: `${plus2DateString}T04:00:00.000Z`,
           end: `${plus2DateString}T04:30:00.000Z`,
           responses: bookerResponses,
         },
       }),
-      userId: OLGA,
+      userId: SONJA,
     });
 
     expect(createdBooking).toEqual(
       expect.objectContaining({ uid: expect.any(String), status: BookingStatus.ACCEPTED })
     );
-    expect(createdBooking.uid).not.toBe(ORDINARY_UID);
-    expect(await statusOf(ORDINARY_UID)).toBe(BookingStatus.CANCELLED);
+    expect(createdBooking.uid).not.toBe(SONJA_UID);
+    expect(await statusOf(SONJA_UID)).toBe(BookingStatus.CANCELLED);
     expect(await statusOf(BUSINESS_UID)).toBe(BookingStatus.ACCEPTED);
   });
 });

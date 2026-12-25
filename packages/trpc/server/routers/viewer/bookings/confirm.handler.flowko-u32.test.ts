@@ -19,7 +19,6 @@ vi.mock("@calcom/features/flowkoBusiness/mirror", () => ({
   businessBookingById: vi.fn(async () => null),
   businessBookingByUid: vi.fn(async () => null),
   mirrorOfEventType: vi.fn(),
-  nonOwnerMemberOf: vi.fn(),
 }));
 
 import { confirmHandler } from "./confirm.handler";

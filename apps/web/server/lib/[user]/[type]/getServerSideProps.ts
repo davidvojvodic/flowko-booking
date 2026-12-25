@@ -147,8 +147,8 @@ async function getDynamicGroupPageProps(context: GetServerSidePropsContext) {
     } as const;
   }
 
-  // Flowko U27: a dynamic group with a worker or receptionist of a business in it is never booked on Cal's page;
-  // the embed wrapper adds /embed to this destination.
+  // Flowko U27: a dynamic group with a worker or receptionist of a business (U40: or the owner of a team) in it is
+  // never booked on Cal's page; the embed wrapper adds /embed to this destination.
   for (const member of users) {
     const businessSlug = await callPageForUser(member.id);
     if (businessSlug) {
@@ -250,8 +250,9 @@ async function getUserPageProps(context: GetServerSidePropsContext) {
 
   const org = isValidOrgDomain ? currentOrgDomain : null;
 
-  // Flowko U27: a worker's or receptionist's page, and the owner's hidden mirror slug, go to the call page. Before
-  // getPublicEvent: a mirror is hidden and would 404 there instead of redirecting. The embed wrapper adds /embed.
+  // Flowko U27: a worker's or receptionist's page, since U40 that of the owner of a team, and an owner's hidden mirror
+  // slug go to the call page. Before getPublicEvent: a mirror is hidden and would 404 there instead of redirecting. The
+  // embed wrapper adds /embed.
   const businessSlug = await callPageForUserSlug(user.id, slug);
   if (businessSlug) {
     return { redirect: { permanent: false, destination: callPagePath(businessSlug, false) } } as const;

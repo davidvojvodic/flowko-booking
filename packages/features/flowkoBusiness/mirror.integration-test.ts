@@ -1,19 +1,18 @@
 // @vitest-environment node
-// Flowko U27: Cal's own slot engine on a worker mirror, on a real database. Ana is a real worker with a Mon-Fri
-// 09-17 default schedule and one ordinary event type. ensureWorkerMirror runs inside a transaction (as the booking
-// writer will call it); then Cal's getAvailableSlots offers NO slot on the mirror for Mon 16 - Fri 20 Nov 2026,
-// while the same call on Ana's ordinary event type offers slots (positive control: the default schedule is live,
-// so the mirror's empty result is its empty schedule's doing). findForSlots keeps the mirror's own empty schedule
-// (its owner is the event type's owner). Also checks on Postgres what prismock cannot: the mirror's users link,
+// Flowko U27: Cal's own slot engine on a worker mirror, on a real database. Ana owns a business and works alone, with a
+// Mon-Fri 09-17 default schedule and one ordinary event type. ensureWorkerMirror runs inside a transaction (as the
+// booking writer calls it); then Cal's getAvailableSlots answers for the mirror as for a missing event type (U40, before:
+// no slot), while the same call on Ana's ordinary event type offers slots for Mon 16 - Fri 20 Nov 2026 (positive
+// control). findForSlots keeps the mirror's own empty schedule (its owner is the event type's owner), so the engine
+// itself has nothing to offer either. Also checks on Postgres what prismock cannot: the mirror's users link,
 // and that a second call inside another transaction reuses the rows. Only Date is faked (NOW = Mon 9 Nov 07:00
 // Ljubljana) so the window stays in the future. Runs only with VITEST_MODE=integration against the throwaway DB.
 
 import { getAvailableSlotsService } from "@calcom/features/di/containers/AvailableSlots";
 import { EventTypeRepository } from "@calcom/features/eventtypes/repositories/eventTypeRepository";
 import prisma from "@calcom/prisma";
-import { FlowkoBusinessRole } from "@calcom/prisma/enums";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { addLoginMember, createBusiness } from "./business";
+import { createBusiness } from "./business";
 import { ensureWorkerMirror, type WorkerMirror } from "./mirror";
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -60,21 +59,19 @@ async function slotsFor(eventTypeId: number) {
   }
 }
 
-describe("U27 worker mirror: Cal's slot engine offers nothing on a mirror", () => {
+describe("worker mirror: Cal's slot engine offers nothing on a mirror (U27, U40)", () => {
   let ana: number;
   let ordinaryEventTypeId: number;
   let mirror: WorkerMirror;
 
   beforeAll(async () => {
-    const olga = await realUser("Olga");
-    const { businessId } = await createBusiness(prisma, {
-      ownerUserId: olga,
+    ana = await realUser("Ana");
+    await createBusiness(prisma, {
+      ownerUserId: ana,
       name: `Salon Mirror ${RUN}`,
       slug: `salon-mirror-${RUN}`,
       templateId: "hair-salon",
     });
-
-    ana = await realUser("Ana");
     const workHours = await prisma.schedule.create({
       data: {
         user: { connect: { id: ana } },
@@ -99,8 +96,11 @@ describe("U27 worker mirror: Cal's slot engine offers nothing on a mirror", () =
     });
     ordinaryEventTypeId = ordinary.id;
 
-    const { memberId } = await addLoginMember(prisma, businessId, ana, FlowkoBusinessRole.WORKER);
-    mirror = await prisma.$transaction((tx) => ensureWorkerMirror(tx, memberId));
+    const member = await prisma.flowkoBusinessMember.findUniqueOrThrow({
+      where: { userId: ana },
+      select: { id: true },
+    });
+    mirror = await prisma.$transaction((tx) => ensureWorkerMirror(tx, member.id));
   });
 
   afterEach(() => {
@@ -113,9 +113,9 @@ describe("U27 worker mirror: Cal's slot engine offers nothing on a mirror", () =
     expect(all.length).toBeGreaterThan(0);
   });
 
-  it("the mirror event type gets no slot at all", async () => {
-    const result = await slotsFor(mirror.eventTypeId);
-    expect(result.slots).toEqual({});
+  it("the mirror event type is answered as one that does not exist", async () => {
+    await expect(slotsFor(mirror.eventTypeId)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(slotsFor(987654321)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("findForSlots keeps the mirror's own empty schedule", async () => {
