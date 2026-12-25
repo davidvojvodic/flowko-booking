@@ -102,7 +102,7 @@ describe("one tap moves the visit (U42)", () => {
     show();
     await tap("Move appointment");
     await tap("13:30");
-    await goBack(() => void tap("Confirm the move"));
+    await goBack(() => void tap("Confirm new time"));
     expect(heading()).toHaveTextContent("Your appointment has been moved");
     expect(screen.getByText("We will send the confirmation by e-mail.")).toBeVisible();
   });
@@ -326,12 +326,13 @@ describe("back while it is on its way (U42)", () => {
     await goBack(() => button("Nazaj").click());
     await goBack(() => undefined);
     expect(heading()).toHaveTextContent("Vaš termin");
-    expect(screen.getByRole("status")).toHaveTextContent(UNKNOWN);
+    const unsure = "Spodnji termin morda ne velja več. Preverite internetno povezavo.";
+    expect(screen.getByRole("status")).toHaveTextContent(unsure);
     expect(mocks.refresh).not.toHaveBeenCalled();
     online.mockReturnValue(true);
     await act(async () => void window.dispatchEvent(new Event("online")));
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expect(screen.queryByText(unsure)).toBeNull();
     await act(async () => rerender(page({ time: "13:30", moveFrom: "2027-01-15T12:30:00.000Z" })));
     expect(screen.getByRole("status")).toHaveTextContent("Termin se je medtem spremenil.");
     online.mockRestore();

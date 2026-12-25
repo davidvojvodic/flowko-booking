@@ -109,8 +109,8 @@ describe("„Prestavi termin“ opens the free times (U42)", () => {
       "Current appointment: Friday 15 January at 13:00. It stays yours until you confirm a new one."
     );
     await tap("13:30");
-    expect(heading()).toHaveTextContent("Confirm the new appointment");
-    expect(button("Confirm the move")).toBeVisible();
+    expect(heading()).toHaveTextContent("Confirm the new time");
+    expect(button("Confirm new time")).toBeVisible();
   });
 });
 

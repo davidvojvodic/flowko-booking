@@ -5675,5 +5675,6 @@
   "flowko_online_move_mail": "Potrdilo prejmete po e-pošti.",
   "flowko_online_move_failed": "Termin ni prestavljen. Poskusite znova.",
   "flowko_online_move_unknown": "Ni znano, ali je termin prestavljen. Preverite internetno povezavo in poskusite znova.",
+  "flowko_online_move_unsure": "Spodnji termin morda ne velja več. Preverite internetno povezavo.",
   "flowko_online_move_changed": "Termin se je medtem spremenil. Veljajo spodnji podatki."
 }

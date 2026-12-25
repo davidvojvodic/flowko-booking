@@ -28,6 +28,7 @@ const SL: Record<string, string> = {
   flowko_online_move_failed: "Termin ni prestavljen. Poskusite znova.",
   flowko_online_move_unknown:
     "Ni znano, ali je termin prestavljen. Preverite internetno povezavo in poskusite znova.",
+  flowko_online_move_unsure: "Spodnji termin morda ne velja več. Preverite internetno povezavo.",
   flowko_online_move_changed: "Termin se je medtem spremenil. Veljajo spodnji podatki.",
 };
 
@@ -65,10 +66,10 @@ const EN: Record<string, string> = {
   flowko_online_move_still: "It still stands.",
   flowko_online_move_late_other:
     "Your appointment is less than {{count}} hours away. To move it, call {{phone}}. You can cancel it here.",
-  flowko_online_move_confirm_title: "Confirm the new appointment",
+  flowko_online_move_confirm_title: "Confirm the new time",
   flowko_online_move_from: "Current appointment",
   flowko_online_move_to: "New appointment",
-  flowko_online_move_confirm: "Confirm the move",
+  flowko_online_move_confirm: "Confirm new time",
   flowko_online_move_moving: "Moving …",
   flowko_online_move_done: "Your appointment has been moved",
   flowko_online_move_mail: "We will send the confirmation by e-mail.",
@@ -78,6 +79,7 @@ const EN: Record<string, string> = {
   flowko_online_move_failed: "Your appointment was not moved. Please try again.",
   flowko_online_move_unknown:
     "We could not check whether your appointment was moved. Check your internet connection and try again.",
+  flowko_online_move_unsure: "The appointment below may no longer be valid. Check your internet connection.",
   flowko_online_move_changed: "Your appointment has changed in the meantime. The details below apply.",
 };
 
@@ -104,7 +106,7 @@ describe("the texts for moving a visit by the link (U42)", () => {
       "Na ta naslov prispejo odgovori strank na e-poštna sporočila o terminih. Nanj prejmete tudi obvestilo, ko stranka prek spleta rezervira, prestavi ali odpove termin. Če naslov ni vpisan, ta obvestila prejmete na e-poštni naslov, s katerim se prijavljate."
     );
     expect(english.flowko_settings_email_hint_online).toMatch(
-      / and so do notices when a customer books, moves or cancels a visit online\. /
+      / and so do notices when a customer books, moves or cancels an appointment online\. /
     );
     expect(slovene.flowko_settings_email_hint).toMatch(/ obvestilo, ko stranka odpove termin\. /);
   });
@@ -116,7 +118,7 @@ describe("the texts for moving a visit by the link (U42)", () => {
     );
     expect(english.flowko_online_settings_deadline).toBe("Deadline for cancelling and moving");
     expect(english.flowko_online_settings_deadline_note).toBe(
-      "After this deadline customers can no longer move the appointment themselves. They can still cancel, and you see the mark “Late cancellation”."
+      "After this deadline customers can no longer move their appointment themselves. They can still cancel it, and you will see the label “Late cancellation”."
     );
   });
 
