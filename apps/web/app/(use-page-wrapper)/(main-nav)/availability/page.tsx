@@ -43,7 +43,7 @@ const Page = async ({ searchParams: _searchParams }: PageProps) => {
   if (!session?.user?.id) {
     return redirect("/auth/login");
   }
-  // Flowko U27: a non-owner business member has no Cal screens, only the bookings list.
+  // Flowko U27, U40: workers, reception and the owner of a team go to the desk; Cal's screens are closed for them.
   await redirectIfCalScreensHidden(session.user.id);
 
   const cachedAvailabilities = await getCachedAvailabilities(_headers, _cookies);
