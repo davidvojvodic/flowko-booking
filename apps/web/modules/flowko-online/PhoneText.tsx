@@ -10,8 +10,14 @@ import { FOCUS } from "./theme";
 /** A control character that no translation or name contains; `sentence` puts it where the number goes. */
 const PHONE_MARK = "\u0001";
 
-export function PhoneText({ phone, sentence }: { phone: string; sentence: (phone: string) => string }) {
-  const [before, after] = sentence(PHONE_MARK).split(PHONE_MARK);
+export function PhoneText(props: {
+  phone: string;
+  sentence: (phone: string) => string;
+  /** For a sentence in other colours. */
+  linkClassName?: string;
+}) {
+  const { phone } = props;
+  const [before, after] = props.sentence(PHONE_MARK).split(PHONE_MARK);
   const [behind] = after.match(/^\S*/) ?? [""];
   return (
     <>
@@ -21,7 +27,8 @@ export function PhoneText({ phone, sentence }: { phone: string; sentence: (phone
           href={telHref(phone)}
           className={classNames(
             "text-brand-default inline-flex min-h-11 items-center font-medium tabular-nums underline-offset-2 hover:underline",
-            FOCUS
+            FOCUS,
+            props.linkClassName
           )}>
           {printPhone(phone)}
         </a>
