@@ -172,7 +172,7 @@ export async function getOnlineSettings(db: FlowkoDb, userId: number): Promise<O
 /** The stored values with the form's rows on top; a row the salon does not have (any more) is settings_changed. */
 function withChanges<T>(stored: Map<number, T>, changes: [number, T][]): Map<number, T> {
   if (changes.some(([id]) => !stored.has(id))) throw new FlowkoBusinessError("settings_changed");
-  return new Map([...stored, ...changes]);
+  return new Map([...Array.from(stored), ...changes]);
 }
 
 const idsWith = (values: Map<number, boolean>, wanted: boolean): number[] =>
