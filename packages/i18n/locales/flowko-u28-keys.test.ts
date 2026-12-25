@@ -174,6 +174,8 @@ const U28_KEYS = [
   // Flowko U41: a visit booked on the page.
   "flowko_desk_online",
   "flowko_desk_history_online",
+  // Flowko U42: a visit the customer moved by the link.
+  "flowko_desk_history_rescheduled_customer",
   // Flowko U33: the next visit from a saved booking.
   "flowko_desk_next",
   "flowko_desk_next_created",

@@ -127,9 +127,10 @@ const SL: Record<string, string> = {
 
 const slovene: Record<string, string> = sl;
 const english: Record<string, string> = en;
+/** Without the texts for moving a visit, which flowko-u42-texts.test.ts holds just as firmly. */
 const onlineKeys = (texts: Record<string, string>) =>
   Object.keys(texts)
-    .filter((key) => key.startsWith("flowko_online_"))
+    .filter((key) => key.startsWith("flowko_online_") && !key.startsWith("flowko_online_move_"))
     .sort();
 
 describe("the texts of online booking", () => {
