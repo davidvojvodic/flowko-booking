@@ -48,6 +48,8 @@ import FlowkoInviteEmail, {
   type FlowkoInviteLocale,
   type FlowkoInviteMail,
 } from "./templates/flowko-invite-email";
+// Flowko U41: the mail to the salon for a visit booked on the page
+import FlowkoOnlineNoticeEmail, { type FlowkoOnlineNoticeMail } from "./templates/flowko-online-notice-email";
 import OrganizerAddGuestsEmail from "./templates/organizer-add-guests-email";
 import OrganizerAttendeeCancelledSeatEmail from "./templates/organizer-attendee-cancelled-seat-email";
 import OrganizerCancelledEmail from "./templates/organizer-cancelled-email";
@@ -821,3 +823,9 @@ export const sendFlowkoCancelNoticeEmail = async (
   notice: FlowkoCancelNoticeMail,
   locale?: FlowkoCancelNoticeLocale
 ): Promise<MailSendOutcome> => new FlowkoCancelNoticeEmail(notice, locale).sendEmailOrThrow();
+
+/** Flowko U41: the mail to the salon for a visit booked on the page; its outcome as with the cancel notice. */
+export const sendFlowkoOnlineNoticeEmail = async (
+  notice: FlowkoOnlineNoticeMail,
+  locale?: "sl" | "en"
+): Promise<MailSendOutcome> => new FlowkoOnlineNoticeEmail(notice, locale).sendEmailOrThrow();

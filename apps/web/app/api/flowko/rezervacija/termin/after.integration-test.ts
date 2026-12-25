@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Flowko U41: what follows a visit booked on the page, on a real Postgres and with the real mail templates (the
-// payloads are collected, nothing is sent): the customer's confirmation, the worker's mail, the reminder.
+// payloads are collected, nothing is sent): the customer's confirmation, the salon's and the worker's mail, the reminder.
 import {
   sendBusinessBookingCreated,
   sendBusinessBookingMoved,
@@ -41,15 +41,16 @@ beforeEach(async () => {
   await openPage(salon);
   resetTestEmails();
   logs.error.mockReset();
+  logs.warn.mockReset();
 });
 
-const bookOnline = async (time: string): Promise<number> => {
+const bookOnline = async (time: string, workerId: number | null = null): Promise<number> => {
   const { bookingId } = await saveOnlineVisit(
     prisma,
     {
       slug: salon.slug,
       serviceIds: [salon.services.cut],
-      workerId: null,
+      workerId,
       start: iso(THU, time),
       minutes: 30,
       priceCents: null,
@@ -70,13 +71,89 @@ const plain = (html: string) =>
     .replace(/<(style|title)[^>]*>[\s\S]*?<\/\1>/g, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
-type Mail = { to: string; html: string; text: string };
-const mails = () => (getTestEmails() as unknown as Mail[]).map(({ to, html, text }) => ({ to, html, text }));
+type Mail = { to: string; replyTo?: string; subject: string; html: string; text: string };
+const mails = () => getTestEmails() as unknown as Mail[];
 const mailTo = (address: string) => {
   const found = mails().filter((mail) => mail.to.includes(address));
   if (found.length !== 1) throw new Error(`${found.length} mails to ${address}`);
   return found[0];
 };
+
+const emailOf = async (userId: number): Promise<string> =>
+  (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } })).email;
+const SUBJECT = "Nova spletna rezervacija: Moško striženje, četrtek, 11. februar, 09:00";
+/** How many mails went to whom; the salon's is known by its subject. */
+const receivers = async () => {
+  const [all, worker] = [mails(), await emailOf(ana.userId)];
+  const count = {
+    customer: all.filter((mail) => mail.to.includes("marija@example.com")).length,
+    salon: all.filter((mail) => mail.subject === SUBJECT).length,
+    worker: all.filter((mail) => mail.to === worker && mail.subject !== SUBJECT).length,
+  };
+  expect(count.customer + count.salon + count.worker).toBe(all.length);
+  return count;
+};
+const setSalon = (data: { email?: string; onlineVisitEmail?: boolean }) =>
+  prisma.flowkoBusiness.update({ where: { id: salon.id }, data, select: { id: true } });
+
+describe("the salon's mail for a visit booked on the page", () => {
+  it("goes to the owner's login as long as there is no business e-mail; the worker's stays", async () => {
+    await afterOnlineVisit(prisma, await bookOnline("09:00"));
+    expect(await receivers()).toEqual({ customer: 1, salon: 1, worker: 1 });
+    const mail = mailTo(await emailOf(salon.ownerUserId));
+    expect(mail.replyTo).toBe("marija@example.com");
+    expect(mail.text.split("\n").filter(Boolean)).toEqual([
+      "Stranka: Marija Novak",
+      "Telefon: 040 111 222",
+      "Storitve: Moško striženje",
+      "Izvajalec: Ana",
+      "Termin: četrtek, 11. februar 2027, 09:00–09:30",
+      "Termin je že v koledarju.",
+    ]);
+  });
+
+  it("goes to the business e-mail and then not to the owner", async () => {
+    await setSalon({ email: "info@salon-lina.example" });
+    await afterOnlineVisit(prisma, await bookOnline("09:00"));
+    expect(await receivers()).toEqual({ customer: 1, salon: 1, worker: 1 });
+    expect(mailTo("info@salon-lina.example").subject).toBe(SUBJECT);
+  });
+
+  it("the owner's switch turns only this one off", async () => {
+    await setSalon({ onlineVisitEmail: false });
+    await afterOnlineVisit(prisma, await bookOnline("09:00"));
+    expect(await receivers()).toEqual({ customer: 1, salon: 0, worker: 1 });
+  });
+
+  it("one mail per address: only the salon's when it is the worker's too, however it is written", async () => {
+    await setSalon({ email: (await emailOf(ana.userId)).toUpperCase() });
+    await afterOnlineVisit(prisma, await bookOnline("09:00"));
+    expect(await receivers()).toEqual({ customer: 1, salon: 1, worker: 0 });
+  });
+
+  it("the same address and the switch off: the worker's own mail stays", async () => {
+    await setSalon({ email: await emailOf(ana.userId), onlineVisitEmail: false });
+    await afterOnlineVisit(prisma, await bookOnline("09:00"));
+    expect(await receivers()).toEqual({ customer: 1, salon: 0, worker: 1 });
+  });
+
+  it("none to a locked owner and none to an address that is only a placeholder", async () => {
+    const setOwner = (data: { locked: boolean; email?: string }) =>
+      prisma.user.update({ where: { id: salon.ownerUserId }, data, select: { id: true } });
+    await setOwner({ locked: true });
+    const bookingId = await bookOnline("09:00");
+    await afterOnlineVisit(prisma, bookingId);
+    expect(await receivers()).toEqual({ customer: 1, salon: 0, worker: 1 });
+    expect(logs.warn).toHaveBeenCalledWith("flowko_online_notice_not_sent", {
+      bookingId,
+      outcome: "no_recipient",
+    });
+    await setOwner({ locked: false, email: `olga-${salon.id}@Flowko.invalid` });
+    resetTestEmails();
+    await afterOnlineVisit(prisma, await bookOnline("10:00"));
+    expect(await receivers()).toEqual({ customer: 1, salon: 0, worker: 1 });
+  });
+});
 
 describe("after a visit booked on the page", () => {
   it("the customer gets today's confirmation with the two sentences and the cancel link", async () => {
@@ -94,11 +171,9 @@ describe("after a visit booked on the page", () => {
     expect(plain(html).split(FREE)).toHaveLength(2);
     expect(text).toContain(sentences);
     expect(html).toContain(uid);
-    // The worker's mail is today's.
-    expect(mails()).toHaveLength(2);
     const others = mails().filter((mail) => !mail.to.includes("marija@example.com"));
-    expect(plain(others[0].html)).not.toContain("brezplačna");
-    expect(others[0].text).not.toContain("brezplačna");
+    expect(others).toHaveLength(2);
+    for (const mail of others) expect(plain(mail.html) + mail.text).not.toContain("brezplačna");
   });
 
   it.each([
@@ -142,6 +217,17 @@ describe("after a visit booked on the page", () => {
     expect(await prisma.booking.count({ where: { id: bookingId, status: "ACCEPTED" } })).toBe(1);
     expect(logs.error).toHaveBeenCalled();
     expect(JSON.stringify(logs.error.mock.calls)).not.toMatch(/marija|040|\+386/i);
+  });
+
+  it("a mail to the salon that fails takes nothing from the customer and the worker", async () => {
+    const bookingId = await bookOnline("09:00");
+    const read = vi
+      .spyOn(prisma.flowkoBusinessMember, "findFirst")
+      .mockRejectedValue(new Error("Marija 040"));
+    await afterOnlineVisit(prisma, bookingId);
+    read.mockRestore();
+    expect(await receivers()).toEqual({ customer: 1, salon: 0, worker: 1 });
+    expect(logs.warn).toHaveBeenCalledWith("flowko_online_notice_not_sent", { bookingId, error: "Error" });
   });
 
   it("the reminder a day ahead picks it like a visit made by staff", async () => {

@@ -335,9 +335,9 @@ export async function saveOnlineVisit(
 }
 
 /**
- * What follows a saved visit once the customer has the answer: today's confirmation and the worker's Google calendar.
- * Neither ever throws; a failure is logged by class only and the visit stays.
+ * What follows a saved visit once the customer has the answer: the mails to the customer, the salon and the worker, and
+ * the worker's Google calendar. Neither ever throws; a failure is logged by class only and the visit stays.
  */
 export async function afterOnlineVisit(db: FlowkoDb, bookingId: number): Promise<void> {
-  await Promise.all([sendMailAfterCommit("created", bookingId), syncGoogleAfterCommit(db, bookingId)]);
+  await Promise.all([sendMailAfterCommit("online", bookingId), syncGoogleAfterCommit(db, bookingId)]);
 }

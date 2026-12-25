@@ -24,6 +24,8 @@ export { FeedbackEmail } from "./FeedbackEmail";
 export { FlowkoCancelNoticeEmail } from "./FlowkoCancelNoticeEmail";
 // Flowko U29d: the invite mail of a salon owner
 export { FlowkoInviteEmail } from "./FlowkoInviteEmail";
+// Flowko U41: the mail to the salon for a visit booked on the page
+export { FlowkoOnlineNoticeEmail } from "./FlowkoOnlineNoticeEmail";
 export { ForgotPasswordEmail } from "./ForgotPasswordEmail";
 export { MonthlyDigestEmail } from "./MonthlyDigestEmail";
 export { NoShowFeeChargedEmail } from "./NoShowFeeChargedEmail";
