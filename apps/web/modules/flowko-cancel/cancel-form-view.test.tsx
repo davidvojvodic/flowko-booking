@@ -51,7 +51,7 @@ describe("„Odpoved termina“ (U41)", () => {
     expect(field("Ime in priimek")).toHaveAttribute("autocomplete", "name");
     expect(field("E-pošta")).toHaveAttribute("type", "email");
     expect(field("Datum in ura termina")).toHaveAttribute("type", "datetime-local");
-    for (const input of document.querySelectorAll("input")) expect(input).not.toHaveAttribute("placeholder");
+    for (const input of Array.from(document.querySelectorAll("input"))) expect(input).not.toHaveAttribute("placeholder");
     expect(screen.getByText("Odpoved velja tudi kot odstop od pogodbe.")).toBeVisible();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
@@ -186,7 +186,7 @@ describe("„Odpoved termina“ (U41)", () => {
 
   it("everything that can be tapped is at least 44 px high", () => {
     const { container } = show();
-    const targets = [...container.querySelectorAll("a, button, input")];
+    const targets = Array.from(container.querySelectorAll("a, button, input"));
     expect(targets).toHaveLength(4);
     for (const target of targets) expect(target.className).toMatch(/\bmin-h-(11|12)(\s|$)/);
   });

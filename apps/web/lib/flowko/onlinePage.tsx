@@ -31,7 +31,7 @@ async function onlineTexts(locale: OnlineLocale): Promise<Record<string, string>
   const all = await loadTranslations(locale, "common");
   return Object.fromEntries(
     Object.entries(all).filter(
-      ([key]) => key.startsWith("flowko_online_") || key === "flowko_call_body_no_phone"
+      ([key]) => /^flowko_(online|mail_online)_/.test(key) || key === "flowko_call_body_no_phone"
     )
   );
 }

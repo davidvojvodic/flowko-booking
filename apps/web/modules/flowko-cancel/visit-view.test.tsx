@@ -56,7 +56,7 @@ describe("„Vaš termin“ (U41)", () => {
     const { container } = show();
     expect(screen.getByRole("heading", { level: 1, name: "Salon Lina" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Vaš termin" })).toBeVisible();
-    expect([...container.querySelectorAll("dt, dd")].map(plain)).toEqual([
+    expect(Array.from(container.querySelectorAll("dt, dd")).map(plain)).toEqual([
       "Čas",
       "petek, 15. januar, ob 13:00",
       "Storitve",
@@ -188,7 +188,7 @@ describe("„Vaš termin“ (U41)", () => {
   it("everything that can be tapped is at least 44 px high", () => {
     for (const state of [{ is: "open" }, { is: "cancelled" }] as const) {
       const { container, unmount } = show({ state });
-      const targets = [...container.querySelectorAll("a, button")];
+      const targets = Array.from(container.querySelectorAll("a, button"));
       expect(targets.length).toBeGreaterThan(0);
       for (const target of targets) expect(target.className).toMatch(/\bmin-h-(11|12)(\s|$)/);
       unmount();

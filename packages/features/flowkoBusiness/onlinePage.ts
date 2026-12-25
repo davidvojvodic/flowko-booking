@@ -1,6 +1,6 @@
 // Flowko U41: the public read behind /<business>, the booking page of a team. A visitor is a stranger, so the answer is
 // built field by field here and nowhere else (OnlinePage in packages/lib/flowkoBusiness/online.ts is all of it): the
-// salon's name, address and phone, where its privacy notice is, the open services with length, price and the numbers of
+// salon's name, address and phone, where its privacy notice is, its deadline for cancelling, the open services with length, price and the numbers of
 // the workers who do them, the other services by name. Never an e-mail, a user id, a role or a reason. Server only.
 import type { OnlinePage, OnlinePrivacyNotice, OnlineService } from "@calcom/lib/flowkoBusiness/online";
 import { storedPriceCents } from "@calcom/lib/flowkoBusiness/price";
@@ -53,6 +53,7 @@ export async function readOnlinePage(db: FlowkoDb, slug: string): Promise<Online
       phone: true,
       privacyNoticeUrl: true,
       privacyNoticeText: true,
+      selfCancelHours: true,
     },
   });
   if (!business || !(await hasPage(db, business))) return null;
@@ -93,7 +94,14 @@ export async function readOnlinePage(db: FlowkoDb, slug: string): Promise<Online
       workerIds,
     });
   }
-  return { on: true, salon, privacyHref: privacyHrefOf(slug, business), services, closedServices };
+  return {
+    on: true,
+    salon,
+    privacyHref: privacyHrefOf(slug, business),
+    cancelHours: business.selfCancelHours,
+    services,
+    closedServices,
+  };
 }
 
 /** Where the salon's privacy notice is: its own link, or the page with its text; null = it has none. */

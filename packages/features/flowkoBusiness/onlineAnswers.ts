@@ -27,8 +27,12 @@ export async function answerOnlineOverview(
   const offer = await readOnlineOffer(db, { ...input, workerId: null });
   if (typeof offer === "string") return { code: offer };
   const overview = await getOnlineOverview(db, requestFor(offer), now, deps);
-  // Everybody unread is "did not load"; with somebody read, only the read ones are listed.
-  if (overview.people.length === 0) return { code: "failed" };
+  // Only the people whose times could be read are listed. When none of them has a free time and somebody is missing,
+  // it is not known that nothing is free: that did not load.
+  const { people } = overview;
+  if (people.length < offer.workers.length && people.every((person) => person.firstStart === null)) {
+    return { code: "failed" };
+  }
   const nameOf = new Map(offer.workers.map((worker) => [worker.memberId, worker.name]));
   return {
     code: "ok",
@@ -36,7 +40,7 @@ export async function answerOnlineOverview(
     horizonDays: offer.limits.horizonDays,
     firstDate: overview.firstDate,
     lastDate: overview.lastDate,
-    workers: overview.people.map(({ memberId, firstStart, dates }) => ({
+    workers: people.map(({ memberId, firstStart, dates }) => ({
       id: memberId,
       name: nameOf.get(memberId) ?? "",
       firstStart,
@@ -54,8 +58,8 @@ export async function answerOnlineDay(
   const offer = await readOnlineOffer(db, input);
   if (typeof offer === "string") return { code: offer };
   const day = await getOnlineDay(db, { ...requestFor(offer), date: input.date }, now, deps);
-  if (day.people.length === 0) return { code: "failed" };
   const starts = new Set<string>();
   day.people.forEach((person) => person.starts.forEach((start) => starts.add(start)));
+  if (starts.size === 0 && day.people.length < offer.workers.length) return { code: "failed" };
   return { code: "ok", timeZone: day.timeZone, starts: Array.from(starts).sort() };
 }

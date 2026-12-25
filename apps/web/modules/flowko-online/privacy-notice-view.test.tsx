@@ -15,7 +15,7 @@ describe("the salon's privacy notice (U41)", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Salon Lina & Maja");
     expect(screen.getByText("Lipova ulica 8, Celje")).toBeVisible();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Obvestilo o zasebnosti");
-    const paragraphs = [...container.querySelectorAll("main p")];
+    const paragraphs = Array.from(container.querySelectorAll("main p"));
     expect(paragraphs.map((p) => p.textContent)).toEqual(["Kdo smo\nSalon Lina", "Kaj hranimo"]);
     for (const paragraph of paragraphs) expect(paragraph).toHaveClass("whitespace-pre-wrap");
   });
@@ -24,7 +24,7 @@ describe("the salon's privacy notice (U41)", () => {
     const text =
       '<script>alert(1)</script>\n\n<img src=x onerror="alert(1)"> <b>krepko</b> &amp;\n\nhttps://a.si [a](javascript:alert(1))';
     const { container } = render(<PrivacyNoticeView notice={{ name: "Salon Lina", address: null, text }} />);
-    expect([...container.querySelectorAll("main p")].map((p) => p.textContent)).toEqual(text.split("\n\n"));
+    expect(Array.from(container.querySelectorAll("main p")).map((p) => p.textContent)).toEqual(text.split("\n\n"));
     expect(container.querySelector("script, img, b, a")).toBeNull();
   });
 });

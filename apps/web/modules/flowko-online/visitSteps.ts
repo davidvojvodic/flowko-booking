@@ -39,8 +39,7 @@ export function moveTo(state: VisitState, step: OnlineStep): VisitState {
   return { ...state, step: indexOf(step) > indexOf(last) ? last : step };
 }
 
-/** Who does all of these services, by the salon's list. */
-export const workersOfAll = (services: OnlineService[], ids: number[]): number[] => {
+const workersOfAll = (services: OnlineService[], ids: number[]): number[] => {
   const chosen = services.filter((service) => ids.includes(service.id));
   return chosen[0]?.workerIds.filter((id) => chosen.every((s) => s.workerIds.includes(id))) ?? [];
 };
@@ -78,6 +77,10 @@ export function pickWorker(state: VisitState, worker: WorkerChoice): VisitState 
   if (worker === state.worker) return { ...state, step: "time" };
   return { ...state, step: "time", worker, ...NO_TIME };
 }
+
+/** The time was taken by somebody else; the day stays. A time chosen since then is left alone. */
+export const withoutTime = (state: VisitState, start: string): VisitState =>
+  state.start === start ? moveTo({ ...state, start: null, settled: false }, state.step) : state;
 
 /** The chosen person is not offered any more. */
 export const withoutWorker = (state: VisitState): VisitState =>

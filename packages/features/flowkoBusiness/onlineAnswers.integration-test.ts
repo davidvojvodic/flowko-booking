@@ -108,15 +108,33 @@ describe("the overview", () => {
     expect(answer.workers.map((worker) => worker.dates.length)).toEqual([13, 15]);
   });
 
-  it("a worker without a free time is in the list with no days; one whose Google does not answer is not in it", async () => {
-    await prisma.flowkoBusinessMember.update({ where: { id: bor.memberId }, data: { usualWeek: {} } });
-    const silentForAna: AskGoogle = async (userId) => {
-      if (userId === ana.userId) throw new Error("no answer");
-      return { busy: [], unavailable: false };
-    };
-    const answer = await overview(undefined, silentForAna);
+  const silentForAna: AskGoogle = async (userId) => {
+    if (userId === ana.userId) throw new Error("no answer");
+    return { busy: [], unavailable: false };
+  };
+  const withoutHours = (memberId: number) =>
+    prisma.flowkoBusinessMember.update({ where: { id: memberId }, data: { usualWeek: {} } });
+
+  it("a worker without a free time is in the list with no days", async () => {
+    await withoutHours(bor.memberId);
+    const answer = await overview();
     if (answer.code !== "ok") throw new Error(answer.code);
-    expect(answer.workers).toEqual([{ id: bor.memberId, name: "Bor", firstStart: null, dates: [] }]);
+    expect(answer.workers.map((worker) => worker.name)).toEqual(["Ana", "Bor"]);
+    expect(answer.workers[1]).toEqual({ id: bor.memberId, name: "Bor", firstStart: null, dates: [] });
+  });
+
+  it("one whose Google does not answer is not in the list while somebody else has a free time", async () => {
+    const answer = await overview(undefined, silentForAna);
+    expect(answer.code === "ok" && answer.workers.map((worker) => worker.name)).toEqual(["Bor"]);
+  });
+
+  it("nobody read has a free time and somebody could not be read: the times did not load", async () => {
+    await withoutHours(bor.memberId);
+    expect(await overview(undefined, silentForAna)).toEqual({ code: "failed" });
+    // everybody read, nobody has a time: that is an answer
+    await withoutHours(ana.memberId);
+    const full = await overview();
+    expect(full.code === "ok" && full.workers.map((worker) => worker.firstStart)).toEqual([null, null]);
   });
 
   it("nobody could be read: the times did not load, which is not the same as nothing free", async () => {
@@ -181,6 +199,10 @@ describe("the starts of a day", () => {
     // Anyone: Bor's times are still right, so they are shown.
     const anyone = await day({}, silentForAna);
     expect(anyone.code === "ok" && anyone.starts[0]).toBe(iso(THU, "09:00"));
+    // Bor is full that day and Ana could not be read: it is not known that nothing is free.
+    await place([{ person: bor, start: at(THU, "09:00"), steps: [{ kind: "busy", minutes: 120 }] }]);
+    expect(await day({}, silentForAna)).toEqual({ code: "failed" });
+    expect(await day()).toEqual({ code: "ok", timeZone: TZ, starts: [] });
   });
 
   it("a day beyond the horizon has no starts", async () => {
