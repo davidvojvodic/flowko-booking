@@ -280,15 +280,7 @@ export async function loadBookableWorker(
   if (!Number.isInteger(memberId)) throw new FlowkoBusinessError("forbidden");
   const member = await db.flowkoBusinessMember.findUnique({
     where: { id: memberId },
-    select: {
-      id: true,
-      businessId: true,
-      role: true,
-      status: true,
-      displayName: true,
-      userId: true,
-      user: { select: { email: true, name: true, locale: true } },
-    },
+    select: { ...bookableWorkerSelect, businessId: true, role: true, status: true },
   });
   if (!member || member.businessId !== access.businessId) throw new FlowkoBusinessError("forbidden");
   const ref = { memberId: member.id, businessId: member.businessId, role: member.role };
@@ -296,6 +288,20 @@ export async function loadBookableWorker(
     throw new FlowkoBusinessError("forbidden");
   }
   if (member.status !== FlowkoMemberStatus.ACTIVE) throw new FlowkoBusinessError("worker_locked");
+  return bookableWorker(member);
+}
+
+/** Flowko U41: what `bookableWorker` is built from; read by the desk's writer above and by the online save. */
+export const bookableWorkerSelect = {
+  id: true,
+  displayName: true,
+  userId: true,
+  user: { select: { email: true, name: true, locale: true } },
+} satisfies Prisma.FlowkoBusinessMemberSelect;
+
+export function bookableWorker(
+  member: Prisma.FlowkoBusinessMemberGetPayload<{ select: typeof bookableWorkerSelect }>
+): BookableWorker {
   // A column member always has a user (U25 CHECK).
   if (member.userId === null || !member.user) throw new Error("Flowko U27: column member without user");
   return {
@@ -442,17 +448,27 @@ export async function fitUnderLock(tx: Tx, input: FitUnderLockInput): Promise<Fi
   return problems;
 }
 
-type Visit = {
+/** Flowko U41: a visit whose time is settled, as `insertVisit` writes it. */
+export type VisitToWrite = {
   worker: BookableWorker;
-  actor: { memberId: number; name: string };
   customer: Customer;
   services: ServiceForBooking[];
   start: number;
   end: number;
-  date: string;
   timeZone: string;
   location: string | null;
   title: string;
+};
+/** Flowko U41: who made it, for the CREATED action; a customer has no member. */
+export type VisitMadeBy = {
+  actorMemberId: number | null;
+  actorName: string;
+  userId: number | null;
+  details: Prisma.InputJsonObject;
+};
+type Visit = VisitToWrite & {
+  actor: { memberId: number; name: string };
+  date: string;
   googleBusy: Interval[];
   googleUnavailable: boolean; // Flowko U28: R7
 };
@@ -487,13 +503,12 @@ async function writeInTx(
   await lockWorker(tx, worker.userId);
   const mirror = await ensureWorkerMirror(tx, worker.memberId);
 
-  const steps = combinedSteps(visit.services);
   const problems = await fitUnderLock(tx, {
     businessId,
     date: visit.date,
     memberId: worker.memberId,
     userId: worker.userId,
-    steps,
+    steps: combinedSteps(visit.services),
     start: visit.start,
     googleBusy: visit.googleBusy,
     googleUnavailable: visit.googleUnavailable,
@@ -501,9 +516,33 @@ async function writeInTx(
     confirmOverride: input.confirmOverride,
   });
 
+  const overrides = problemKinds(problems);
+  return insertVisit(tx, businessId, mirror.eventTypeId, visit, {
+    actorMemberId: visit.actor.memberId,
+    actorName: visit.actor.name,
+    userId: actorUserId,
+    // Flowko U32b: `copied` in the details, no new action kind.
+    details: {
+      ...(input.copied === true && { copied: true }),
+      ...(overrides.length > 0 && { overrides }),
+    },
+  });
+}
+
+/**
+ * Flowko U41: the one way a visit is written, for staff and for a customer: the booking on the worker's mirror, its
+ * step copy and the CREATED action. The caller holds the worker's lock and has checked the time under it.
+ */
+export async function insertVisit(
+  tx: Tx,
+  businessId: number,
+  eventTypeId: number,
+  visit: VisitToWrite,
+  madeBy: VisitMadeBy
+): Promise<{ bookingId: number; uid: string }> {
   // W1: Cal's booking, written directly (the U23 fields).
   const uid = short().generate();
-  const { customer } = visit;
+  const { customer, worker } = visit;
   const booking = await tx.booking.create({
     data: {
       uid,
@@ -518,7 +557,7 @@ async function writeInTx(
       location: visit.location,
       metadata: {},
       oneTimePassword: null,
-      eventType: { connect: { id: mirror.eventTypeId } },
+      eventType: { connect: { id: eventTypeId } },
       // Never an unchecked userId: the idempotency extension reads only user.connect.id.
       user: { connect: { id: worker.userId } },
       attendees: {
@@ -535,22 +574,15 @@ async function writeInTx(
   });
 
   await tx.flowkoBookingStep.createMany({
-    data: stepRows(booking.id, placeSteps(visit.start, steps), visit.services),
+    data: stepRows(booking.id, placeSteps(visit.start, combinedSteps(visit.services)), visit.services),
   });
-  const overrides = problemKinds(problems);
-  // Flowko U32b: `copied` in the details, no new action kind.
-  const details = {
-    ...(input.copied === true && { copied: true }),
-    ...(overrides.length > 0 && { overrides }),
-  };
+  const { details, ...actor } = madeBy;
   await tx.flowkoBookingAction.create({
     data: {
       bookingId: booking.id,
       businessId,
       action: FlowkoBookingActionKind.CREATED,
-      actorMemberId: visit.actor.memberId,
-      actorName: visit.actor.name,
-      userId: actorUserId,
+      ...actor,
       ...(Object.keys(details).length > 0 && { details }),
     },
   });
