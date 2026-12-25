@@ -912,7 +912,8 @@ export class AvailableSlotsService {
     const eventType = await this.getRegularOrDynamicEventType(input, orgDetails);
 
     // Flowko U40: an event type that is booked only through the business (a worker's, that of the owner of a team, a
-    // worker mirror) has no free times here: the same answer as for one that does not exist.
+    // worker mirror) has no free times here: the same answer as for one that does not exist. The global client, as in
+    // calGuards.ts: the service gets its repositories injected, and this rule has none.
     if (!eventType || (await calBookingClosedFor(prisma, eventType))) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }

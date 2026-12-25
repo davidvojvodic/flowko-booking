@@ -52,20 +52,19 @@ const freeTimes = async () => {
 };
 
 /** What the public booking form sends; `rescheduleUid` when the customer moves a visit. */
-function save(from: string, to: string, rescheduleUid?: string) {
-  return getRegularBookingService().createBooking({
-    bookingData: {
-      eventTypeId,
-      start: at(from),
-      end: at(to),
-      timeZone: TIME_ZONE,
-      language: "sl",
-      metadata: {},
-      rescheduleUid,
-      responses: { name: "Ana", email: `ana-${RUN}@example.com`, location: { value: "", optionValue: "" } },
-    },
-    bookingMeta: { userId: -1 },
-  });
+async function save(from: string, to: string, rescheduleUid?: string): Promise<{ uid: string }> {
+  const bookingData = {
+    eventTypeId,
+    start: at(from),
+    end: at(to),
+    timeZone: TIME_ZONE,
+    language: "sl",
+    metadata: {},
+    rescheduleUid,
+    responses: { name: "Ana", email: `ana-${RUN}@example.com`, location: { value: "", optionValue: "" } },
+  };
+  const { uid } = await getRegularBookingService().createBooking({ bookingData, bookingMeta: { userId: -1 } });
+  return { uid: String(uid) };
 }
 
 async function askForANewTime(bookingUid: string) {

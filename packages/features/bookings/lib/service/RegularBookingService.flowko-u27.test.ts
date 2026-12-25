@@ -209,7 +209,7 @@ describe("RegularBookingService refuses business bookings (Flowko U27 G1)", () =
   test.each([
     ["a business booking", BUSINESS_UID, 3],
     ["a team owner's visit from before the team", OLD_VISIT_UID, 1],
-    ["the same visit through another person's event type", OLD_VISIT_UID, 3],
+    ["the same visit under event type 3", OLD_VISIT_UID, 3],
     ["such a visit whose event type is gone", OLD_VISIT_WITHOUT_TYPE_UID, 3],
   ])("refuses to move %s, and it stays", async (_name, rescheduleUid, eventTypeId) => {
     const handleNewBooking = getNewBookingHandler();
