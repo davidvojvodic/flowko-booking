@@ -58,8 +58,9 @@ async function offered(uid: string) {
     query: { uid },
     req: {},
   } as unknown as GetServerSidePropsContext);
-  if (!("props" in result)) throw new Error("no page");
-  const { eventType, bookingInfo } = result.props;
+  const props = "props" in result ? result.props : undefined;
+  if (!props || !("eventType" in props)) throw new Error("no page");
+  const { eventType, bookingInfo } = props;
   return {
     move: !eventType.disableRescheduling,
     cancel: !eventType.disableCancelling,
