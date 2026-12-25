@@ -18,7 +18,10 @@ import {
   googleWithTimeout,
   loadOnlineVisit,
   loadTeamBookings,
+  type StepCopyRow,
+  stepsFromCopy,
   type TeamBooking,
+  withoutOwnGoogle,
 } from "./bookingDay";
 import type { FlowkoDb } from "./db";
 import { FlowkoBusinessError } from "./errors";
@@ -27,14 +30,24 @@ import { businessDayOf, type LoadedBusinessDay, loadBusinessDays } from "./roste
 
 const DAY_MS = 86_400_000;
 
+/** Flowko U42: a visit that is looking for another time: where it stands now, with the steps stored with it. */
+export type MovingVisit = { bookingId: number; start: Ms; rows: StepCopyRow[] };
+
 export type OnlineRequest = {
   businessId: number;
   /** Who may be booked online. Those who do not perform every service are left out here. */
   memberIds: number[];
-  /** 1 to 5 different services in any order; the visit follows the order of the business's own list. */
-  serviceIds: number[];
   limits: OnlineLimits;
-};
+} & (
+  | {
+      /** 1 to 5 different services in any order; the visit follows the order of the business's own list. */
+      serviceIds: number[];
+    }
+  | {
+      /** Its own steps instead of its services, which may be others by now. The caller names its worker. */
+      moving: MovingVisit;
+    }
+);
 
 export type OnlineTimes = OnlineWindow & {
   timeZone: string;
@@ -81,6 +94,16 @@ async function timeZoneOf(db: FlowkoDb, businessId: number): Promise<string> {
   return business.timeZone;
 }
 
+/** How long the visit takes, step by step, and who performs it. */
+async function visitAskedFor(
+  db: FlowkoDb,
+  request: OnlineRequest
+): Promise<{ steps: ServiceStep[]; performs: (memberId: number) => boolean }> {
+  if ("moving" in request) return { steps: stepsFromCopy(request.moving.rows), performs: () => true };
+  const { services, performs } = await loadOnlineVisit(db, request.businessId, request.serviceIds);
+  return { steps: combinedSteps(services), performs };
+}
+
 /**
  * What Google is asked about: always all days that can be booked, also when one day is wanted, so that the kept answer
  * serves every day tapped after it. Whole days of 24 hours: the calendar service splits what is longer than 90 of them
@@ -119,7 +142,8 @@ export function onlineStartsOf(
 
 /**
  * The online starts of everyone who performs the visit, for all days that can be booked or for the one day `date`
- * (outside those days nothing is free).
+ * (outside those days nothing is free). A visit that is being moved does not stand in its own way, neither on the
+ * calendar nor in Google, and its present start is not offered.
  */
 export async function findOnlineTimes(
   db: FlowkoDb,
@@ -130,20 +154,18 @@ export async function findOnlineTimes(
 ): Promise<OnlineTimes> {
   if (date !== null && !localDateSchema.safeParse(date).success) throw new FlowkoBusinessError("bad_booking");
   const { businessId } = request;
-  const [timeZone, visit] = await Promise.all([
+  const moving = "moving" in request ? request.moving : null;
+  const [timeZone, { steps, performs }] = await Promise.all([
     timeZoneOf(db, businessId),
-    loadOnlineVisit(db, businessId, request.serviceIds),
+    visitAskedFor(db, request),
   ]);
-  const steps = combinedSteps(visit.services);
   const window = onlineWindow(now, request.limits, timeZone);
 
   const from = date ?? window.firstDate;
   const to = date ?? window.lastDate;
   const roster = await loadBusinessDays(db, businessId, from, to);
   const days = datesBetween(from, to).map((day) => businessDayOf(roster, day));
-  const team = roster.members.filter(
-    (m) => request.memberIds.includes(m.memberId) && visit.performs(m.memberId)
-  );
+  const team = roster.members.filter((m) => request.memberIds.includes(m.memberId) && performs(m.memberId));
 
   const googleBusy = deps.googleBusy ?? keptGoogleBusyFor;
   const googleTime = googleRange(window, timeZone);
@@ -152,7 +174,8 @@ export async function findOnlineTimes(
       db,
       businessId,
       team.map((m) => m.userId),
-      { start: days[0].rules.day.start, end: days[days.length - 1].rules.day.end }
+      { start: days[0].rules.day.start, end: days[days.length - 1].rules.day.end },
+      moving?.bookingId
     ),
     Promise.all(team.map((m) => googleWithTimeout(googleBusy, m.userId, googleTime))),
   ]);
@@ -160,7 +183,7 @@ export async function findOnlineTimes(
   const people: OnlineTimes["people"] = [];
   const unreadMemberIds: number[] = [];
   team.forEach((member, index) => {
-    const { busy, unavailable } = google[index];
+    const { busy, unavailable } = moving ? withoutOwnGoogle(google[index], moving.rows) : google[index];
     if (unavailable) {
       unreadMemberIds.push(member.memberId);
       return;
@@ -170,7 +193,9 @@ export async function findOnlineTimes(
       memberId: member.memberId,
       days: days.map((day) => ({
         date: day.date,
-        starts: onlineStartsOf(day, member.memberId, taken, steps, window.bookable),
+        starts: onlineStartsOf(day, member.memberId, taken, steps, window.bookable).filter(
+          (start) => start !== moving?.start
+        ),
       })),
     });
   });

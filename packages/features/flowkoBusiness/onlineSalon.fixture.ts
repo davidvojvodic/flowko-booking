@@ -112,8 +112,11 @@ export async function addWorker(
 
 export type Placed = { person: Person; start: Ms; steps: ServiceStep[]; notOnCalendar?: boolean };
 
-/** Bookings as the writer stores them, many at once; `notOnCalendar` = Cal's own booking of that person. */
-export async function place(visits: Placed[]): Promise<void> {
+/**
+ * Bookings as the writer stores them, many at once; `notOnCalendar` = Cal's own booking of that person. Their ids, in the
+ * same order.
+ */
+export async function place(visits: Placed[]): Promise<number[]> {
   const rows = visits.map((visit) => {
     seq += 1;
     const placed = placeSteps(visit.start, visit.steps);
@@ -149,6 +152,7 @@ export async function place(visits: Placed[]): Promise<void> {
         }))
       ),
   });
+  return rows.map(({ uid }) => idByUid.get(uid) ?? 0);
 }
 
 export const nothingInGoogle = async (): Promise<GoogleBusy> => ({ busy: [], unavailable: false });

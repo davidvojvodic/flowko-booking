@@ -127,13 +127,14 @@ export type TeamBooking = ExistingBooking & { onCalendar: boolean };
 /**
  * Flowko U41: the same bookings as loadWorkerBookings for several workers of the business and any stretch of time,
  * read at once. `onCalendar`: a visit on this business's calendar; the worker's other bookings (Cal's own) hold
- * their time all the same, staff see them without details.
+ * their time all the same, staff see them without details. `exceptBookingId` leaves one booking out, as above.
  */
 export async function loadTeamBookings(
   db: FlowkoDb,
   businessId: number,
   userIds: number[],
-  range: Interval
+  range: Interval,
+  exceptBookingId?: number
 ): Promise<Map<number, TeamBooking[]>> {
   const byUser = new Map(userIds.map((userId): [number, TeamBooking[]] => [userId, []]));
   if (userIds.length === 0) return byUser;
@@ -143,7 +144,11 @@ export async function loadTeamBookings(
   });
   const calendar = new Set(mirrors.map((m) => m.eventTypeId));
   const rows = await db.booking.findMany({
-    where: { userId: { in: userIds }, ...holdingIn(range) },
+    where: {
+      userId: { in: userIds },
+      ...holdingIn(range),
+      ...(exceptBookingId !== undefined && { id: { not: exceptBookingId } }),
+    },
     select: { ...bookingTimes, userId: true, eventTypeId: true },
     orderBy: { startTime: "asc" },
   });
