@@ -5469,6 +5469,8 @@
   "flowko_online_settings_link": "Your link",
   "flowko_online_settings_copied": "Copied",
   "flowko_online_settings_off_note": "The page now shows only your phone number. Bookings already made stay in the calendar.",
+  "flowko_online_settings_email": "E-mail about a new online booking",
+  "flowko_online_settings_email_to": "You get it at {{email}}.",
   "flowko_online_settings_services": "Services online",
   "flowko_online_settings_services_note": "For services switched off here, the page asks customers to call.",
   "flowko_online_settings_workers": "Staff online",

@@ -134,6 +134,7 @@ export async function updateOnlineSettingsHandler({
       on: input.on,
       services: input.services,
       workers: input.workers,
+      visitEmail: input.visitEmail,
       expectedUpdatedAt: input.expectedUpdatedAt,
     });
   } catch (e) {

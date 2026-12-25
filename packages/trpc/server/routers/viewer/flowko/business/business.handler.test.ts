@@ -225,6 +225,7 @@ const onlineInput = {
   on: true,
   services: [{ id: 3, open: true }],
   workers: [{ memberId: 11, online: false }],
+  visitEmail: false,
   expectedUpdatedAt: UPDATED_AT,
 };
 
@@ -347,6 +348,8 @@ describe("viewer.flowko.business.updateOnlineSettings (Flowko U41)", () => {
     }
     expect(ok({ ...onlineInput, phone: "040" })).toBe(false);
     expect(ok({ ...onlineInput, on: "true" })).toBe(false);
+    expect(ok({ ...onlineInput, visitEmail: "true" })).toBe(false);
+    expect(ok({ ...onlineInput, visitEmailTo: "info@salon-lina.example" })).toBe(false);
     expect(ok({ ...onlineInput, services: [{ id: 3, open: true, name: "x" }] })).toBe(false);
     expect(ok({ ...onlineInput, services: [{ id: 2147483648, open: true }] })).toBe(false);
     expect(ok({ ...onlineInput, workers: [{ memberId: 0, online: true }] })).toBe(false);

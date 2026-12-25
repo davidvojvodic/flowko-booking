@@ -96,7 +96,7 @@ describe("OnlineBookingView (U41)", () => {
       within(workers).getByText("Delavcem, ki niso na spletu, termine še vedno vpisujete sami.")
     ).toBeVisible();
     expect(within(workers).getAllByRole("switch")).toHaveLength(2);
-    expect(states()).toEqual(["false", "false", "false", "true", "true", "false"]);
+    expect(states()).toEqual(["false", "true", "false", "false", "true", "true", "false"]);
     expect(saveButton()).toBeDisabled();
   });
 
@@ -156,6 +156,7 @@ describe("OnlineBookingView (U41)", () => {
             { memberId: 11, online: true },
             { memberId: 12, online: true },
           ],
+          visitEmail: true,
           expectedUpdatedAt: UPDATED_AT,
         },
       ],
@@ -163,6 +164,25 @@ describe("OnlineBookingView (U41)", () => {
     expect(mocks.toast).toHaveBeenCalledWith("Nastavitve so shranjene.", "success");
     expect(mocks.invalidateSettings).toHaveBeenCalledTimes(1);
     expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("the mail about a new visit: its switch, the address it goes to, saved with the rest", async () => {
+    render(<OnlineBookingView />);
+    const name = "E-pošta ob novi spletni rezervaciji Prejmete jo na info@salon-lina.example.";
+    expect(toggle(name)).toBeChecked();
+    flip(name);
+    await save();
+    expect(mocks.update.mock.calls[0][0]).toMatchObject({ on: false, visitEmail: false });
+  });
+
+  it("an address with an apostrophe is written as it is; without one there is only the switch", () => {
+    data = { ...ONLINE_SETTINGS, visitEmailTo: "o'hara@example.com" };
+    const { unmount } = render(<OnlineBookingView />);
+    expect(screen.getByText("Prejmete jo na o'hara@example.com.")).toBeVisible();
+    unmount();
+    data = { ...ONLINE_SETTINGS, visitEmailTo: null };
+    render(<OnlineBookingView />);
+    expect(toggle("E-pošta ob novi spletni rezervaciji")).toBeChecked();
   });
 
   it("everything can be prepared and saved while the page is off", async () => {

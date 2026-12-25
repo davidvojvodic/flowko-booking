@@ -41,6 +41,9 @@ async function realUser(name: string): Promise<number> {
   return user.id;
 }
 
+const loginOf = async (userId: number) =>
+  (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } })).email;
+
 async function codeOf(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
@@ -92,6 +95,7 @@ async function form(over: Partial<UpdateOnlineSettingsInput> = {}): Promise<Upda
     on: s.on,
     services: s.services.map(({ id, open }) => ({ id, open })),
     workers: s.workers.map(({ memberId, online }) => ({ memberId, online })),
+    visitEmail: s.visitEmail,
     expectedUpdatedAt: s.updatedAt,
     ...over,
   };
@@ -117,8 +121,16 @@ describe("getOnlineSettings (U41)", () => {
         { memberId: owner, displayName: "Olga", online: true },
         { memberId: ana, displayName: "Ana", online: true },
       ],
+      visitEmail: true,
+      visitEmailTo: await loginOf(olga),
       updatedAt: expect.any(Date),
     });
+  });
+
+  it("names the address the mail about a new visit goes to: the business e-mail, else the owner's login", async () => {
+    const email = "info@salon-lina.example";
+    await prisma.flowkoBusiness.update({ where: { id: businessId }, data: { email }, select: { id: true } });
+    expect((await getOnlineSettings(prisma, olga)).visitEmailTo).toBe(email);
   });
 
   it("a worker, reception and a stranger get neither the read nor the save", async () => {
@@ -137,7 +149,7 @@ describe("getOnlineSettings (U41)", () => {
 
     expect(await save({ on: false })).toEqual({ status: "saved" });
     expect(await codeOf(getOnlineSettings(prisma, olga))).toBe("forbidden");
-    const input = { on: true, services: [], workers: [], expectedUpdatedAt: new Date() };
+    const input = { on: true, services: [], workers: [], visitEmail: true, expectedUpdatedAt: new Date() };
     expect(await codeOf(updateOnlineSettings(prisma, olga, input))).toBe("forbidden");
   });
 });
@@ -199,6 +211,15 @@ describe("updateOnlineSettings (U41)", () => {
     const services = [{ id: cut, open: false }];
     expect(await save({ services })).toEqual({ status: "missing", missing: ["service"] });
     expect(await save({ on: false, services })).toEqual({ status: "saved" });
+  });
+
+  it("the mail about a new visit is switched off and on with the rest", async () => {
+    await save({ visitEmail: false });
+    expect(await getOnlineSettings(prisma, olga)).toMatchObject({ on: false, visitEmail: false });
+    await save({ workers: [{ memberId: ana, online: false }] });
+    expect(await getOnlineSettings(prisma, olga)).toMatchObject({ visitEmail: false });
+    await save({ visitEmail: true });
+    expect(await getOnlineSettings(prisma, olga)).toMatchObject({ visitEmail: true });
   });
 
   it("switching off needs nothing", async () => {

@@ -13,6 +13,7 @@ import { mayManageBusiness, requireBusinessAccess } from "./access";
 import { type FlowkoDb, withFlowkoTx } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { bookedByTheBusiness, bookedByTheBusinessSelect } from "./mirror";
+import { salonMailAddress } from "./salonMail";
 
 export type OnlineSettingsService = {
   id: number;
@@ -30,6 +31,9 @@ export type OnlineSettingsView = {
   services: OnlineSettingsService[];
   /** The ACTIVE owner and workers, with and without a login. */
   workers: OnlineSettingsWorker[];
+  /** The mail to the salon for a new online visit, and the address it goes to (null = nobody can get it). */
+  visitEmail: boolean;
+  visitEmailTo: string | null;
   /** The form sends it back as expectedUpdatedAt. */
   updatedAt: Date;
 };
@@ -39,6 +43,7 @@ export type UpdateOnlineSettingsInput = {
   /** The rows of the form; a service or worker that is not listed stays as it is. */
   services: { id: number; open: boolean }[];
   workers: { memberId: number; online: boolean }[];
+  visitEmail: boolean;
   /** updatedAt of the settings the form loaded; another value stored = settings_changed. */
   expectedUpdatedAt: Date;
 };
@@ -52,6 +57,8 @@ const businessSelect = {
   id: true,
   slug: true,
   phone: true,
+  email: true,
+  onlineVisitEmail: true,
   updatedAt: true,
   ...bookedByTheBusinessSelect,
 } satisfies Prisma.FlowkoBusinessSelect;
@@ -125,6 +132,8 @@ export async function getOnlineSettings(db: FlowkoDb, userId: number): Promise<O
     phone: business.phone?.trim() || null,
     services: services.map(({ workerIds: _workerIds, ...service }) => service),
     workers,
+    visitEmail: business.onlineVisitEmail,
+    visitEmailTo: (await salonMailAddress(db, business))?.address ?? null,
     updatedAt: business.updatedAt,
   };
 }
@@ -186,6 +195,7 @@ export async function updateOnlineSettings(
       where: { id: businessId },
       data: {
         onlinePageOn: input.on,
+        onlineVisitEmail: input.visitEmail,
         // Always after the stored value, so a form that holds the old stamp is told that the settings changed.
         updatedAt: new Date(Math.max(Date.now(), stored.updatedAt.getTime() + 1)),
       },

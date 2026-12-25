@@ -59,6 +59,8 @@ export const ONLINE_SETTINGS: OnlineSettingsView = {
     { memberId: 11, displayName: "Maja", online: true },
     { memberId: 12, displayName: "Petra", online: false },
   ],
+  visitEmail: true,
+  visitEmailTo: "info@salon-lina.example",
   updatedAt: UPDATED_AT,
 };
 

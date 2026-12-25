@@ -51,6 +51,7 @@ export const ZUpdateOnlineSettingsInput = z
     on: z.boolean(),
     services: z.array(z.object({ id: idSchema, open: z.boolean() }).strict()).max(500),
     workers: z.array(z.object({ memberId: idSchema, online: z.boolean() }).strict()).max(200),
+    visitEmail: z.boolean(),
     expectedUpdatedAt: z.date(),
   })
   .strict();
