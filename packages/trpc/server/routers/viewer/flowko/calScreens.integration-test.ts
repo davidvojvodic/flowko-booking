@@ -31,16 +31,23 @@ let scheduleId: number;
 let absence: string;
 let reasonId: number;
 
+const createSchedule = createCallerFactory(scheduleRouter);
+const createEventTypes = createCallerFactory(eventTypesLightRouter);
+const createEventTypesHeavy = createCallerFactory(eventTypesHeavyRouter);
+const createOoo = createCallerFactory(oooRouter);
+const createHolidays = createCallerFactory(holidaysRouter);
+
 function as(userId: number) {
-  const ctx = { prisma, session: { user: { id: userId }, upId: `usr-${userId}` } } as unknown as Parameters<
-    ReturnType<typeof createCallerFactory<typeof scheduleRouter>>
-  >[0];
+  const ctx = {
+    prisma,
+    session: { user: { id: userId }, upId: `usr-${userId}` },
+  } as unknown as Parameters<typeof createSchedule>[0];
   return {
-    schedule: createCallerFactory(scheduleRouter)(ctx),
-    eventTypes: createCallerFactory(eventTypesLightRouter)(ctx),
-    eventTypesHeavy: createCallerFactory(eventTypesHeavyRouter)(ctx),
-    ooo: createCallerFactory(oooRouter)(ctx),
-    holidays: createCallerFactory(holidaysRouter)(ctx),
+    schedule: createSchedule(ctx),
+    eventTypes: createEventTypes(ctx),
+    eventTypesHeavy: createEventTypesHeavy(ctx),
+    ooo: createOoo(ctx),
+    holidays: createHolidays(ctx),
   };
 }
 
