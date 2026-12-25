@@ -6,6 +6,10 @@ import { formatPriceCents, priceTotal } from "./price";
 /** The most services in one visit, on the booking page and at the save. */
 export const ONLINE_SERVICES_MAX = 5;
 
+/** How long before a visit it can still be booked online, and how many days ahead: what the owner chooses from. */
+export const ONLINE_NOTICE_MINUTES: readonly number[] = [60, 120, 240, 1440];
+export const ONLINE_HORIZON_DAYS: readonly number[] = [14, 30, 60, 90];
+
 const NBSP = String.fromCharCode(0xa0);
 
 export type OnlineSalon = { name: string; address: string | null; phone: string | null };
@@ -22,7 +26,16 @@ export type OnlineService = {
 };
 export type OnlinePage =
   | { on: false; salon: OnlineSalon }
-  | { on: true; salon: OnlineSalon; services: OnlineService[]; closedServices: string[] };
+  | {
+      on: true;
+      salon: OnlineSalon;
+      /** Where the salon's privacy notice is: its own link, or the page with its text; null = it has none. */
+      privacyHref: string | null;
+      services: OnlineService[];
+      closedServices: string[];
+    };
+/** The page with the salon's own text (/<slug>/zasebnost). */
+export type OnlinePrivacyNotice = { name: string; address: string | null; text: string };
 
 export type OnlineVisitChoice = { services: OnlineService[]; minutes: number; priceCents: number | null };
 
@@ -72,4 +85,12 @@ export function durationText(minutes: number): string {
 /** A price as a customer reads it: „25 €“, and „25,50 €“ only when there are cents. */
 export function priceText(cents: number): string {
   return formatPriceCents(cents).replace(",00", "");
+}
+
+/** The paragraphs of a privacy notice are divided by empty lines; a single line break stays inside its paragraph. */
+export function privacyParagraphs(text: string): string[] {
+  return text
+    .split(/\n[^\S\n]*(?:\n[^\S\n]*)+/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== "");
 }

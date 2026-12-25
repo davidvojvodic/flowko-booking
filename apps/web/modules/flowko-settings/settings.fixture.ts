@@ -61,6 +61,9 @@ export const ONLINE_SETTINGS: OnlineSettingsView = {
   ],
   visitEmail: true,
   visitEmailTo: "info@salon-lina.example",
+  privacyNotice: null,
+  noticeMinutes: 120,
+  horizonDays: 60,
   updatedAt: UPDATED_AT,
 };
 
