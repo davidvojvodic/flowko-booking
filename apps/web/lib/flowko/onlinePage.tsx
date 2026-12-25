@@ -9,6 +9,7 @@ import type { OnlinePage } from "@calcom/lib/flowkoBusiness/online";
 import { prisma } from "@calcom/prisma";
 import { parse } from "accept-language-parser";
 import { CustomI18nProvider } from "app/CustomI18nProvider";
+import type { TFunction } from "i18next";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import OnlinePageView from "~/flowko-online/online-page-view";
@@ -39,19 +40,25 @@ export async function loadOnlinePage(name: string | string[] | undefined): Promi
   return typeof name === "string" ? readOnlinePage(prisma, name.toLowerCase()) : null;
 }
 
-export async function onlinePageMetadata(page: OnlinePage): Promise<Metadata> {
+/** The title of a page for customers, in the visitor's language; no search engine lists it. */
+export async function customerPageMetadata(title: (t: TFunction) => string): Promise<Metadata> {
   const t = await getTranslation(await onlineLocale(), "common");
-  const title = t("flowko_call_title", { name: page.salon.name, interpolation: { escapeValue: false } });
-  return { title: `${title} | ${APP_NAME}`, robots: { index: false, follow: false } };
+  return { title: `${title(t)} | ${APP_NAME}`, robots: { index: false, follow: false } };
 }
 
-export async function renderOnlinePage(page: OnlinePage): Promise<JSX.Element> {
+export const onlinePageMetadata = (page: OnlinePage): Promise<Metadata> =>
+  customerPageMetadata((t) =>
+    t("flowko_call_title", { name: page.salon.name, interpolation: { escapeValue: false } })
+  );
+
+export async function inVisitorsLanguage(view: JSX.Element): Promise<JSX.Element> {
   const locale = await onlineLocale();
   return (
     <CustomI18nProvider translations={await onlineTexts(locale)} locale={locale} ns={TEXTS}>
-      <div lang={locale}>
-        <OnlinePageView page={page} />
-      </div>
+      <div lang={locale}>{view}</div>
     </CustomI18nProvider>
   );
 }
+
+export const renderOnlinePage = (page: OnlinePage): Promise<JSX.Element> =>
+  inVisitorsLanguage(<OnlinePageView page={page} />);
