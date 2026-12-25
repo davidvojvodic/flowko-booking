@@ -1,5 +1,5 @@
 import { getPublicEvent } from "@calcom/features/eventtypes/lib/getPublicEvent";
-import { calBookingClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U27
+import { calBookingClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U27, U40
 import prisma from "@calcom/prisma";
 
 export type GetPublicEventInput = {

@@ -556,8 +556,7 @@ async function handler(
 
   // Flowko U27 (G1): only the Flowko services write business bookings. Refused before any write: a worker
   // mirror, an event type owned by a worker or staff member of a business (D2) or, since U40, by the owner of a
-  // team, and a reschedule of a business booking or of a visit such a person has from before (the visit's own uid:
-  // a business booking has no seats, and with seats off a visit named by a seat is not moved at all).
+  // team, and a reschedule of a business booking or of a visit such a person has from before.
   await assertOpenForCalBooking({ id: eventType.id, userId: eventType.userId ?? null });
   if (rawBookingData.rescheduleUid) await assertOpenForCalMoving(rawBookingData.rescheduleUid);
 
