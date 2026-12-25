@@ -18,7 +18,8 @@ export function attendeeFromName(calEvent: Pick<CalendarEvent, "organizer" | "fl
 
 /**
  * Flowko U29a: the Reply-To of a business booking's customer mails (S6): the business e-mail when set, else none.
- * Spread after getReplyToHeader(...) in the four customer templates only; the worker's mails never use it.
+ * Spread after getReplyToHeader(...) in the four customer templates and in
+ * flowko-cancel-not-found-email.ts (U41) only; the worker's mails never use it.
  */
 export function flowkoReplyToHeader(calEvent: Pick<CalendarEvent, "flowkoBusiness">): { replyTo?: string } {
   const email = calEvent.flowkoBusiness?.email;
