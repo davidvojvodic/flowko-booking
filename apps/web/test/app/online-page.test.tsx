@@ -82,7 +82,10 @@ beforeEach(() => {
   mocks.calPage.mockReset();
   mocks.calPage.mockResolvedValue(CAL_PROFILE);
 });
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 /** The app's layout forbids zooming; a customer's page takes that back, every other page changes nothing. */
 const ZOOM = { maximumScale: 5, userScalable: true };
@@ -132,17 +135,20 @@ describe("/<business> (U41)", () => {
     [
       "sl",
       ["Naprej", "torek, 19. januar, ob 13:00", "Rezerviraj termin"],
-      "Rezervacija je brezplačna in vas ne zavezuje. Storitev plačate ob obisku. Če ne morete priti, vas prosimo, da termin odpoveste vsaj 24 ur prej.",
+      "Rezervacija je brezplačna in vas ne zavezuje. Storitev plačate ob obisku. Če ne morete priti, vas prosimo, da termin prestavite ali odpoveste vsaj 24 ur prej.",
       "Termina ni bilo mogoče rezervirati. Poskusite znova.",
     ],
     [
       "en",
       ["Next", "Tuesday 19 January at 13:00", "Book appointment"],
-      "Booking is free and does not bind you. You pay for the service at your appointment. If you cannot come, please cancel at least 24 hours in advance.",
+      "Booking is free and does not bind you. You pay for the service at your appointment. If you cannot come, please move or cancel your appointment at least 24 hours in advance.",
       "Your appointment could not be booked. Please try again.",
     ],
   ])("has every text of the last step (%s)", async (language, [next, when, book], sentences, failed) => {
     mocks.language = language;
+    // Flowko U42: what the page says about moving depends on the time left until the visit
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-14T11:00:00.000Z"));
     const zone = "Europe/Ljubljana";
     const start = "2027-01-19T12:00:00.000Z";
     vi.stubGlobal("scrollTo", vi.fn());

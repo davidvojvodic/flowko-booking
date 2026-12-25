@@ -4,7 +4,7 @@
 // empty again and the history is back at the page's first entry, so nothing leads into the sent form.
 "use client";
 
-import { type OnlinePage, visitOf } from "@calcom/lib/flowkoBusiness/online";
+import { isLateCancel, type OnlinePage, visitOf } from "@calcom/lib/flowkoBusiness/online";
 import type { OnlineSaved } from "@calcom/lib/flowkoBusiness/onlineRequests";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
@@ -143,6 +143,9 @@ export function BookingSteps(props: {
     }
   }
 
+  /** Flowko U42: the page speaks of moving only while the confirmation would, so it asks the mails' question about now. */
+  const canMove = (visitStart: string) => !isLateCancel(Date.parse(visitStart), Date.now(), page.cancelHours);
+
   const { content, toHeading } = useScreen(booked === null ? step : "booked", offer !== null);
 
   /** The button that asks again goes away while the answer is on its way: the focus waits at the heading. */
@@ -166,6 +169,7 @@ export function BookingSteps(props: {
           {...booked}
           address={page.salon.address}
           cancelHours={page.cancelHours}
+          canMove={canMove(booked.visit.start)}
           onAnother={() => setBooked(null)}
         />
       </div>
@@ -248,8 +252,13 @@ export function BookingSteps(props: {
                 busy={busy}
                 onBook={(typed, website) => void book(typed, website)}
                 refusal={formRefusal}
-                phone={page.salon.phone}>
-                <BeforeBooking cancelHours={page.cancelHours} privacyHref={page.privacyHref} />
+                phone={page.salon.phone}
+                canMove={canMove(state.start)}>
+                <BeforeBooking
+                  cancelHours={page.cancelHours}
+                  canMove={canMove(state.start)}
+                  privacyHref={page.privacyHref}
+                />
               </DetailsForm>
             </DetailsStep>
           )}

@@ -36,9 +36,16 @@ vi.mock("@calcom/lib/hooks/useLocale", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 
+// Every visit here is on Tuesday, 19 January 2027, at 13:00.
+const LONG_BEFORE = new Date("2027-01-14T11:00:00.000Z");
+const clock = (now: Date) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+};
 beforeEach(() => {
   mocks.lang = "sl";
   mocks.refresh.mockReset();
+  clock(LONG_BEFORE);
   openSalon();
 });
 afterEach(() => {
@@ -76,6 +83,19 @@ const errorOf = (label: string) => {
     .map((id) => document.getElementById(id))
     .find((element) => element?.getAttribute("role") === "alert")?.textContent;
 };
+/** What the page says about the link: at the e-mail, above the button (its last sentence) and after booking. */
+const MOVES = {
+  note: "Na ta naslov prejmete potrdilo in povezavo za prestavitev ali odpoved.",
+  above: "Če ne morete priti, vas prosimo, da termin prestavite ali odpoveste vsaj 24 ur prej.",
+  after:
+    "Če ne morete priti, vas prosimo, da termin prestavite ali odpoveste vsaj 24 ur prej. Povezava za to je v potrdilu.",
+};
+const CANCELS = {
+  note: "Na ta naslov prejmete potrdilo in povezavo za odpoved.",
+  above: "Če ne morete priti, vas prosimo, da termin odpoveste vsaj 24 ur prej.",
+  after:
+    "Če ne morete priti, vas prosimo, da termin odpoveste vsaj 24 ur prej. Povezava za odpoved je v potrdilu.",
+};
 const toForm = async () => {
   show();
   await toDetails();
@@ -95,20 +115,20 @@ describe("the details (U41)", () => {
     expect(fields.map((input) => input.getAttribute("inputmode"))).toEqual([null, "tel", "email"]);
     for (const input of fields) expect(input).not.toHaveAttribute("placeholder");
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(field("E-pošta")).toHaveAccessibleDescription(
-      "Na ta naslov prejmete potrdilo in povezavo za odpoved."
-    );
+    expect(field("E-pošta")).toHaveAccessibleDescription(MOVES.note);
   });
 
   it.each([
     [2, "vsaj 2 uri prej"],
+    [12, "vsaj 12 ur prej"],
     [24, "vsaj 24 ur prej"],
-  ])("above the button: free, not binding, please cancel in time (%i hours), and the notice", async (hours, text) => {
+    [48, "vsaj 48 ur prej"],
+  ])("above the button: free, not binding, please move or cancel in time (%i hours), and the notice", async (hours, text) => {
     show({ ...PAGE, cancelHours: hours });
     await toDetails();
     const sentences = screen.getByText(/^Rezervacija je brezplačna/);
     expect(plain(sentences)).toBe(
-      `Rezervacija je brezplačna in vas ne zavezuje. Storitev plačate ob obisku. Če ne morete priti, vas prosimo, da termin odpoveste ${text}.`
+      `Rezervacija je brezplačna in vas ne zavezuje. Storitev plačate ob obisku. Če ne morete priti, vas prosimo, da termin prestavite ali odpoveste ${text}.`
     );
     const order = [field("E-pošta"), sentences, screen.getByRole("link", { name: "Obvestilo o zasebnosti" })];
     [...order.slice(1), button("Rezerviraj termin")].forEach((element, index) => {
@@ -222,11 +242,7 @@ describe("booking (U41)", () => {
       "Maja",
       "Lipova ulica 8, Celje",
     ]);
-    expect(
-      screen.getByText(
-        "Če ne morete priti, vas prosimo, da termin odpoveste vsaj 24 ur prej. Povezava za odpoved je v potrdilu."
-      )
-    ).toBeVisible();
+    expect(screen.getByText(MOVES.after)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Nazaj" })).toBeNull();
     expect(screen.queryByText("Podatki")).toBeNull();
   });
@@ -304,6 +320,37 @@ describe("booking (U41)", () => {
     const [first, second] = saves();
     expect(second.start).toBe(first.start);
     expect(second.formKey).not.toBe(first.formKey);
+  });
+});
+
+describe("what the page says about moving the visit later (U42)", () => {
+  const said = () => ({
+    note: field("E-pošta")
+      .getAttribute("aria-describedby")
+      ?.split(" ")
+      .map((id) => plain(document.getElementById(id)))[0],
+    above: plain(screen.getByText(/^Rezervacija je brezplačna/))?.split("Storitev plačate ob obisku. ")[1],
+  });
+  const saidAfter = () => plain(screen.getByText(/^Če ne morete priti/));
+
+  it.each([
+    ["up to the minute of the deadline: moving too", "2027-01-18T12:00:00.000Z", MOVES],
+    ["a minute later: cancelling only, as before", "2027-01-18T12:01:00.000Z", CANCELS],
+  ])("%s, in all three places", async (_name, now, { note, above, after }) => {
+    clock(new Date(now));
+    await toForm();
+    expect(said()).toEqual({ note, above });
+    await bookAndMove();
+    expect(saidAfter()).toBe(after);
+  });
+
+  it("the deadline passes while the form is being filled in: the last screen speaks of cancelling only", async () => {
+    clock(new Date("2027-01-18T11:59:00.000Z"));
+    await toForm();
+    expect(said()).toEqual({ note: MOVES.note, above: MOVES.above });
+    vi.setSystemTime(new Date("2027-01-18T12:03:00.000Z"));
+    await bookAndMove();
+    expect(saidAfter()).toBe(CANCELS.after);
   });
 });
 
@@ -505,6 +552,13 @@ describe("the last screens on a phone and in English (U41)", () => {
     await tap(/^Maja/);
     await tap("Tuesday 19 January");
     await tap("13:00");
+    expect(field("E-mail")).toHaveAccessibleDescription(
+      "We will send the confirmation and a link for moving or cancelling to this address."
+    );
+    const inTime = "If you cannot come, please move or cancel your appointment at least 24 hours in advance.";
+    expect(plain(screen.getByText(/^Booking is free/))).toBe(
+      `Booking is free and does not bind you. You pay for the service at your appointment. ${inTime}`
+    );
     await book("Book appointment");
     expect(errorOf("First and last name")).toBe("Enter your first and last name.");
     type({ "First and last name": "Kate Novak", Phone: "041 123 456", "E-mail": "kate@example.com" });
@@ -512,5 +566,6 @@ describe("the last screens on a phone and in English (U41)", () => {
     expect(plain(heading())).toBe("Your appointment is booked");
     expect(screen.getByText("We will send the confirmation to kate@example.com.")).toBeVisible();
     expect(screen.getByText("Tuesday 19 January at 13:00")).toBeVisible();
+    expect(screen.getByText(`${inTime} The link for this is in the confirmation.`)).toBeVisible();
   });
 });
