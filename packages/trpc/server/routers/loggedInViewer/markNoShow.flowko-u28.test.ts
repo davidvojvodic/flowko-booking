@@ -12,7 +12,6 @@ vi.mock("@calcom/features/flowkoBusiness/mirror", () => ({
     uid === "business-uid" ? { bookingId: 41 } : null
   ),
   mirrorOfEventType: vi.fn(),
-  nonOwnerMemberOf: vi.fn(),
 }));
 
 import { markNoShow } from "./markNoShow.handler";
