@@ -107,7 +107,12 @@ export type DeskAction = {
  * action written before U29e → "customer", else "desk"); `at` = that action's time; no CANCELLED action (a legacy
  * row) → "desk" with `at` null.
  */
-export type DeskCancelled = { by: "customer" | "desk"; at: string | null };
+export type DeskCancelled = {
+  by: "customer" | "desk";
+  at: string | null;
+  /** Flowko U41: „Pozna odpoved“: the customer cancelled after the owner's deadline. Not there otherwise. */
+  late?: true;
+};
 /** Flowko U28: the only action details a desk read returns (whatever else a writer stored stays on the server). */
 export type DeskActionDetails = {
   fromStart?: string;
@@ -299,7 +304,11 @@ function cancelledOf(booking: BookingRow): DeskCancelled | null {
   if (booking.status !== BookingStatus.CANCELLED) return null;
   const cancel = latestCancel(booking);
   if (!cancel) return { by: "desk", at: null };
-  return { by: byCustomer(cancel) ? "customer" : "desk", at: cancel.createdAt.toISOString() };
+  return {
+    by: byCustomer(cancel) ? "customer" : "desk",
+    at: cancel.createdAt.toISOString(),
+    ...(detailsRecord(cancel.details)?.late === true && { late: true }), // Flowko U41
+  };
 }
 
 /**

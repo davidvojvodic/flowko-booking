@@ -57,6 +57,7 @@ export function bookingSegments(b: DeskBooking) {
 /** Flowko U29e (E6): the i18n key of a cancelled booking's label; null for a live booking. */
 export function cancelledLabelKey(b: DeskBooking): string | null {
   if (!b.cancelled) return null;
+  if (b.cancelled.late) return "flowko_online_late"; // Flowko U41
   return b.cancelled.by === "customer"
     ? "flowko_desk_cancelled_by_customer"
     : "flowko_desk_cancelled_by_desk";

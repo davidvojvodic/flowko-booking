@@ -6,6 +6,7 @@ import sl from "./sl/common.json";
 // Flowko U41 (David, 2026-12-25): the texts of online booking, word for word as approved. „termin“ is the visit,
 // „rezervacija“ the act of booking; no typing hints; a name stands in its basic form because the app cannot decline it.
 const SL: Record<string, string> = {
+  flowko_online_late: "Pozna odpoved",
   flowko_online_step_services: "Storitve",
   flowko_online_step_worker: "Izvajalec",
   flowko_online_step_time: "Čas",
@@ -54,7 +55,8 @@ describe("the texts of online booking", () => {
   });
 
   it("no word the app never uses", () => {
-    for (const key of onlineKeys(slovene)) expect(slovene[key]).not.toMatch(/števk|naročanj|naročil|sestan|npr\./i);
+    for (const key of onlineKeys(slovene))
+      expect(slovene[key]).not.toMatch(/števk|naročanj|naročil|sestan|npr\./i);
   });
 
   it("the note at a service's price says that customers see it too", () => {

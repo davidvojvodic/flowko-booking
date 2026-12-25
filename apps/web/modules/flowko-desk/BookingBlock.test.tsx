@@ -54,7 +54,9 @@ describe("BookingBlock (U28)", () => {
 
   it("opens the details from a busy segment", () => {
     const onOpen = renderBlock();
-    const segments = screen.getByTestId("desk-booking-101").querySelectorAll<HTMLElement>('[data-kind="busy"]');
+    const segments = screen
+      .getByTestId("desk-booking-101")
+      .querySelectorAll<HTMLElement>('[data-kind="busy"]');
     fireEvent.click(segments[1]);
     expect(onOpen).toHaveBeenCalledWith(101);
   });
@@ -171,6 +173,16 @@ describe("BookingBlock cancelled (U29e E6)", () => {
     renderBlock(byDesk);
     expect(screen.getByTestId("desk-cancelled-label").textContent).toBe("Odpovedano");
     expect(screen.getByRole("button", { name: /^Odpovedano · 11:00–11:30/ })).toBeInTheDocument();
+  });
+
+  // Flowko U41
+  it("a customer's cancel after the deadline says „Pozna odpoved“", () => {
+    renderBlock({ ...byCustomer, cancelled: { by: "customer", at: "2026-11-15T18:00:00.000Z", late: true } });
+    expect(screen.getByTestId("desk-cancelled-label").textContent).toBe("Pozna odpoved");
+    expect(
+      screen.getByRole("button", { name: /^Pozna odpoved · 09:00–10:40 · Marija Novak/ })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("desk-booking-101").dataset.cancelled).toBe("customer");
   });
 
   it("a tap opens the details and stays inside the block", () => {

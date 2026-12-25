@@ -5527,6 +5527,7 @@
   "flowko_cancel_notice_footer_fallback": "Obvestilo prejemate na naslov, s katerim se prijavljate, ker v nastavitvah podjetja ni vpisana e-pošta podjetja.",
   "flowko_booking_declined": "Rezervacija je zavrnjena",
   "flowko_mail_customer": "Stranka",
+  "flowko_online_late": "Pozna odpoved",
   "flowko_online_step_services": "Storitve",
   "flowko_online_step_worker": "Izvajalec",
   "flowko_online_step_time": "Čas",

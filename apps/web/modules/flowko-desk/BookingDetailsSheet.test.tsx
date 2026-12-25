@@ -852,6 +852,17 @@ describe("BookingDetailsSheet for a cancelled booking (U29e E6, R12)", () => {
     expect(screen.queryAllByRole("button", { name: /Prestavi|Odpovej|neprihod/i })).toEqual([]);
   });
 
+  // Flowko U41
+  it("a customer's cancel after the deadline: the badge says „Pozna odpoved“, the history who and when", () => {
+    renderDetails(
+      cancelledBarvanje({ cancelled: { by: "customer", at: "2026-11-16T09:00:00.000Z", late: true } })
+    );
+    expect(screen.getByTestId("desk-details-cancelled").textContent).toBe("Pozna odpoved");
+    expect(screen.getAllByTestId("desk-history-line").map((l) => l.textContent)).toContain(
+      "Odpovedala stranka · 16. 11. 2026 10:00"
+    );
+  });
+
   it("a desk cancel without a reason: „Odpovedano“, no reason line", () => {
     renderDetails(
       cancelledBarvanje({
