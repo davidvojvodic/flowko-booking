@@ -8,16 +8,15 @@ import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { ChevronRightIcon, UsersIcon } from "@coss/ui/icons";
 import { useId } from "react";
 import { Loading, LoadFailed } from "./LoadFailed";
-import { addDays, localTime, nearDateText } from "./onlineDates";
+import { addDays, inOnePiece, localTime, nearDateText } from "./onlineDates";
 import { type OnlineOverviewOk, type OnlinePerson, peopleOf } from "./people";
 import { FOCUS, HEADING, LIST } from "./theme";
 import type { WorkerChoice } from "./visitSteps";
 
-const NBSP = String.fromCharCode(0xa0);
 /** What follows the colon stays on one line: on a narrow phone the hour does not stand alone below the day. */
-function inOnePiece(text: string): string {
+function oneLineAfterColon(text: string): string {
   const [label, ...rest] = text.split(": ");
-  return [label, ...rest.map((part) => part.replaceAll(" ", NBSP))].join(": ");
+  return [label, ...rest.map(inOnePiece)].join(": ");
 }
 
 function FirstFree({ start, offer }: { start: string | null; offer: OnlineOverviewOk }) {
@@ -30,7 +29,9 @@ function FirstFree({ start, offer }: { start: string | null; offer: OnlineOvervi
     return <>{t("flowko_online_first_free_tomorrow", { time, ...RAW })}</>;
   return (
     <>
-      {inOnePiece(t("flowko_online_first_free", { date: nearDateText(date, i18n?.language), time, ...RAW }))}
+      {oneLineAfterColon(
+        t("flowko_online_first_free", { date: nearDateText(date, i18n?.language), time, ...RAW })
+      )}
     </>
   );
 }

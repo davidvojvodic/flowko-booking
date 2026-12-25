@@ -9,6 +9,7 @@ import { CalendarIcon, CheckIcon, CircleCheckIcon, MapPinIcon, UserIcon } from "
 import { Fact } from "./DetailsStep";
 import { dateText, localTime } from "./onlineDates";
 import { HEADING, PLAIN_BUTTON } from "./theme";
+import { useWhen } from "./useWhen";
 
 const ICON = "size-[18px]";
 
@@ -23,6 +24,7 @@ export function DoneStep(props: {
 }) {
   const { t, i18n } = useLocale();
   const { visit } = props;
+  const when = useWhen();
   const { date, time } = localTime(visit.start, visit.timeZone);
   return (
     <div className="flex flex-col gap-6">
@@ -39,9 +41,7 @@ export function DoneStep(props: {
         data-testid="flowko-online-booked"
         className="border-subtle flex flex-col gap-3 rounded-xl border p-4">
         <Fact icon={<CalendarIcon aria-hidden className={ICON} />} name={t("flowko_online_step_time")}>
-          <span className="text-emphasis font-semibold">
-            {t("flowko_online_when", { date: dateText(date, i18n?.language), time, ...RAW })}
-          </span>
+          <span className="text-emphasis font-semibold">{when(dateText(date, i18n?.language), time)}</span>
         </Fact>
         <Fact icon={<CheckIcon aria-hidden className={ICON} />} name={t("flowko_online_step_services")}>
           {visit.services.join(", ")} <span className="text-subtle block tabular-nums">{props.meta}</span>

@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { PhoneText } from "../flowko-online/PhoneText";
 import { HEADING } from "../flowko-online/theme";
+import { useWhen } from "../flowko-online/useWhen";
 import { BUTTON, CANCEL_BUTTON, SalonPage } from "./SalonPage";
 
 type Outcome = "cancelled" | "changed" | "failed";
@@ -37,10 +38,10 @@ async function cancelVisit(uid: string): Promise<Outcome> {
 }
 
 function useVisitTexts(visit: VisitPage) {
-  const { t, i18n } = useLocale();
-  const date = visitDate(visit.date, i18n.language === "en" ? "en" : "sl");
+  const { i18n } = useLocale();
+  const when = useWhen();
   return {
-    when: t("flowko_online_when", { date, time: visit.time, ...RAW }),
+    when: when(visitDate(visit.date, i18n.language === "en" ? "en" : "sl"), visit.time),
     services: visit.services.join(", "),
   };
 }

@@ -5,12 +5,12 @@
 
 import { durationText, type OnlineVisitChoice, priceText } from "@calcom/lib/flowkoBusiness/online";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
-import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { CalendarIcon, UserIcon } from "@coss/ui/icons";
 import type { ReactNode } from "react";
 import { dateText, localTime } from "./onlineDates";
 import { PrivacyLink } from "./PrivacyLink";
 import { HEADING } from "./theme";
+import { useWhen } from "./useWhen";
 
 const LINE = "flex justify-between gap-4";
 const price = (cents: number | null) => (cents === null ? "" : priceText(cents));
@@ -36,6 +36,7 @@ export function DetailsSummary(props: {
 }) {
   const { t, i18n } = useLocale();
   const { visit } = props;
+  const when = useWhen();
   const { date, time } = localTime(props.start, props.timeZone);
   return (
     <dl
@@ -48,9 +49,7 @@ export function DetailsSummary(props: {
         </div>
       ))}
       <Fact icon={<CalendarIcon aria-hidden className="size-[18px]" />} name={t("flowko_online_step_time")}>
-        <span className="text-emphasis font-semibold">
-          {t("flowko_online_when", { date: dateText(date, i18n?.language), time, ...RAW })}
-        </span>
+        <span className="text-emphasis font-semibold">{when(dateText(date, i18n?.language), time)}</span>
       </Fact>
       <Fact icon={<UserIcon aria-hidden className="size-[18px]" />} name={t("flowko_online_step_worker")}>
         {props.worker ?? t("flowko_online_anyone_note")}
