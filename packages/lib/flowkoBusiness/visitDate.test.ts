@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateOfReceipt, fullVisitDate, visitDate } from "./visitDate";
+import { dateOfReceipt, fullVisitDate, shortVisitDate, visitDate } from "./visitDate";
 
 // Flowko U41: the dates a customer and the salon read about one visit.
 describe("the date of a visit in words (U41)", () => {
@@ -19,6 +19,7 @@ describe("the date of a visit in words (U41)", () => {
 
   it("in English", () => {
     expect(visitDate("2027-01-15", "en")).toBe("Friday 15 January");
+    expect([shortVisitDate("2027-01-05"), shortVisitDate("2027-12-31")]).toEqual(["5. 1.", "31. 12."]);
     expect(fullVisitDate("2027-01-15", "en")).toBe("Friday 15 January 2027");
     expect(dateOfReceipt("2027-01-14", "en")).toBe("14 January 2027");
   });
