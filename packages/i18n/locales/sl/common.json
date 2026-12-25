@@ -5119,7 +5119,7 @@
   "flowko_desk_history_created": "Ustvarjeno: {{name}} · {{time}}",
   "flowko_desk_history_rescheduled": "Prestavljeno: {{name}} · {{from}} → {{to}} · {{time}}",
   "flowko_desk_history_cancelled": "Odpovedano: {{name}} · {{time}}",
-  "flowko_desk_history_online": "Rezervirano prek spleta · {{date}} ob {{time}}",
+  "flowko_desk_history_online": "Rezervirano prek spleta · {{time}}",
   "flowko_desk_history_cancelled_customer": "Odpovedala stranka · {{time}}",
   "flowko_desk_history_no_show": "Neprihod označil(a): {{name}} · {{time}}",
   "flowko_desk_history_no_show_undone": "Neprihod preklical(a): {{name}} · {{time}}",

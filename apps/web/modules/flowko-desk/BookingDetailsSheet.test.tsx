@@ -161,12 +161,12 @@ describe("historyLines (U28 history)", () => {
       },
     ];
     expect(historyLines(actions, TZ, t, true)).toEqual([
-      "Rezervirano prek spleta · 25. 12. ob 20:14",
+      "Rezervirano prek spleta · 25. 12. 2026 20:14",
       "Prestavljeno: Rok · 13:00 → 14:00 · 26. 12. 2026 09:00",
     ]);
     renderDetails({ ...barvanje, online: true, actions });
     expect(screen.getAllByTestId("desk-history-line")[0].textContent).toBe(
-      "Rezervirano prek spleta · 25. 12. ob 20:14"
+      "Rezervirano prek spleta · 25. 12. 2026 20:14"
     );
   });
 

@@ -5057,7 +5057,7 @@
   "flowko_desk_history_created": "Created: {{name}} · {{time}}",
   "flowko_desk_history_rescheduled": "Moved: {{name}} · from {{from}} to {{to}} · {{time}}",
   "flowko_desk_history_cancelled": "Cancelled: {{name}} · {{time}}",
-  "flowko_desk_history_online": "Booked online · {{date}} at {{time}}",
+  "flowko_desk_history_online": "Booked online · {{time}}",
   "flowko_desk_history_cancelled_customer": "Cancelled by the customer · {{time}}",
   "flowko_desk_history_no_show": "No-show marked by: {{name}} · {{time}}",
   "flowko_desk_history_no_show_undone": "No-show mark removed by: {{name}} · {{time}}",

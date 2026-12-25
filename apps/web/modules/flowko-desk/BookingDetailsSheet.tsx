@@ -71,13 +71,7 @@ export function historyLines(actions: Action[], timeZone: string, t: T, online =
       ...RAW,
     };
     if (a.kind === "CREATED" && online)
-      lines.push(
-        t("flowko_desk_history_online", {
-          date: dayjs(a.at).tz(timeZone).format("D. M."),
-          time: formatHm(ms(a.at), timeZone),
-          ...RAW,
-        })
-      );
+      lines.push(t("flowko_desk_history_online", { time: base.time, ...RAW }));
     else if (a.kind === "CREATED")
       // Flowko U32b: copied from the notebook.
       lines.push(t(d.copied === true ? "flowko_desk_history_copied" : "flowko_desk_history_created", base));
