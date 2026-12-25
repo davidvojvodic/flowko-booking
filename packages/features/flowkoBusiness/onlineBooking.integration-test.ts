@@ -5,9 +5,12 @@
 import type { OnlineSaveAnswer, OnlineSaveInput } from "@calcom/lib/flowkoBusiness/onlineRequests";
 import { createInMemoryRateLimiter, type InMemoryRateLimiter } from "@calcom/lib/rateLimit";
 import prisma from "@calcom/prisma";
+import type { Prisma } from "@calcom/prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { moveBusinessBooking } from "./bookingChange";
 import { loadOnlineVisit } from "./bookingDay";
 import { createBusinessBooking } from "./bookingWriter";
+import { getDeskDay } from "./desk";
 import { type OnlineSaveDeps, saveOnlineVisit } from "./onlineBooking";
 import type { AskGoogle } from "./onlineGoogle";
 import {
@@ -175,6 +178,44 @@ describe("a visit booked on the page", () => {
   });
 });
 
+describe("the calendar's read", () => {
+  it("says which visits were booked online, also after a move, and that the customer made them", async () => {
+    const { bookingId } = await save(form());
+    await byStaff(ana, "11:00");
+    const google = { googleBusy: nothingInGoogle };
+    const rows = async () => {
+      const view = await getDeskDay(prisma, salon.ownerUserId, { date: THU }, NOW, google);
+      return view.days[0].bookings.map(({ online, start, actions }) => ({
+        online,
+        start,
+        history: actions.map(({ kind, byCustomer }) => ({ kind, byCustomer })),
+      }));
+    };
+    const staff = {
+      online: false,
+      start: iso(THU, "11:00"),
+      history: [{ kind: "CREATED", byCustomer: false }],
+    };
+    const made = { kind: "CREATED", byCustomer: true };
+    expect(await rows()).toEqual([{ online: true, start: iso(THU, "09:00"), history: [made] }, staff]);
+    await moveBusinessBooking(
+      prisma,
+      salon.ownerUserId,
+      { bookingId: bookingId ?? 0, start: new Date(at(THU, "10:00")), confirmOverride: false },
+      NOW,
+      { ...google, sendMails: false, syncGoogle: async () => undefined }
+    );
+    expect(await rows()).toEqual([
+      {
+        online: true,
+        start: iso(THU, "10:00"),
+        history: [made, { kind: "RESCHEDULED", byCustomer: false }],
+      },
+      staff,
+    ]);
+  });
+});
+
 describe("the same form twice", () => {
   it("gives the answer of the first time, no second visit and nothing to send", async () => {
     const input = form();
@@ -261,25 +302,63 @@ describe("in the same moment", () => {
     expect(await visits()).toHaveLength(4);
   });
 
-  it("staff do not wait for the online turn of the business", async () => {
-    let endTurn = () => {};
+  /** Runs `first` in a transaction and leaves it open until `end` is called; resolves once `first` is done. */
+  async function openTransaction(first: (tx: Prisma.TransactionClient) => Promise<void>) {
+    let end = () => {};
     const held = new Promise<void>((resolve) => {
-      endTurn = resolve;
+      end = resolve;
     });
-    let inTurn = () => {};
+    let begun = () => {};
     const started = new Promise<void>((resolve) => {
-      inTurn = resolve;
+      begun = resolve;
     });
-    const turn = prisma.$transaction(async (tx) => {
-      await lockOnlineTurn(tx, salon.id);
-      inTurn();
+    const done = prisma.$transaction(async (tx) => {
+      await first(tx);
+      begun();
       await held;
     });
-    await started;
+    // A failure in `first` shows as that failure, not as a wait without end.
+    await Promise.race([started, done]);
+    return { end, done };
+  }
+
+  it.each([
+    ["by name", () => ana.memberId],
+    ["by „Kdorkoli“", () => null],
+  ])("%s: waits for whoever is writing on that worker's day, and then sees it", async (_name, workerId) => {
+    await prisma.flowkoBusinessMember.update({ where: { id: bor.memberId }, data: { online: false } });
+    // Reception is entering 08:45 to 09:15: it overlaps 09:00 but is another time.
+    const staff = await openTransaction(async (tx) => {
+      await lockWorkerAdvisory(tx, ana.userId);
+      await tx.booking.create({
+        data: {
+          uid: `v-teku-${ana.userId}`,
+          title: "Termin",
+          startTime: new Date(at(THU, "08:45")),
+          endTime: new Date(at(THU, "09:15")),
+          status: "ACCEPTED",
+          user: { connect: { id: ana.userId } },
+          eventType: { connect: { id: ana.eventTypeId } },
+        },
+      });
+    });
+    const customer = answerTo(form({ workerId: workerId() }));
+    const first = await Promise.race([
+      customer.then(() => "answered"),
+      new Promise((resolve) => setTimeout(() => resolve("waiting"), 400)),
+    ]);
+    staff.end();
+    await staff.done;
+    expect(first).toBe("waiting");
+    expect(await customer).toEqual({ code: "taken" });
+  });
+
+  it("staff do not wait for the online turn of the business", async () => {
+    const turn = await openTransaction((tx) => lockOnlineTurn(tx, salon.id));
     const customer = answerTo(form());
     expect((await byStaff(ana, "09:00")).status).toBe("created");
-    endTurn();
-    await turn;
+    turn.end();
+    await turn.done;
     expect(await customer).toEqual({ code: "taken" });
   });
 });
@@ -371,6 +450,11 @@ describe("„Kdorkoli“", () => {
     await place([cut(bor, SUN, "15:30"), cut(bor, SUN, "15:00")]);
     // Ana 1, Bor 3 in the week; Bor 1, Ana 0 on the day.
     expect(await chosenFor({ start: iso(THU, "10:00") })).toBe("Ana");
+  });
+
+  it("if equal in the week too, to the first in the order of the calendar, as the owner has set it", async () => {
+    await prisma.flowkoBusinessMember.update({ where: { id: ana.memberId }, data: { position: 90 } });
+    expect(await chosenFor()).toBe("Bor");
   });
 
   it("cancelled visits and private bookings do not count, but a private booking holds its time", async () => {
@@ -706,8 +790,14 @@ describe("the limits", () => {
     expect(await visits()).toHaveLength(0);
   });
 
-  it("a phone or an e-mail the app does not accept anywhere", async () => {
-    for (const over of [{ phone: "123" }, { phone: "abc" }, { email: "x@sms.cal.com" }]) {
+  it("a phone or an e-mail the app does not accept anywhere, and one of them missing", async () => {
+    for (const over of [
+      { phone: "123" },
+      { phone: "abc" },
+      { email: "x@sms.cal.com" },
+      { phone: "" },
+      { email: "" },
+    ]) {
       await expect(save(form(over))).rejects.toMatchObject({ code: "bad_customer" });
     }
   });

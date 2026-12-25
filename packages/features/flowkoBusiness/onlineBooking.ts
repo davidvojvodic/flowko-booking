@@ -291,6 +291,8 @@ export async function saveOnlineVisit(
 ): Promise<OnlineSaveResult> {
   if (input.website !== "") return refuse("notNow");
   const customer = parseCustomer(input);
+  // Staff may enter one of them; here both are needed, for the confirmation and for the 3 visits.
+  if (customer.email === null || customer.phone === null) throw new FlowkoBusinessError("bad_customer");
   // Before the limits and the offer, so that a repeat hears the same also when the salon has changed something since.
   const again = await savedBefore(db, input, customer);
   if (again) return { answer: again, bookingId: null };

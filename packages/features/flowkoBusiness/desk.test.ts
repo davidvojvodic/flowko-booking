@@ -466,6 +466,7 @@ describe("getDeskDay: columns and rows (R2, R4)", () => {
         "mayReenter",
         "memberId",
         "noShow",
+        "online", // Flowko U41
         "serviceIds",
         "serviceNames",
         "start",
