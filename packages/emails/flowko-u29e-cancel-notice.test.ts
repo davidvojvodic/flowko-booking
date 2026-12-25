@@ -283,14 +283,14 @@ describe("a late cancellation (U41)", () => {
 
   it("in English", async () => {
     await sendFlowkoCancelNoticeEmail(
-      { ...LATE, late: { visit: "Friday, January 15", cancelledAt: "Friday, January 15, 2027, 08:12" } },
+      { ...LATE, late: { visit: "Friday 15 January", cancelledAt: "Friday 15 January 2027, 08:12" } },
       "en"
     );
     const mail = lastMail();
     expect(mail.subject).toBe(
-      "Late cancellation: Žensko striženje, Moško striženje, Friday, January 15, 10:00"
+      "Late cancellation: Žensko striženje, Moško striženje, Friday 15 January, 10:00"
     );
-    expect(mail.text).toContain("Cancelled at: Friday, January 15, 2027, 08:12");
+    expect(mail.text).toContain("Cancelled at: Friday 15 January 2027, 08:12");
   });
 
   it("in time: none of it", async () => {

@@ -5,7 +5,9 @@
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import prisma from "@calcom/prisma";
 import { FlowkoBusinessRole } from "@calcom/prisma/enums";
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { cancelBusinessBooking, cancelBusinessBookingAsCustomer, moveBusinessBooking } from "./bookingChange";
 import { sendBusinessBookingCancelled, sendBusinessCancelNotice } from "./bookingMail";
 import { createBusinessBooking } from "./bookingWriter";
@@ -14,6 +16,7 @@ import { type DeskCancelled, getDeskDay } from "./desk";
 import { getOnlineDay } from "./onlineTimes";
 import { setUsualWeek } from "./roster";
 import { saveService } from "./services";
+import { readVisitPage } from "./visitPage";
 
 const transport = vi.hoisted(() => ({ sent: [] as Array<Record<string, unknown>> }));
 vi.mock("nodemailer", () => ({
@@ -72,6 +75,7 @@ let olga: number;
 let ana: number;
 let anaEmail: string;
 let businessId: number;
+let slug: string;
 let anaMemberId: number;
 let cut: number;
 
@@ -110,10 +114,11 @@ const byLink = (uid: string, now: Date, sessionUserId: number | null = null) =>
 beforeEach(async () => {
   olga = (await realUser("Olga")).id;
   ({ id: ana, email: anaEmail } = await realUser("Ana"));
+  slug = `salon-cancel-${seq}-${RUN}`;
   ({ businessId } = await createBusiness(prisma, {
     ownerUserId: olga,
     name: "Salon Lina",
-    slug: `salon-cancel-${seq}-${RUN}`,
+    slug,
     templateId: null,
     phone: "040 000 123",
     address: "Lipova ulica 8, Celje",
@@ -135,6 +140,89 @@ beforeEach(async () => {
     })
   ).serviceId;
   await settings({ onlinePageOn: true, selfCancelHours: 24 });
+});
+
+/** Everything the page behind the link may know. A field added later fails here first. */
+const allowed = z
+  .object({
+    salon: z
+      .object({ name: z.string(), address: z.string().nullable(), phone: z.string().nullable() })
+      .strict(),
+    bookAgain: z.string().nullable(),
+    state: z.union([
+      z.object({ is: z.enum(["open", "started", "cancelled"]) }).strict(),
+      z.object({ is: z.literal("late"), hours: z.number() }).strict(),
+    ]),
+    date: z.string(),
+    time: z.string(),
+    services: z.array(z.string()),
+    minutes: z.number(),
+    worker: z.string(),
+    priceCents: z.number().nullable(),
+  })
+  .strict();
+async function opened(uid: string, now: Date, sessionUserId: number | null = null) {
+  const page = await readVisitPage(prisma, { uid, sessionUserId }, now);
+  return page === null ? null : allowed.parse(page);
+}
+
+describe("what the link shows (U41)", () => {
+  it("a visit by staff: day, time, services, person, the salon, and no price", async () => {
+    const { uid } = await visit("13:00");
+    expect(await opened(uid, at("2027-01-10", "08:00"))).toEqual({
+      salon: { name: "Salon Lina", address: "Lipova ulica 8, Celje", phone: "040 000 123" },
+      bookAgain: slug,
+      state: { is: "open" },
+      date: DAY,
+      time: "13:00",
+      services: ["Striženje"],
+      minutes: 45,
+      worker: "Ana",
+      priceCents: null,
+    });
+  });
+
+  it("an online visit: the price the customer saw, whatever the salon charges now", async () => {
+    const { bookingId, uid } = await visit("13:00");
+    await prisma.flowkoOnlineVisit.create({
+      data: { bookingId, businessId, formKey: randomUUID(), totalPriceCents: 2500 },
+    });
+    await prisma.flowkoService.update({
+      where: { id: cut },
+      data: { priceCents: 3000 },
+      select: { id: true },
+    });
+    expect(await opened(uid, at(DAY, "08:00"))).toMatchObject({ priceCents: 2500 });
+  });
+
+  it("open, late, started, cancelled; opening it changes nothing", async () => {
+    const { uid } = await visit("13:00");
+    expect(await opened(uid, at("2027-01-14", "13:00"))).toMatchObject({ state: { is: "open" } });
+    expect(await opened(uid, at("2027-01-14", "13:01"))).toMatchObject({ state: { is: "late", hours: 24 } });
+    expect(await opened(uid, at(DAY, "13:00"))).toMatchObject({ state: { is: "started" } });
+    expect(await prisma.booking.findUniqueOrThrow({ where: { uid }, select: { status: true } })).toEqual({
+      status: "ACCEPTED",
+    });
+    await byLink(uid, at(DAY, "12:00"));
+    expect(await opened(uid, at(DAY, "12:00"))).toMatchObject({ state: { is: "cancelled" } });
+    expect(await opened(uid, at(DAY, "18:00"))).toMatchObject({ state: { is: "cancelled" } });
+  });
+
+  it("while the page is off nobody is late and there is no way to book again", async () => {
+    const { uid } = await visit("13:00");
+    await settings({ onlinePageOn: false });
+    expect(await opened(uid, at(DAY, "12:00"))).toMatchObject({ state: { is: "open" }, bookAgain: null });
+  });
+
+  it("a signed-in member of the business and a link without a visit get the page of today", async () => {
+    const { uid } = await visit("13:00");
+    const now = at("2027-01-10", "08:00");
+    const stranger = (await realUser("Tujec")).id;
+    expect(await opened(uid, now, ana)).toBeNull();
+    expect(await opened(uid, now, olga)).toBeNull();
+    expect(await opened(uid, now, stranger)).toMatchObject({ worker: "Ana" });
+    expect(await opened("no-such-visit", now)).toBeNull();
+  });
 });
 
 describe("late or in time (U41)", () => {

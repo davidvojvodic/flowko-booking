@@ -18,8 +18,8 @@ describe("the date of a visit in words (U41)", () => {
   });
 
   it("in English", () => {
-    expect(visitDate("2027-01-15", "en")).toBe("Friday, January 15");
-    expect(fullVisitDate("2027-01-15", "en")).toBe("Friday, January 15, 2027");
-    expect(dateOfReceipt("2027-01-14", "en")).toBe("January 14, 2027");
+    expect(visitDate("2027-01-15", "en")).toBe("Friday 15 January");
+    expect(fullVisitDate("2027-01-15", "en")).toBe("Friday 15 January 2027");
+    expect(dateOfReceipt("2027-01-14", "en")).toBe("14 January 2027");
   });
 });

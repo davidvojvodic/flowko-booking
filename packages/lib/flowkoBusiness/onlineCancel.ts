@@ -1,5 +1,7 @@
 // Flowko U41: a customer cancels her own visit: the owner's deadline and what „late“ means. The deadline never stops a
 // cancellation; it only decides what it is called. Pure and client-safe.
+import type { LocalDate } from "../flowkoSalon";
+import type { OnlineSalon } from "./online";
 
 /** The hours before a visit an owner can choose as the deadline (FlowkoBusiness.selfCancelHours). */
 export const CANCEL_HOURS = [2, 12, 24, 48] as const;
@@ -11,3 +13,24 @@ const HOUR_MS = 3_600_000;
 export function isLateCancel(start: number, now: number, hours: number): boolean {
   return start - now < hours * HOUR_MS;
 }
+
+export type VisitState =
+  | { is: "open" | "started" | "cancelled" }
+  /** Less than the owner's `hours` left; it can still be cancelled. */
+  | { is: "late"; hours: number };
+
+/** All that the page behind the link in the mail („Vaš termin“) gets to know. */
+export type VisitPage = {
+  salon: OnlineSalon;
+  /** The name of the booking page, only while it is on. */
+  bookAgain: string | null;
+  state: VisitState;
+  /** On the salon's clock: the day and „13:00“. */
+  date: LocalDate;
+  time: string;
+  services: string[];
+  minutes: number;
+  worker: string;
+  /** What the customer saw when booking; null = nothing, or the salon made the visit. */
+  priceCents: number | null;
+};
