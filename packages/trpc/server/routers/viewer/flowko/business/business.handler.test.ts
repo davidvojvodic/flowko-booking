@@ -12,6 +12,8 @@ const m = vi.hoisted(() => ({
   listDeskMembers: vi.fn(),
   getBusinessSettings: vi.fn(),
   updateBusinessSettings: vi.fn(),
+  getOnlineSettings: vi.fn(),
+  updateOnlineSettings: vi.fn(),
   checkRateLimitAndThrowError: vi.fn(),
   prisma: { flowkoBusiness: { findUnique: vi.fn() }, flowkoBusinessMember: { findUnique: vi.fn() } },
 }));
@@ -29,17 +31,24 @@ vi.mock("@calcom/features/flowkoBusiness/settings", () => ({
   getBusinessSettings: m.getBusinessSettings,
   updateBusinessSettings: m.updateBusinessSettings,
 }));
+// Flowko U41: the owner's settings of the booking page, pinned with the settings procedures below
+vi.mock("@calcom/features/flowkoBusiness/onlineSettings", () => ({
+  getOnlineSettings: m.getOnlineSettings,
+  updateOnlineSettings: m.updateOnlineSettings,
+}));
 
 import { FlowkoBusinessError } from "@calcom/features/flowkoBusiness/errors";
 
 import {
   membersHandler,
   meHandler,
+  onlineSettingsHandler,
   servicesHandler,
   settingsHandler,
+  updateOnlineSettingsHandler,
   updateSettingsHandler,
 } from "./business.handler";
-import { ZUpdateSettingsInput } from "./business.schema";
+import { ZUpdateOnlineSettingsInput, ZUpdateSettingsInput } from "./business.schema";
 
 const ctx = { user: { id: 7 } } as never;
 
@@ -212,6 +221,13 @@ const settingsInput = {
   confirm: false,
 };
 
+const onlineInput = {
+  on: true,
+  services: [{ id: 3, open: true }],
+  workers: [{ memberId: 11, online: false }],
+  expectedUpdatedAt: UPDATED_AT,
+};
+
 const settingsCases = [
   {
     name: "settings",
@@ -225,12 +241,26 @@ const settingsCases = [
     run: () => updateSettingsHandler({ ctx, input: settingsInput }),
     args: [m.prisma, 7, settingsInput, expect.any(Date)],
   },
+  {
+    name: "onlineSettings",
+    service: m.getOnlineSettings,
+    run: () => onlineSettingsHandler({ ctx }),
+    args: [m.prisma, 7],
+  },
+  {
+    name: "updateOnlineSettings",
+    service: m.updateOnlineSettings,
+    run: () => updateOnlineSettingsHandler({ ctx, input: onlineInput }),
+    args: [m.prisma, 7, onlineInput],
+  },
 ];
 
 describe("viewer.flowko.business settings procedures (Flowko U29a)", () => {
   beforeEach(() => {
     m.getBusinessSettings.mockReset();
     m.updateBusinessSettings.mockReset();
+    m.getOnlineSettings.mockReset();
+    m.updateOnlineSettings.mockReset();
     m.checkRateLimitAndThrowError.mockReset();
     m.checkRateLimitAndThrowError.mockResolvedValue({ success: true });
   });
@@ -290,6 +320,38 @@ describe("viewer.flowko.business settings procedures (Flowko U29a)", () => {
     const answer = { status: "needs_confirm", outside: { shifts: 2, bookings: 1 } };
     m.updateBusinessSettings.mockResolvedValue(answer);
     await expect(updateSettingsHandler({ ctx, input: settingsInput })).resolves.toEqual(answer);
+  });
+});
+
+describe("viewer.flowko.business.updateOnlineSettings (Flowko U41)", () => {
+  it("what is missing comes back as data, a stale form as BAD_REQUEST with the code", async () => {
+    const answer = { status: "missing", missing: ["phone", "service"] };
+    m.updateOnlineSettings.mockReset();
+    m.checkRateLimitAndThrowError.mockResolvedValue({ success: true });
+    m.updateOnlineSettings.mockResolvedValue(answer);
+    await expect(updateOnlineSettingsHandler({ ctx, input: onlineInput })).resolves.toEqual(answer);
+
+    m.updateOnlineSettings.mockRejectedValue(new FlowkoBusinessError("settings_changed"));
+    const err = await updateOnlineSettingsHandler({ ctx, input: onlineInput }).catch((e) => e);
+    expect(err).toBeInstanceOf(TRPCError);
+    expect([err.code, err.message]).toEqual(["BAD_REQUEST", "settings_changed"]);
+  });
+
+  it("the input is exact: no other field, no other type, no endless list", () => {
+    const ok = (value: unknown) => ZUpdateOnlineSettingsInput.safeParse(value).success;
+    expect(ok(onlineInput)).toBe(true);
+    expect(ok({ ...onlineInput, services: [], workers: [] })).toBe(true);
+    for (const key of Object.keys(onlineInput)) {
+      const { [key]: _gone, ...rest } = onlineInput as Record<string, unknown>;
+      expect(ok(rest), key).toBe(false);
+    }
+    expect(ok({ ...onlineInput, phone: "040" })).toBe(false);
+    expect(ok({ ...onlineInput, on: "true" })).toBe(false);
+    expect(ok({ ...onlineInput, services: [{ id: 3, open: true, name: "x" }] })).toBe(false);
+    expect(ok({ ...onlineInput, services: [{ id: 2147483648, open: true }] })).toBe(false);
+    expect(ok({ ...onlineInput, workers: [{ memberId: 0, online: true }] })).toBe(false);
+    expect(ok({ ...onlineInput, workers: Array(201).fill({ memberId: 1, online: true }) })).toBe(false);
+    expect(ok({ ...onlineInput, services: Array(501).fill({ id: 1, open: true }) })).toBe(false);
   });
 });
 
