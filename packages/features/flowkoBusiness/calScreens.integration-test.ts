@@ -2,6 +2,7 @@
 // Flowko U40: the one rule that decides whether Cal's own screens (event types, availability, out of office) are
 // closed for a person, on a real Postgres and through the services that change who works in a business: the desk-only
 // worker, the invite, lock and unlock. Runs only with VITEST_MODE=integration against the throwaway database.
+// Flowko U41: and through the switch of the booking page, which keeps them closed for an owner alone.
 import prisma from "@calcom/prisma";
 import { FlowkoBusinessRole } from "@calcom/prisma/enums";
 import { describe, expect, it, vi } from "vitest";
@@ -84,6 +85,23 @@ describe("calScreensClosedFor on Postgres (U40)", () => {
 
     await unlockMember(prisma, owner, ana.memberId, NOW);
     expect(await calScreensClosedFor(prisma, owner)).toEqual({ businessSlug: slug });
+  });
+
+  it("with the booking page on they stay closed when one worker is left, until the page is off (U41)", async () => {
+    const { owner, businessId, slug } = await ownerAlone();
+    const ana = await addLoginMember(prisma, businessId, await realUser("Ana"), FlowkoBusinessRole.WORKER);
+    const page = (onlinePageOn: boolean) =>
+      prisma.flowkoBusiness.update({
+        where: { id: businessId },
+        data: { onlinePageOn },
+        select: { id: true },
+      });
+    await page(true);
+    await lockMember(lockDeps, owner, ana.memberId, NOW);
+    expect(await calScreensClosedFor(prisma, owner)).toEqual({ businessSlug: slug });
+
+    await page(false);
+    expect(await calScreensClosedFor(prisma, owner)).toBeNull();
   });
 
   it("a worker and reception have them closed in any status, however many people work there", async () => {
