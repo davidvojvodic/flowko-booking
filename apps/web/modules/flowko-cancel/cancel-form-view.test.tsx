@@ -73,7 +73,7 @@ describe("„Odpoved termina“ (U41)", () => {
     });
     const answer = screen.getByTestId("flowko-cancel-received");
     expect(said(answer)).toBe(
-      "Odpoved smo prejeli. Potrdilo prejmete na vpisani e-poštni naslov. Če ga ne prejmete, pokličite 040 000 123."
+      "Odpoved smo prejeli. Na vpisani e-poštni naslov prejmete sporočilo, ali je termin odpovedan. Če ga ne prejmete, pokličite 040 000 123."
     );
     expect(answer).toHaveFocus();
     expect(within(answer).getByRole("link", { name: "040 000 123" })).toHaveAttribute(
@@ -90,7 +90,7 @@ describe("„Odpoved termina“ (U41)", () => {
     fill();
     await send();
     expect(said(screen.getByTestId("flowko-cancel-received"))).toBe(
-      "Odpoved smo prejeli. Potrdilo prejmete na vpisani e-poštni naslov."
+      "Odpoved smo prejeli. Na vpisani e-poštni naslov prejmete sporočilo, ali je termin odpovedan."
     );
   });
 
@@ -198,15 +198,15 @@ describe("„Odpoved termina“ (U41)", () => {
   it("everything that can be tapped is at least 44 px high", () => {
     const { container } = show();
     const targets = Array.from(container.querySelectorAll("a, button, input"));
-    expect(targets).toHaveLength(4);
+    expect(targets).toHaveLength(5); // the salon's number in the header too
     for (const target of targets) expect(target.className).toMatch(/\bmin-h-(11|12)(\s|$)/);
   });
 
   it("speaks English", () => {
     mocks.lang = "en";
     show();
-    expect(screen.getByRole("heading", { level: 2, name: "Cancel a booking" })).toBeVisible();
-    expect(field("Date and time of the booking")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Cancel an appointment" })).toBeVisible();
+    expect(field("Date and time of the appointment")).toBeVisible();
     expect(screen.getByRole("button", { name: "Confirm cancellation" })).toBeVisible();
   });
 });

@@ -13,6 +13,13 @@ import { type OnlineOverviewOk, type OnlinePerson, peopleOf } from "./people";
 import { FOCUS, HEADING, LIST } from "./theme";
 import type { WorkerChoice } from "./visitSteps";
 
+const NBSP = String.fromCharCode(0xa0);
+/** What follows the colon stays on one line: on a narrow phone the hour does not stand alone below the day. */
+function inOnePiece(text: string): string {
+  const [label, ...rest] = text.split(": ");
+  return [label, ...rest.map((part) => part.replaceAll(" ", NBSP))].join(": ");
+}
+
 function FirstFree({ start, offer }: { start: string | null; offer: OnlineOverviewOk }) {
   const { t, i18n } = useLocale();
   if (start === null) return <>{t("flowko_online_none_free")}</>;
@@ -21,7 +28,11 @@ function FirstFree({ start, offer }: { start: string | null; offer: OnlineOvervi
   if (date === offer.firstDate) return <>{t("flowko_online_first_free_today", { time, ...RAW })}</>;
   if (date === addDays(offer.firstDate, 1))
     return <>{t("flowko_online_first_free_tomorrow", { time, ...RAW })}</>;
-  return <>{t("flowko_online_first_free", { date: nearDateText(date, i18n?.language), time, ...RAW })}</>;
+  return (
+    <>
+      {inOnePiece(t("flowko_online_first_free", { date: nearDateText(date, i18n?.language), time, ...RAW }))}
+    </>
+  );
 }
 
 function PersonRow(props: {

@@ -168,14 +168,14 @@ describe("„Vaš termin“ (U41)", () => {
     expect(screen.getByText("Tega termina ni več mogoče odpovedati.")).toBeVisible();
   });
 
-  it("cancelled already: the result, and nothing to tap but a new visit, only while the page is on", () => {
+  it("cancelled already: the result, the salon's number, and a new visit only while the page is on", () => {
     const { unmount } = show({ state: { is: "cancelled" } });
     expect(screen.getByRole("heading", { level: 2, name: "Termin je odpovedan" })).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByRole("link", { name: "Rezerviraj nov termin" })).toBeVisible();
     unmount();
     show({ state: { is: "cancelled" }, bookAgain: null });
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getAllByRole("link")).toEqual([screen.getByRole("link", { name: "Pokliči 040 000 123" })]);
   });
 
   it("started already: which visit, and that it cannot be cancelled any more", () => {
@@ -198,9 +198,11 @@ describe("„Vaš termin“ (U41)", () => {
   it("speaks English", () => {
     mocks.lang = "en";
     show({ state: { is: "late", hours: 2 } });
-    expect(screen.getByRole("heading", { level: 2, name: "Your booking" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Your appointment" })).toBeVisible();
     expect(screen.getByText("Friday 15 January at 13:00")).toBeVisible();
-    expect(screen.getByText("Your booking is in less than 2 hours. You can still cancel it.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Cancel booking" })).toBeVisible();
+    expect(
+      screen.getByText("Your appointment is less than 2 hours away. You can still cancel it.")
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel appointment" })).toBeVisible();
   });
 });

@@ -4,6 +4,7 @@
 
 import type { OnlineSalon } from "@calcom/lib/flowkoBusiness/online";
 import type { ReactNode } from "react";
+import { PhoneLink } from "../flowko-online/PhoneLink";
 import { COLUMN, SalonHeader } from "../flowko-online/SalonHeader";
 import { CARD, FOCUS, onlineTheme, PAGE } from "../flowko-online/theme";
 
@@ -14,7 +15,9 @@ export const CANCEL_BUTTON = `${BUTTON} text-[#811d1d] aria-disabled:cursor-defa
 export function SalonPage(props: { salon: OnlineSalon; children: ReactNode }) {
   return (
     <div style={onlineTheme} className={PAGE} data-testid="flowko-cancel-page">
-      <SalonHeader name={props.salon.name} address={props.salon.address} />
+      <SalonHeader name={props.salon.name} address={props.salon.address}>
+        {props.salon.phone !== null && <PhoneLink phone={props.salon.phone} />}
+      </SalonHeader>
       <main className={`${COLUMN} py-5 sm:py-8`}>
         <div className={`${CARD} flex flex-col items-start gap-5`}>{props.children}</div>
       </main>

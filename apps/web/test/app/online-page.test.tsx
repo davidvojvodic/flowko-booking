@@ -128,9 +128,9 @@ describe("/<business> (U41)", () => {
     ],
     [
       "en",
-      ["Next", "Tuesday 19 January at 13:00", "Book the appointment"],
-      "The booking is free and does not bind you. You pay for the service at your visit. If you cannot come, please cancel at least 24 hours before.",
-      "The appointment could not be booked. Try again.",
+      ["Next", "Tuesday 19 January at 13:00", "Book appointment"],
+      "Booking is free and does not bind you. You pay for the service at your appointment. If you cannot come, please cancel at least 24 hours in advance.",
+      "Your appointment could not be booked. Please try again.",
     ],
   ])("has every text of the last step (%s)", async (language, [next, when, book], sentences, failed) => {
     mocks.language = language;

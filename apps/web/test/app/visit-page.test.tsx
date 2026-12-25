@@ -102,10 +102,10 @@ describe("/booking/<uid> (U41)", () => {
   it("in the visitor's language, not listed by search engines", async () => {
     mocks.language = "en-US,en;q=0.9";
     const { container } = await open("visit");
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Your booking");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Your appointment");
     expect(container.querySelector("[lang]")?.getAttribute("lang")).toBe("en");
     expect(await (await load()).generateMetadata(props("visit"))).toMatchObject({
-      title: expect.stringMatching(/^Your booking: Salon Lina & Maja \| /),
+      title: expect.stringMatching(/^Your appointment: Salon Lina & Maja \| /),
       robots: { index: false, follow: false },
     });
   });
@@ -147,9 +147,9 @@ describe("/<business>/odpoved (U41)", () => {
   it("in the visitor's language, not listed by search engines", async () => {
     mocks.language = "en-US,en;q=0.9";
     await open("salon-lina", "odpoved");
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Cancel a booking");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Cancel an appointment");
     expect(await (await load()).generateMetadata(props("salon-lina", "odpoved"))).toMatchObject({
-      title: expect.stringMatching(/^Cancel a booking: Salon Lina & Maja \| /),
+      title: expect.stringMatching(/^Cancel an appointment: Salon Lina & Maja \| /),
       robots: { index: false, follow: false },
     });
   });

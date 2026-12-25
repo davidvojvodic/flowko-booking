@@ -25,9 +25,9 @@ const SL: Record<string, string> = {
   flowko_online_cancelled: "Termin je odpovedan",
   flowko_online_book_again: "Rezerviraj nov termin",
   flowko_online_call_us: "Pokličite {{phone}}.",
-  flowko_online_receipt_none_subject: "Odpoved termina: {{name}}",
+  flowko_online_receipt_none_subject: "Termin ni odpovedan: {{name}}",
   flowko_online_receipt_none:
-    "Prejeli smo odpoved termina oziroma odstop od pogodbe za {{date}}, ob {{time}}. Oddano {{sentDate}} ob {{sentTime}}. Termina s temi podatki nismo našli, zato ni odpovedan.",
+    "Prejeli smo odpoved termina oziroma odstop od pogodbe: {{date}}, ob {{time}}. Oddano {{sentDate}} ob {{sentTime}}. Termina s temi podatki nismo našli, zato ni odpovedan.",
   flowko_online_check_subject: "Odpoved, preverite termin: {{date}}, {{time}}",
   flowko_online_check_body: "Termina ni bilo mogoče zanesljivo določiti, zato ni odpovedan.",
   flowko_online_cancel_title: "Odpoved termina",
@@ -35,7 +35,8 @@ const SL: Record<string, string> = {
   flowko_online_cancel_when_missing: "Vpišite datum in uro termina.",
   flowko_online_cancel_confirm: "Potrdi odpoved",
   flowko_online_cancel_note: "Odpoved velja tudi kot odstop od pogodbe.",
-  flowko_online_cancel_received: "Odpoved smo prejeli. Potrdilo prejmete na vpisani e-poštni naslov.",
+  flowko_online_cancel_received:
+    "Odpoved smo prejeli. Na vpisani e-poštni naslov prejmete sporočilo, ali je termin odpovedan.",
   flowko_online_cancel_no_receipt: "Če ga ne prejmete, pokličite {{phone}}.",
   flowko_online_cancel_unavailable: "Odpoved prek spleta trenutno ni mogoča.",
   flowko_online_step_services: "Storitve",
@@ -101,7 +102,7 @@ const SL: Record<string, string> = {
   flowko_online_settings_link: "Vaša povezava",
   flowko_online_settings_copied: "Kopirano",
   flowko_online_settings_off_note:
-    "Na strani je zdaj samo vaša telefonska številka. Že rezervirani termini ostanejo v koledarju.",
+    "Ko so spletne rezervacije izklopljene, je na strani samo vaša telefonska številka. Že rezervirani termini ostanejo v koledarju.",
   flowko_online_settings_email: "E-pošta ob novi spletni rezervaciji",
   flowko_online_settings_email_to: "Prejmete jo na {{email}}.",
   flowko_online_settings_services: "Storitve na spletu",
@@ -158,7 +159,7 @@ describe("the texts of online booking", () => {
 
   it("the note at a service's price says that customers see it too", () => {
     expect(slovene.flowko_settings_service_price_hint).toMatch(
-      /Ceno vidijo vsi, ki vnašajo termine na koledarju, in stranke pri spletni rezervaciji\.$/
+      /Ceno vidijo vsi, ki vnašajo termine v koledar, in stranke pri spletni rezervaciji\.$/
     );
     expect(english.flowko_settings_service_price_hint).toMatch(/customers who book online see the price\.$/);
   });

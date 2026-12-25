@@ -217,7 +217,7 @@ describe("reading and tapping on a small phone (U41)", () => {
     render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     expect(screen.getByRole("heading", { level: 2, name: "Choose services" })).toBeVisible();
     tap("Striženje");
-    expect(grey()).toEqual(["Masaža hrbta 30 min, needs a separate booking "]);
+    expect(grey()).toEqual(["Masaža hrbta 30 min, needs a separate appointment "]);
     expect(screen.getByRole("link", { name: "Call 040 000 123" })).toBeVisible();
   });
 });

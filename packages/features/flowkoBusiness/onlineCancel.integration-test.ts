@@ -504,7 +504,7 @@ describe("cancelled without the e-mail: by name, e-mail and time (U41)", () => {
   });
 
   const NOT_FOUND =
-    "Prejeli smo odpoved termina oziroma odstop od pogodbe za petek, 15. januar 2027, ob 13:00. Oddano 14. januarja 2027 ob 20:14. Termina s temi podatki nismo našli, zato ni odpovedan. Pokličite 040 000 123.";
+    "Prejeli smo odpoved termina oziroma odstop od pogodbe: petek, 15. januar 2027, ob 13:00. Oddano 14. januarja 2027 ob 20:14. Termina s temi podatki nismo našli, zato ni odpovedan. Pokličite 040 000 123.";
 
   it("no visit: the customer's mail says so without the typed name, the salon gets everything that was typed", async () => {
     const { bookingId } = await visit("13:00");
@@ -514,7 +514,7 @@ describe("cancelled without the e-mail: by name, e-mail and time (U41)", () => {
     expect(more).toEqual([]);
     expect([customer.to, salon.to]).toEqual(["someone@example.com", SALON]);
 
-    expect(customer.subject).toBe("Odpoved termina: Salon Lina");
+    expect(customer.subject).toBe("Termin ni odpovedan: Salon Lina");
     expect(customer.text).toContain(NOT_FOUND);
     expect(customer.subject + customer.text + customer.html).not.toMatch(/Eva|Novak|Striženje|Katja/);
 

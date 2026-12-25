@@ -113,7 +113,7 @@ describe("the salon's mail for a visit booked on the page", () => {
       "Stranka: Marija Novak",
       "Telefon: 040 111 222",
       "Storitve: Moško striženje",
-      "Izvajalec: Ana",
+      "Delavec: Ana",
       "Termin: četrtek, 11. februar 2027, 09:00–09:30",
       "Termin je že v koledarju.",
     ]);

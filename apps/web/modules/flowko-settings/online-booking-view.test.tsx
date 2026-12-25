@@ -129,7 +129,7 @@ describe("OnlineBookingView (U41)", () => {
 
   it("switched off it says what customers see now, but not without a phone number", () => {
     const note =
-      "Na strani je zdaj samo vaša telefonska številka. Že rezervirani termini ostanejo v koledarju.";
+      "Ko so spletne rezervacije izklopljene, je na strani samo vaša telefonska številka. Že rezervirani termini ostanejo v koledarju.";
     const { unmount } = render(<OnlineBookingView />);
     expect(screen.getByText(note)).toBeVisible();
     flip(MAIN);

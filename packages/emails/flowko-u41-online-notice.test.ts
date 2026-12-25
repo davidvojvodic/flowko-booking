@@ -85,7 +85,7 @@ describe("the mail to the salon for a new online visit (U41)", () => {
       "Stranka: Katja Bizjak",
       "Telefon: 040 000 456",
       "Storitve: Striženje",
-      "Izvajalec: Maja",
+      "Delavec: Maja",
       "Termin: petek, 15. januar 2027, 13:00–13:45",
       "Termin je že v koledarju.",
     ];
@@ -114,7 +114,7 @@ describe("the mail to the salon for a new online visit (U41)", () => {
     expect(sl.flowko_mail_online_new_subject).toBe(
       "Nova spletna rezervacija: {{services}}, {{date}}, {{time}}"
     );
-    expect(sl.flowko_mail_online_new_worker).toBe("Izvajalec");
+    expect(sl.flowko_mail_online_new_worker).toBe("Delavec");
     expect(sl.flowko_mail_online_new_in_calendar).toBe("Termin je že v koledarju.");
     expect((await mailOf({}, "en")).text).toContain(en.flowko_mail_online_new_in_calendar);
     expect(en.flowko_mail_online_new_subject).toMatch(

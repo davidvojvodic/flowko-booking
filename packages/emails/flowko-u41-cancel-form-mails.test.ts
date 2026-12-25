@@ -46,14 +46,14 @@ describe("the customer's receipt when no visit was found (U41)", () => {
     },
   };
   const SENTENCES =
-    "Prejeli smo odpoved termina oziroma odstop od pogodbe za petek, 15. januar 2027, ob 13:00. Oddano 14. januarja 2027 ob 20:14. Termina s temi podatki nismo našli, zato ni odpovedan.";
+    "Prejeli smo odpoved termina oziroma odstop od pogodbe: petek, 15. januar 2027, ob 13:00. Oddano 14. januarja 2027 ob 20:14. Termina s temi podatki nismo našli, zato ni odpovedan.";
 
   it("comes from the salon and answers to it, with the phone number in both bodies", async () => {
     await sendFlowkoCancelNotFoundEmail(args);
     expect(mail().to).toBe("someone@example.com");
     expect(mail().from).toMatch(/^"Lina & Maja, d\.o\.o\." </);
     expect(mail().replyTo).toBe("salon@example.com");
-    expect(mail().subject).toBe("Odpoved termina: Lina & Maja, d.o.o.");
+    expect(mail().subject).toBe("Termin ni odpovedan: Lina & Maja, d.o.o.");
     expect(mail().text).toBe(`${SENTENCES} Pokličite 040 000 123.`);
     expect(words(mail().html)).toContain(`${SENTENCES} Pokličite 040 000 123.`);
   });

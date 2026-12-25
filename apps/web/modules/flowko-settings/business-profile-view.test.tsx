@@ -179,7 +179,7 @@ describe("BusinessProfileView: the form shows business.settings", () => {
     expect(screen.queryByText("Stran za stranke")).toBeNull();
     expect(screen.getByTestId("flowko-settings-time-zone")).toBeInTheDocument();
     // new visits are announced at the business e-mail too
-    expect(screen.getByText(/odpove termin ali ga rezervira prek spleta\./)).toBeInTheDocument();
+    expect(screen.getByText(/ko stranka prek spleta rezervira ali odpove termin\./)).toBeInTheDocument();
   });
 
   it("an empty address or e-mail shows as an empty field", () => {

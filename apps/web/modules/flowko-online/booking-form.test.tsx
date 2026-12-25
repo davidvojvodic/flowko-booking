@@ -505,12 +505,12 @@ describe("the last screens on a phone and in English (U41)", () => {
     await tap(/^Maja/);
     await tap("Tuesday 19 January");
     await tap("13:00");
-    await book("Book the appointment");
+    await book("Book appointment");
     expect(errorOf("First and last name")).toBe("Enter your first and last name.");
     type({ "First and last name": "Kate Novak", Phone: "041 123 456", "E-mail": "kate@example.com" });
-    await bookAndMove("Book the appointment");
-    expect(plain(heading())).toBe("The appointment is booked");
-    expect(screen.getByText("The confirmation will come to kate@example.com.")).toBeVisible();
+    await bookAndMove("Book appointment");
+    expect(plain(heading())).toBe("Your appointment is booked");
+    expect(screen.getByText("We will send the confirmation to kate@example.com.")).toBeVisible();
     expect(screen.getByText("Tuesday 19 January at 13:00")).toBeVisible();
   });
 });
