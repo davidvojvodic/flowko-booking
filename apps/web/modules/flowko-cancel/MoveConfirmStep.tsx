@@ -13,11 +13,14 @@ export function MoveConfirmStep(props: {
   timeZone: string;
   /** The new start (ISO). */
   start: string;
-  /** Moves the visit; null = not now, the button waits. */
-  onConfirm: (() => void) | null;
+  /** A move is on its way. */
+  busy: boolean;
+  /** This time was tried: the visit was not moved, or nobody knows. */
+  problem: "failed" | "unknown" | null;
+  onConfirm: () => void;
 }) {
   const { t, i18n } = useLocale();
-  const { visit, onConfirm } = props;
+  const { visit, busy, problem } = props;
   const { when: present } = useVisitTexts(visit);
   const when = useWhen();
   const { date, time } = localTime(props.start, props.timeZone);
@@ -39,12 +42,17 @@ export function MoveConfirmStep(props: {
         </div>
         <VisitFacts visit={visit} />
       </dl>
+      {problem !== null && (
+        <p role="alert" className="text-error">
+          {t(problem === "failed" ? "flowko_online_move_failed" : "flowko_online_move_unknown")}
+        </p>
+      )}
       <button
         type="button"
-        aria-disabled={onConfirm === null || undefined}
-        onClick={onConfirm ?? undefined}
+        aria-disabled={busy || undefined}
+        onClick={props.onConfirm}
         className={`${MAIN_BUTTON} w-full aria-disabled:cursor-default aria-disabled:opacity-70 sm:w-auto sm:self-start`}>
-        {t("flowko_online_move_confirm")}
+        {t(busy ? "flowko_online_move_moving" : "flowko_online_move_confirm")}
       </button>
     </div>
   );

@@ -1,6 +1,6 @@
 // Flowko U42: a customer looks for another time on „Vaš termin“, whole screens with the server's answers supplied: the
 // free times for this visit, back and forward, nothing free, times that did not load, and a visit that has changed
-// meanwhile. The calendar and the times themselves are those of the booking page (DayAndTimes.test.tsx).
+// meanwhile. Confirming it is in move-save.test.tsx. The calendar and the times themselves are those of the booking page (DayAndTimes.test.tsx).
 import { act, screen, within } from "@testing-library/react";
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -318,6 +318,12 @@ describe("on a small phone and with a keyboard (U42)", () => {
     await tap("Prestavi termin");
     check();
     await tap("13:30");
+    check();
+    answers.save = () => ok({ code: "failed" });
+    await tap("Potrdi prestavitev");
+    check();
+    answers.save = () => ok({ code: "taken" });
+    await goBack(() => void tap("Potrdi prestavitev"));
     check();
     expect(within(container).getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(VISIT.moveFrom).toBe(FROM);

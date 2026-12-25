@@ -7,9 +7,11 @@ import type { VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import type { MoveOverviewAnswer } from "@calcom/lib/flowkoBusiness/moveRequests";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
+import { TriangleAlertIcon } from "@coss/ui/icons";
 import { DayAndTimes } from "../flowko-online/DayAndTimes";
 import { LoadFailed, Loading } from "../flowko-online/LoadFailed";
 import { HEADING } from "../flowko-online/theme";
+import { Attention } from "./Attention";
 import { CallToMove } from "./CallToMove";
 import { useVisitTexts } from "./VisitCard";
 
@@ -44,6 +46,8 @@ export function MoveTimeStep(props: {
   dayFailed: boolean;
   onDayAgain: () => void;
   chosen: string | null;
+  /** The clock time that somebody else got first. */
+  taken: string | null;
   onPickTime: (iso: string) => void;
 }) {
   const { t } = useLocale();
@@ -61,6 +65,11 @@ export function MoveTimeStep(props: {
         <p className="text-subtle mt-1 [overflow-wrap:anywhere]">{`${services} · ${visit.worker}`}</p>
       </div>
       <Present when={when} note={t(nothingFree ? "flowko_online_move_still" : "flowko_online_move_holds")} />
+      {props.taken !== null && (
+        <Attention news="alert" icon={<TriangleAlertIcon aria-hidden className="size-[18px]" />}>
+          {t("flowko_online_taken", { time: props.taken, ...RAW })}
+        </Attention>
+      )}
       {nothingFree && <CallToMove phone={visit.salon.phone} />}
       {offer === null &&
         (props.failed ? <LoadFailed onAgain={props.onAgain} /> : <Loading rows={3} className="h-11" />)}

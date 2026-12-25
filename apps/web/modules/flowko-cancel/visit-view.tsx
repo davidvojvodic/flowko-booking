@@ -1,23 +1,25 @@
 // Flowko U41, U42: „Vaš termin“, the page behind the link in a customer's mail. It says which visit it is; opening it
 // changes nothing. „Odpovej termin“ cancels with one tap, without a login, a reason or a second question. „Prestavi
-// termin“ leads to the free times and from there to „from when to when“, one screen after the other. The server gives it
-// the whole visit (VisitPage) and says whether it can be moved.
+// termin“ leads to the free times, from there to „from when to when“ and, once it is confirmed, to „Termin je
+// prestavljen“, one screen after the other. The server gives it the whole visit (VisitPage) and says whether it can be moved.
 "use client";
 
 import type { VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
-import { CircleXIcon } from "@coss/ui/icons";
+import { CircleCheckIcon, CircleXIcon } from "@coss/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { BackButton } from "../flowko-online/BackButton";
 import { Waiting } from "../flowko-online/LoadFailed";
+import { localTime } from "../flowko-online/onlineDates";
 import { HEADING } from "../flowko-online/theme";
 import { useScreen } from "../flowko-online/useScreen";
 import { MoveConfirmStep } from "./MoveConfirmStep";
 import { MoveTimeStep } from "./MoveTimeStep";
-import { forget, openTimes, pickDay, pickTime } from "./moveSteps";
+import { forget, openTimes, pickDay, pickTime, withoutTime } from "./moveSteps";
 import { BUTTON, SalonPage } from "./SalonPage";
 import { useMoveSteps } from "./useMoveSteps";
-import { useVisitTexts } from "./VisitCard";
+import { useSaveMove } from "./useSaveMove";
+import { useVisitTexts, VisitCard } from "./VisitCard";
 import { VisitStep } from "./VisitStep";
 
 function Cancelled({ visit, justNow }: { visit: VisitPage; justNow: boolean }) {
@@ -47,19 +49,77 @@ function Cancelled({ visit, justNow }: { visit: VisitPage; justNow: boolean }) {
   );
 }
 
-export default function VisitView({ visit, uid }: { visit: VisitPage; uid: string }) {
+function Moved({ visit }: { visit: VisitPage }) {
   const { t } = useLocale();
-  const { salon } = visit;
-  const move = useMoveSteps(visit, uid);
+  return (
+    <>
+      <div className="flex flex-col gap-3">
+        <CircleCheckIcon aria-hidden className="text-success size-10" />
+        <h2 tabIndex={-1} className={HEADING}>
+          {t("flowko_online_move_done")}
+        </h2>
+        <p>{t("flowko_online_move_mail")}</p>
+      </div>
+      <VisitCard visit={visit} address={visit.salon.address} />
+    </>
+  );
+}
+
+export default function VisitView({ visit: opened, uid }: { visit: VisitPage; uid: string }) {
+  const { t } = useLocale();
+  const { salon } = opened;
+  /** The day and time the visit was moved to here. */
+  const [moved, setMoved] = useState<Pick<VisitPage, "date" | "time"> | null>(null);
+  const visit = moved === null ? opened : { ...opened, ...moved };
+  const move = useMoveSteps(opened, uid);
   const { state, update, backTo, overview, day, offer, date } = move;
   const { step, start } = state;
   const [justCancelled, setJustCancelled] = useState(false);
-  const { content, toHeading } = useScreen(step, offer !== null);
+  const { content, toHeading } = useScreen(moved === null ? step : "moved", offer !== null);
+
+  const { busy, save } = useSaveMove();
+  /** Of this time (ISO); another one has none. */
+  const [problem, setProblem] = useState<{ start: string; is: "failed" | "unknown" } | null>(null);
+  /** The clock time that somebody else got first. */
+  const [taken, setTaken] = useState<string | null>(null);
+  useEffect(() => {
+    if (step !== "time") setTaken(null);
+    if (step !== "confirm") setProblem(null);
+  }, [step]);
+
+  async function confirm(to: string, timeZone: string) {
+    if (state.from === null) return;
+    setProblem(null);
+    const outcome = await save({ uid, from: state.from, to });
+    if (outcome === null) return;
+    if (outcome.code === "saved") {
+      setMoved({ date: outcome.date, time: outcome.time });
+      update(forget);
+    } else if (outcome.code === "taken") {
+      setTaken(localTime(to, timeZone).time);
+      overview.again();
+      update((current) => withoutTime(current, to));
+    } else if (outcome.code === "changed") {
+      move.readAgain();
+    } else {
+      setProblem({ start: to, is: outcome.code });
+    }
+  }
 
   if (justCancelled || visit.state.is === "cancelled") {
     return (
       <SalonPage salon={salon}>
         <Cancelled visit={visit} justNow={justCancelled} />
+      </SalonPage>
+    );
+  }
+
+  if (moved !== null) {
+    return (
+      <SalonPage salon={salon}>
+        <div ref={content} className="flex w-full flex-col gap-6">
+          <Moved visit={visit} />
+        </div>
       </SalonPage>
     );
   }
@@ -106,11 +166,15 @@ export default function VisitView({ visit, uid }: { visit: VisitPage; uid: strin
             failed={failed}
             onAgain={askAgain(overview.again)}
             date={date}
-            onPickDay={(picked) => update((current) => pickDay(current, picked))}
+            onPickDay={(picked) => {
+              setTaken(null);
+              update((current) => pickDay(current, picked));
+            }}
             starts={starts}
             dayFailed={day.answer?.code === "failed"}
             onDayAgain={askAgain(day.again)}
             chosen={start}
+            taken={taken}
             onPickTime={(iso) => date !== null && update((current) => pickTime(current, date, iso))}
           />
         )}
@@ -122,8 +186,14 @@ export default function VisitView({ visit, uid }: { visit: VisitPage; uid: strin
           />
         )}
         {step === "confirm" && offer !== null && start !== null && (
-          // Flowko U42: the save is passed in here.
-          <MoveConfirmStep visit={visit} timeZone={offer.timeZone} start={start} onConfirm={null} />
+          <MoveConfirmStep
+            visit={visit}
+            timeZone={offer.timeZone}
+            start={start}
+            busy={busy}
+            problem={problem?.start === start ? problem.is : null}
+            onConfirm={() => void confirm(start, offer.timeZone)}
+          />
         )}
       </div>
     </SalonPage>

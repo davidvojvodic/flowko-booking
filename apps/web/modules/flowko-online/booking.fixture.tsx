@@ -85,7 +85,7 @@ export const answers: {
   save: (input: OnlineSaveInput) => Answer | Promise<Answer>;
 } = { overview: () => ok(OVERVIEW), day: () => ok(DAY), save: () => ok(SAVED) };
 
-const givenUp = (signal: AbortSignal | undefined) =>
+export const givenUp = (signal: AbortSignal | undefined) =>
   new Promise<never>((_resolve, reject) => {
     signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
   });

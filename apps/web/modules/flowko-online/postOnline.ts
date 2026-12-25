@@ -8,6 +8,7 @@ export type OnlinePath =
   | "rezervacija/termin"
   | "prestavitev/pregled"
   | "prestavitev/dan"
+  | "prestavitev/termin"
   | "odpoved";
 export type OnlineReply = { status: number; answer: { code: string } };
 

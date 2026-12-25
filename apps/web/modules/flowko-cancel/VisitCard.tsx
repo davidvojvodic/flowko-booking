@@ -6,7 +6,7 @@ import { durationText, priceText } from "@calcom/lib/flowkoBusiness/online";
 import type { VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { visitDate } from "@calcom/lib/flowkoBusiness/visitDate";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
-import { CalendarIcon, CheckIcon, UserIcon } from "@coss/ui/icons";
+import { CalendarIcon, CheckIcon, MapPinIcon, UserIcon } from "@coss/ui/icons";
 import type { ReactNode } from "react";
 import { useWhen } from "../flowko-online/useWhen";
 
@@ -54,7 +54,8 @@ export function VisitFacts({ visit }: { visit: VisitPage }) {
   );
 }
 
-export function VisitCard({ visit }: { visit: VisitPage }) {
+/** `address` = where to come, on the last screen. */
+export function VisitCard({ visit, address = null }: { visit: VisitPage; address?: string | null }) {
   const { t } = useLocale();
   const { when } = useVisitTexts(visit);
   return (
@@ -63,6 +64,11 @@ export function VisitCard({ visit }: { visit: VisitPage }) {
         <span className="text-emphasis font-semibold">{when}</span>
       </Row>
       <VisitFacts visit={visit} />
+      {address !== null && (
+        <Row icon={<MapPinIcon {...ICON} />} name={t("flowko_online_address")}>
+          {address}
+        </Row>
+      )}
     </dl>
   );
 }

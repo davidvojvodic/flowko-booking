@@ -84,7 +84,7 @@ export function VisitStep(props: {
         {t("flowko_online_visit")}
       </h2>
       {props.changed && (
-        <Attention news icon={<TriangleAlertIcon aria-hidden className="size-[18px]" />}>
+        <Attention news="status" icon={<TriangleAlertIcon aria-hidden className="size-[18px]" />}>
           {t("flowko_online_move_changed")}
         </Attention>
       )}

@@ -37,7 +37,11 @@ export const pickTime = (state: MoveState, date: string, start: string): MoveSta
   start,
 });
 
-/** The visit was read again: nothing chosen before counts. */
+/** Somebody else got this time: back to the times, unless the customer has chosen another one since. */
+export const withoutTime = (state: MoveState, start: string): MoveState =>
+  state.start === start ? { ...state, step: "time", start: null } : state;
+
+/** The visit was moved, or read again: nothing chosen before counts. */
 export const forget = (): MoveState => START;
 
 /** The day the calendar opens on: near the visit, so its own day or the next one with a free time, else the first. */
