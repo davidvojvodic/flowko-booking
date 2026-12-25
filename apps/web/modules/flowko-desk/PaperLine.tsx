@@ -12,7 +12,7 @@ import {
   parseCustomerText,
   parseTimeText,
 } from "@calcom/lib/flowkoBusiness/paperEntry";
-import { printPhone } from "@calcom/lib/flowkoBusiness/printDay";
+import { printPhone } from "@calcom/lib/flowkoBusiness/printPhone";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import { useDebounce } from "@calcom/lib/hooks/useDebounce";
 import { useLocale } from "@calcom/lib/hooks/useLocale";

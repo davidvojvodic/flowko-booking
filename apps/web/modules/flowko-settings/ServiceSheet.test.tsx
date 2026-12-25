@@ -654,7 +654,7 @@ describe("ServiceSheet: the price (E8)", () => {
   const FORMAT_TEXT = "Vnesite ceno v evrih, na primer 25,00.";
   const RANGE_TEXT = "Cena je lahko največ 9.999,99 €.";
   const HINT_TEXT =
-    "Neobvezno. V evrih, na primer 25,00. Ceno vidijo vsi, ki vnašajo termine na koledarju; strankam se ne prikaže.";
+    "Neobvezno, v evrih. Ceno vidijo vsi, ki vnašajo termine v koledar, in stranke pri spletni rezervaciji.";
   const priceError = () => screen.queryByTestId("flowko-service-price-error");
 
   it("a new service: an empty text field „Cena“ with the € suffix, the decimal keypad and the hint", () => {
@@ -815,7 +815,7 @@ describe("ServiceSheet: the price (E8)", () => {
     expect(input("Price").value).toBe("45,00");
     expect(
       screen.getByText(
-        "Optional. In euros, for example 25,00. Everyone who enters bookings in the calendar sees the price; customers never see it."
+        "Optional, in euros. Everyone who enters bookings in the calendar and customers who book online see the price."
       )
     ).toBeInTheDocument();
     type("Price", "abc");

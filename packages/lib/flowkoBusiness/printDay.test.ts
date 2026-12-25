@@ -1,7 +1,7 @@
 // Flowko U32a: the printed day's model (pure). Run under TZ=UTC; the zone is explicit.
 import { localInterval, wallClockToMs } from "@calcom/lib/flowkoSalon";
 import { describe, expect, it } from "vitest";
-import { type PrintDayInput, printDayModel, printPhone } from "./printDay";
+import { type PrintDayInput, printDayModel } from "./printDay";
 
 const TZ = "Europe/Ljubljana";
 const DATE = "2026-11-16";
@@ -183,18 +183,5 @@ describe("printDayModel (Flowko U32a)", () => {
     );
     expect(ana.absent).toBe(true);
     expect(ana.rows).toMatchObject([{ time: "09:00–09:30" }]);
-  });
-});
-
-describe("printPhone (Flowko U32a)", () => {
-  it.each([
-    ["+38641123456", "041 123 456"],
-    ["+38670123456", "070 123 456"],
-    ["+38612345678", "01 234 56 78"],
-    ["+38651123456", "051 123 456"],
-    ["+385911234567", "+385911234567"],
-    ["+3864112345", "+3864112345"],
-  ])("%s prints as %s", (stored, printed) => {
-    expect(printPhone(stored)).toBe(printed);
   });
 });

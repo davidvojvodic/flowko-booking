@@ -43,11 +43,18 @@ import FlowkoCancelNoticeEmail, {
   type FlowkoCancelNoticeLocale,
   type FlowkoCancelNoticeMail,
 } from "./templates/flowko-cancel-notice-email";
+// Flowko U41: the form without the e-mail found no visit
+import FlowkoCancelCheckEmail, { type FlowkoCancelCheckMail } from "./templates/flowko-cancel-check-email";
+import FlowkoCancelNotFoundEmail, {
+  type FlowkoCancelNotFoundMail,
+} from "./templates/flowko-cancel-not-found-email";
 // Flowko U29d: the invite mail
 import FlowkoInviteEmail, {
   type FlowkoInviteLocale,
   type FlowkoInviteMail,
 } from "./templates/flowko-invite-email";
+// Flowko U41: the mail to the salon for a visit booked on the page
+import FlowkoOnlineNoticeEmail, { type FlowkoOnlineNoticeMail } from "./templates/flowko-online-notice-email";
 import OrganizerAddGuestsEmail from "./templates/organizer-add-guests-email";
 import OrganizerAttendeeCancelledSeatEmail from "./templates/organizer-attendee-cancelled-seat-email";
 import OrganizerCancelledEmail from "./templates/organizer-cancelled-email";
@@ -821,3 +828,15 @@ export const sendFlowkoCancelNoticeEmail = async (
   notice: FlowkoCancelNoticeMail,
   locale?: FlowkoCancelNoticeLocale
 ): Promise<MailSendOutcome> => new FlowkoCancelNoticeEmail(notice, locale).sendEmailOrThrow();
+
+/** Flowko U41: to the customer and to the salon when the form without the e-mail found no visit; as the notice above. */
+export const sendFlowkoCancelNotFoundEmail = (mail: FlowkoCancelNotFoundMail): Promise<MailSendOutcome> =>
+  new FlowkoCancelNotFoundEmail(mail).sendEmailOrThrow();
+export const sendFlowkoCancelCheckEmail = (mail: FlowkoCancelCheckMail): Promise<MailSendOutcome> =>
+  new FlowkoCancelCheckEmail(mail).sendEmailOrThrow();
+
+/** Flowko U41: the mail to the salon for a visit booked on the page; its outcome as with the cancel notice. */
+export const sendFlowkoOnlineNoticeEmail = async (
+  notice: FlowkoOnlineNoticeMail,
+  locale?: "sl" | "en"
+): Promise<MailSendOutcome> => new FlowkoOnlineNoticeEmail(notice, locale).sendEmailOrThrow();

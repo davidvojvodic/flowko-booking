@@ -151,6 +151,16 @@ describe("POST /api/flowko/pridruzi (Flowko U29d A2)", () => {
     expect(logs.error).not.toHaveBeenCalled();
   });
 
+  // Flowko U41
+  it("takes at most 16 kB: a longer body is 413 too_large and nothing else runs", async () => {
+    const body = (length: number) => JSON.stringify(valid()).padEnd(length, " ");
+    expect((await post(null, body(16 * 1024))).status).toBe(201);
+    vi.clearAllMocks();
+    expect(await post(null, body(16 * 1024 + 1))).toEqual({ status: 413, body: { code: "too_large" } });
+    expect(mockCsrf).not.toHaveBeenCalled();
+    expect(mockAccept).not.toHaveBeenCalled();
+  });
+
   it("a missing or mismatched CSRF token answers the helper's 403 and nothing else runs", async () => {
     const refused = { status: 403, body: { success: false, message: "Invalid CSRF token" } };
     mockCsrf.mockResolvedValue(refused as never);
@@ -170,25 +180,31 @@ describe("POST /api/flowko/pridruzi (Flowko U29d A2)", () => {
     expect(mockAccept).not.toHaveBeenCalled();
   });
 
-  it.each(["", "short", `${TOKEN}x`, `${TOKEN.slice(0, 42)}+`, `${TOKEN.slice(0, 42)}/`])(
-    "a malformed token %j answers 400 invite_invalid without a DB call or the token limit",
-    async (token) => {
-      expect(await post(valid({ token }))).toEqual({ status: 400, body: { code: "invite_invalid" } });
-      expect(mockRateLimit).toHaveBeenCalledTimes(1);
-      expect(mockAccept).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    "",
+    "short",
+    `${TOKEN}x`,
+    `${TOKEN.slice(0, 42)}+`,
+    `${TOKEN.slice(0, 42)}/`,
+  ])("a malformed token %j answers 400 invite_invalid without a DB call or the token limit", async (token) => {
+    expect(await post(valid({ token }))).toEqual({ status: 400, body: { code: "invite_invalid" } });
+    expect(mockRateLimit).toHaveBeenCalledTimes(1);
+    expect(mockAccept).not.toHaveBeenCalled();
+  });
 
-  it.each(["abc", "geslo123", "GESLO123", "Geslobrez", "Ab1"])(
-    "a weak password %j answers 400 password_requirements_error",
-    async (password) => {
-      expect(await post(valid({ password }))).toEqual({
-        status: 400,
-        body: { code: "password_requirements_error" },
-      });
-      expect(mockAccept).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    "abc",
+    "geslo123",
+    "GESLO123",
+    "Geslobrez",
+    "Ab1",
+  ])("a weak password %j answers 400 password_requirements_error", async (password) => {
+    expect(await post(valid({ password }))).toEqual({
+      status: 400,
+      body: { code: "password_requirements_error" },
+    });
+    expect(mockAccept).not.toHaveBeenCalled();
+  });
 
   it("a password of 73 UTF-8 bytes that passes the rules answers 400 password_too_long", async () => {
     const password = `Aa1${"ž".repeat(35)}`;
@@ -213,13 +229,15 @@ describe("POST /api/flowko/pridruzi (Flowko U29d A2)", () => {
     });
   });
 
-  it.each(["invite_invalid", "email_has_login", "member_name_taken", "bad_member"] as const)(
-    "a service refusal %s answers 400 { code }",
-    async (code) => {
-      mockAccept.mockRejectedValue(new FlowkoBusinessError(code));
-      expect(await post(valid())).toEqual({ status: 400, body: { code } });
-    }
-  );
+  it.each([
+    "invite_invalid",
+    "email_has_login",
+    "member_name_taken",
+    "bad_member",
+  ] as const)("a service refusal %s answers 400 { code }", async (code) => {
+    mockAccept.mockRejectedValue(new FlowkoBusinessError(code));
+    expect(await post(valid())).toEqual({ status: 400, body: { code } });
+  });
 
   it("member_conflict (a lost lock race) answers 409 so the page can say „try again“", async () => {
     mockAccept.mockRejectedValue(new FlowkoBusinessError("member_conflict"));

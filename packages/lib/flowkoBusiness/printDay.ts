@@ -3,6 +3,7 @@
 // reason. Flowko U32d: an e-mail address only tells whether there is any contact; it never reaches the rows.
 import { dayBounds, type Interval, type LocalDate } from "@calcom/lib/flowkoSalon";
 import { formatHm, visitLines } from "./desk";
+import { printPhone } from "./printPhone";
 
 /** The part of the desk's day answer (DeskView) the print needs. */
 export type PrintDayInput = {
@@ -61,14 +62,6 @@ export type PrintWorker = {
   away: boolean;
   googleUnavailable: boolean;
 };
-
-const SI_MOBILE = /^\+386(3[01]|4[01]|51|6[4589]|7[01])(\d{3})(\d{3})$/;
-const SI_LANDLINE = /^\+386([1-57])(\d{3})(\d{2})(\d{2})$/;
-
-/** A stored Slovenian number the way it is dialled at home ("041 123 456"); any other number stays as stored. */
-export function printPhone(phone: string): string {
-  return phone.replace(SI_MOBILE, "0$1 $2 $3").replace(SI_LANDLINE, "0$1 $2 $3 $4");
-}
 
 export function printDayModel(view: PrintDayInput): PrintWorker[] {
   const tz = view.timeZone;

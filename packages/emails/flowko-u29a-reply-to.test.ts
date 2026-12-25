@@ -141,25 +141,24 @@ describe("U29a customer mails carry the business Reply-To (Review Focus 3)", () 
 });
 
 describe("U29a the worker's mails keep their Reply-To (Review Focus 3)", () => {
-  it.each(ORGANIZER_TEMPLATES)(
-    "%s: Reply-To is today's (%s), with or without a business e-mail",
-    async (_name, Template, today) => {
-      const { calEvent: without } = await businessEvent({ ...BUSINESS, email: null });
-      const { calEvent: withEmail } = await businessEvent({ ...BUSINESS, email: BUSINESS_EMAIL });
+  it.each(
+    ORGANIZER_TEMPLATES
+  )("%s: Reply-To is today's (%s), with or without a business e-mail", async (_name, Template, today) => {
+    const { calEvent: without } = await businessEvent({ ...BUSINESS, email: null });
+    const { calEvent: withEmail } = await businessEvent({ ...BUSINESS, email: BUSINESS_EMAIL });
 
-      await new Template({ calEvent: without }).sendEmail();
-      await new Template({ calEvent: withEmail }).sendEmail();
+    await new Template({ calEvent: without }).sendEmail();
+    await new Template({ calEvent: withEmail }).sendEmail();
 
-      const [before, after] = mails();
-      expect(before.replyTo).toBe(today);
-      expect(after.replyTo).toBe(before.replyTo);
-      for (const mail of mails()) {
-        expect(JSON.stringify(mail)).not.toContain(BUSINESS_EMAIL);
-      }
+    const [before, after] = mails();
+    expect(before.replyTo).toBe(today);
+    expect(after.replyTo).toBe(before.replyTo);
+    for (const mail of mails()) {
+      expect(JSON.stringify(mail)).not.toContain(BUSINESS_EMAIL);
     }
-  );
+  });
 
-  it("only the four customer templates use flowkoReplyToHeader", () => {
+  it("only the customer's mails use flowkoReplyToHeader: Cal's four and, since U41, „no visit was found“", () => {
     const dir = path.join(__dirname, "templates");
     const users = readdirSync(dir)
       .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
@@ -171,6 +170,7 @@ describe("U29a the worker's mails keep their Reply-To (Review Focus 3)", () => {
       "attendee-reminder-email.ts",
       "attendee-rescheduled-email.ts",
       "attendee-scheduled-email.ts",
+      "flowko-cancel-not-found-email.ts",
     ]);
   });
 });

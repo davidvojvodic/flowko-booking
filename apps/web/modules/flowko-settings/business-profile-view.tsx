@@ -301,26 +301,34 @@ function ProfileForm(props: {
           <TextField
             type="email"
             label={t("flowko_settings_email")}
-            hint={t("flowko_settings_email_hint")}
+            // Flowko U41: new visits are announced there too, once customers can book online
+            hint={t(
+              settings.callPagePath === null
+                ? "flowko_settings_email_hint_online"
+                : "flowko_settings_email_hint"
+            )}
             maxLength={300}
             {...aria("email", emailText)}
             {...form.register("email")}
           />
           {fieldError(emailText, errorId("email"))}
         </div>
-        <div>
-          {/* Flowko U29b: plain text, not a <label> bound to nothing (the value is a link). */}
-          <p className="text-emphasis mb-2 text-sm font-medium">{t("flowko_settings_call_page")}</p>
-          <a
-            data-testid="flowko-settings-call-page"
-            href={settings.callPagePath}
-            target="_blank"
-            rel="noreferrer"
-            className="text-emphasis block break-all text-sm underline">
-            {`${origin}${settings.callPagePath}`}
-          </a>
-          <p className="text-subtle mt-1 text-sm">{t("flowko_settings_call_page_hint")}</p>
-        </div>
+        {/* Flowko U41: null while the booking page is on; its link stands under „Spletne rezervacije“. */}
+        {settings.callPagePath !== null && (
+          <div>
+            {/* Flowko U29b: plain text, not a <label> bound to nothing (the value is a link). */}
+            <p className="text-emphasis mb-2 text-sm font-medium">{t("flowko_settings_call_page")}</p>
+            <a
+              data-testid="flowko-settings-call-page"
+              href={settings.callPagePath}
+              target="_blank"
+              rel="noreferrer"
+              className="text-emphasis block break-all text-sm underline">
+              {`${origin}${settings.callPagePath}`}
+            </a>
+            <p className="text-subtle mt-1 text-sm">{t("flowko_settings_call_page_hint")}</p>
+          </div>
+        )}
         <div>
           <p className="text-emphasis mb-2 text-sm font-medium">{t("timezone")}</p>
           <p data-testid="flowko-settings-time-zone" className="text-emphasis text-sm">

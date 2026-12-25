@@ -68,6 +68,18 @@ describe("settings tabs (U29a)", () => {
     expect(myAccountChildren(tabs)).toContain("out_of_office");
   });
 
+  // Flowko U41: the booking page belongs to a team, and to an owner alone only while it is on: the same answer as for
+  // Cal's screens (hidesCalScreens, calScreensClosedFor)
+  it("the owner of a team, or with the booking page on, gets „Spletne rezervacije“ too (U41)", () => {
+    mockBusinessMe.mockReturnValue({ data: { ...me("OWNER").data, hidesCalScreens: true } });
+    expect(render()[0].children).toEqual([
+      { name: "flowko_settings_profile", href: "/settings/podjetje/profil" },
+      { name: "flowko_settings_services", href: "/settings/podjetje/storitve" },
+      { name: "flowko_workers_title", href: "/settings/podjetje/delavci" },
+      { name: "flowko_online_settings_title", href: "/settings/podjetje/spletne-rezervacije" },
+    ]);
+  });
+
   // Flowko U40: Out of office waits for the answer too, so it never shows up and leaves again
   it("has neither „Podjetje“ nor Out of office while the answer loads (U40)", () => {
     mockBusinessMe.mockReturnValue({ data: undefined, error: null });

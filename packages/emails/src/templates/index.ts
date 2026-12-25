@@ -22,8 +22,13 @@ export { DisabledAppEmail } from "./DisabledAppEmail";
 export { FeedbackEmail } from "./FeedbackEmail";
 // Flowko U29e: the business notice on a customer cancel
 export { FlowkoCancelNoticeEmail } from "./FlowkoCancelNoticeEmail";
+// Flowko U41: the form without the e-mail found no visit: the customer's receipt and the salon's mail
+export { FlowkoCancelCheckEmail } from "./FlowkoCancelCheckEmail";
+export { FlowkoCancelNotFoundEmail } from "./FlowkoCancelNotFoundEmail";
 // Flowko U29d: the invite mail of a salon owner
 export { FlowkoInviteEmail } from "./FlowkoInviteEmail";
+// Flowko U41: the mail to the salon for a visit booked on the page
+export { FlowkoOnlineNoticeEmail } from "./FlowkoOnlineNoticeEmail";
 export { ForgotPasswordEmail } from "./ForgotPasswordEmail";
 export { MonthlyDigestEmail } from "./MonthlyDigestEmail";
 export { NoShowFeeChargedEmail } from "./NoShowFeeChargedEmail";

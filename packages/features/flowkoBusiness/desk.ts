@@ -43,7 +43,13 @@ import {
   requireBusinessAccess,
 } from "./access";
 import type { CorrectedField } from "./bookingCorrect"; // Flowko U32d
-import { type GoogleBusy, googleBusyFor, HOLDING_STATUSES, toExistingBooking } from "./bookingDay";
+import {
+  type GoogleBusy,
+  googleBusyFor,
+  googleWithTimeout, // Flowko U41: moved to bookingDay.ts
+  HOLDING_STATUSES,
+  toExistingBooking,
+} from "./bookingDay";
 import type { FlowkoDb } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { type LoadedBusinessDay, loadBusinessDay } from "./roster";
@@ -51,8 +57,6 @@ import { type LoadedBusinessDay, loadBusinessDay } from "./roster";
 // Flowko U29c: P4
 const log = logger.getSubLogger({ prefix: ["flowko-business-desk"] });
 
-/** R3: how long the desk waits for one column user's Google busy time. */
-const GOOGLE_TIMEOUT_MS = 3_000;
 /** R11: at most this many customers come back. */
 const MAX_CUSTOMERS = 8;
 /** R11: attendee rows scanned for the distinct customers (bookings per business are few, phase 1). */
@@ -89,6 +93,8 @@ export type DeskBooking = {
   cancelled: DeskCancelled | null;
   /** Flowko U29e: E6, R12 — the stored cancellation reason, on cancelled rows only (else null). */
   cancelReason: string | null;
+  /** Flowko U41: the customer booked it on the page; stays when the visit is moved. */
+  online: boolean;
 };
 export type DeskAction = {
   kind: FlowkoBookingActionKind;
@@ -103,7 +109,12 @@ export type DeskAction = {
  * action written before U29e → "customer", else "desk"); `at` = that action's time; no CANCELLED action (a legacy
  * row) → "desk" with `at` null.
  */
-export type DeskCancelled = { by: "customer" | "desk"; at: string | null };
+export type DeskCancelled = {
+  by: "customer" | "desk";
+  at: string | null;
+  /** Flowko U41: „Pozna odpoved“: the customer cancelled after the owner's deadline. Not there otherwise. */
+  late?: true;
+};
 /** Flowko U28: the only action details a desk read returns (whatever else a writer stored stays on the server). */
 export type DeskActionDetails = {
   fromStart?: string;
@@ -149,7 +160,7 @@ export type DeskService = {
   workerMemberIds: number[];
   /**
    * Flowko U29e: E8, R16 — euro cents, null = no price; shown on the desk while booking only (every desk role books).
-   * Never on a DeskBooking row, the booking, a mail or a customer page.
+   * Never on a DeskBooking row, the booking or a mail. Flowko U41: the booking page reads it itself (onlinePage.ts).
    */
   priceCents: number | null;
 };
@@ -220,28 +231,6 @@ export function organizerOf(
   };
 }
 
-/**
- * R3: one user's Google busy time for the whole range, never longer than 3 s. A failure (googleBusyFor's
- * whole-range `unavailable` block, a rejection or the timeout) is unavailable with no Google block at all.
- */
-async function googleWithTimeout(
-  googleBusy: typeof googleBusyFor,
-  userId: number,
-  range: Interval
-): Promise<GoogleBusy> {
-  const unavailable: GoogleBusy = { busy: [], unavailable: true };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<GoogleBusy>((resolve) => {
-    timer = setTimeout(() => resolve(unavailable), GOOGLE_TIMEOUT_MS);
-  });
-  try {
-    const result = await Promise.race([googleBusy(userId, range).catch(() => unavailable), timeout]);
-    return result.unavailable ? unavailable : { busy: result.busy, unavailable: false };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 type BookingRow = {
   id: number;
   status: BookingStatus;
@@ -252,6 +241,7 @@ type BookingRow = {
   eventTypeId: number | null;
   createdAt: Date;
   cancellationReason: string | null; // Flowko U29e: E6
+  flowkoOnlineVisit: { id: number } | null; // Flowko U41
   attendees: Array<{ name: string; email: string; phoneNumber: string | null; noShow: boolean | null }>;
   flowkoBookingSteps: Array<{
     index: number;
@@ -317,7 +307,11 @@ function cancelledOf(booking: BookingRow): DeskCancelled | null {
   if (booking.status !== BookingStatus.CANCELLED) return null;
   const cancel = latestCancel(booking);
   if (!cancel) return { by: "desk", at: null };
-  return { by: byCustomer(cancel) ? "customer" : "desk", at: cancel.createdAt.toISOString() };
+  return {
+    by: byCustomer(cancel) ? "customer" : "desk",
+    at: cancel.createdAt.toISOString(),
+    ...(detailsRecord(cancel.details)?.late === true && { late: true }), // Flowko U41
+  };
 }
 
 /**
@@ -422,6 +416,7 @@ function toDeskBooking(
     // Flowko U29e: E6, R9/R12
     cancelled: cancelledOf(booking),
     cancelReason: deskCancelReason(booking), // Flowko U29i: P2
+    online: booking.flowkoOnlineVisit !== null, // Flowko U41
   };
 }
 
@@ -497,6 +492,7 @@ async function buildView(
             eventTypeId: true,
             createdAt: true,
             cancellationReason: true, // Flowko U29e: E6
+            flowkoOnlineVisit: { select: { id: true } }, // Flowko U41
             attendees: {
               select: { name: true, email: true, phoneNumber: true, noShow: true },
               orderBy: { id: "asc" },

@@ -91,6 +91,11 @@ describe("next.config headers(): framing protection (U13-08)", () => {
     "/apps/installed/calendar",
     "/flowko-test",
     "/flowko-test/ogled",
+    // Flowko U41: the booking page of a team, in both spellings a browser may send
+    "/salon-lina",
+    "/salon-lina/",
+    "/salon-lina/odpoved",
+    "/salon-lina/zasebnost",
     "/booking/abc",
     "/reschedule/abc",
     // Flowko (U8f): the organizer's confirm page and the link it comes from carry the token in the URL

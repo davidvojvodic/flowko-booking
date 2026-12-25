@@ -15,11 +15,8 @@
 // sendMailAfterCommit("cancel_notice") (its dynamic import and try/catch: nothing reaches /api/cancel's answer).
 // Flowko U30: create, cancel, customer cancel and move end with runGoogleSync (the worker's Google step events);
 // a move's fit leaves the booking's own busy steps out of Google busy (they are its own events).
-import {
-  type Interval,
-  placeSteps,
-  totalMinutes,
-} from "@calcom/lib/flowkoSalon";
+import { isLateCancel } from "@calcom/lib/flowkoBusiness/onlineCancel"; // Flowko U41
+import { type Interval, placeSteps, totalMinutes } from "@calcom/lib/flowkoSalon";
 import { IdempotencyKeyService } from "@calcom/lib/idempotencyKey/idempotencyKeyService";
 import type { Prisma } from "@calcom/prisma/client";
 import {
@@ -50,6 +47,7 @@ import { readMovable, stepsFromCopy, withoutOwnGoogle } from "./bookingDay"; // 
 import { type FlowkoDb, withFlowkoTx } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { type BusinessBookingRef, businessBookingById, businessBookingByUid } from "./mirror";
+import { keptGoogleBusyFor } from "./onlineGoogle"; // Flowko U41
 
 type Tx = Prisma.TransactionClient;
 
@@ -67,6 +65,10 @@ export type CancelBookingInput = ActorRef & {
   handoverToMemberId?: number | null;
 };
 export type CustomerCancelInput = { uid: string; reason?: string | null; sessionUserId: number | null };
+export type CustomerCancelDeps = Pick<WriterDeps, "sendMails" | "syncGoogle"> & {
+  /** Flowko U41: takes the mails and Google of the customer's cancel, so that her answer does not wait for them. */
+  later?: (task: () => Promise<void>) => void;
+};
 export type MoveBookingInput = ActorRef & { bookingId: number; start: Date; confirmOverride: boolean };
 
 /** Optional, trimmed, empty = none; longer than 500 characters is bad_booking. */
@@ -88,7 +90,8 @@ async function requireBusinessBooking(db: FlowkoDb, bookingId: number): Promise<
 type CancelActor = { actorMemberId: number | null; actorName: string; userId: number | null };
 /** Flowko U29e: E6 — what the CANCELLED action's details record (none for an ordinary staff cancel). */
 // Flowko U29i: P1 — a staff cancel's typed text rides in `details.reason` (never on the booking).
-type CancelDetails = { by: "customer" } | { handoverToMemberId?: number; reason?: string };
+// Flowko U41: `late` = the customer cancelled after the owner's deadline, as it was at that moment.
+type CancelDetails = { by: "customer"; late?: true } | { handoverToMemberId?: number; reason?: string };
 
 /**
  * Flowko U29e: R10 — the hand-over marker is accepted only from an OWNER or STAFF session (the desk's mayReenter
@@ -132,9 +135,7 @@ async function cancelInTx(
   tx: Tx,
   ref: BusinessBookingRef,
   timeGuard: Prisma.BookingWhereInput,
-  storedReason: string | null, // Flowko U29i: P1 — only the customer branch passes text here; staff pass null
-  actor: CancelActor,
-  details: CancelDetails | null = null // Flowko U29e: E6
+  storedReason: string | null // Flowko U29i: P1 — only the customer branch passes text here; staff pass null
 ): Promise<void> {
   const { count } = await tx.booking.updateMany({
     where: { id: ref.bookingId, status: { in: CANCELLABLE_STATUSES }, ...timeGuard },
@@ -147,6 +148,15 @@ async function cancelInTx(
     },
   });
   if (count !== 1) throw new FlowkoBusinessError("booking_not_active");
+}
+
+/** The CANCELLED action of a cancel that has just been written (cancelInTx). */
+async function logCancel(
+  tx: Tx,
+  ref: BusinessBookingRef,
+  actor: CancelActor,
+  details: CancelDetails | null = null // Flowko U29e: E6
+): Promise<void> {
   await tx.flowkoBookingAction.create({
     data: {
       bookingId: ref.bookingId,
@@ -158,6 +168,23 @@ async function cancelInTx(
       ...(details !== null && { details }), // Flowko U29e: E6 (no key at all for an ordinary staff cancel)
     },
   });
+}
+
+/**
+ * Flowko U41: does this customer cancel after the owner's deadline? It counts only while the booking page is on. Read
+ * after cancelInTx has the row, so a move at the same moment cannot change the start any more.
+ */
+async function isLateNow(tx: Tx, ref: BusinessBookingRef, now: Date): Promise<boolean> {
+  const { onlinePageOn, selfCancelHours } = await tx.flowkoBusiness.findUniqueOrThrow({
+    where: { id: ref.businessId },
+    select: { onlinePageOn: true, selfCancelHours: true },
+  });
+  if (!onlinePageOn) return false;
+  const { startTime } = await tx.booking.findUniqueOrThrow({
+    where: { id: ref.bookingId },
+    select: { startTime: true },
+  });
+  return isLateCancel(startTime.getTime(), now.getTime(), selfCancelHours);
 }
 
 /**
@@ -186,34 +213,40 @@ export async function cancelBusinessBooking(
   const staffDetails: CancelDetails | null =
     reason === null && handover === null ? null : { ...(handover ?? {}), ...(reason !== null && { reason }) };
 
-  await withFlowkoTx(db, (tx) =>
-    cancelInTx(
-      tx,
-      ref,
-      { endTime: { gt: now } },
-      null,
-      { actorMemberId: actor.memberId, actorName: actor.name, userId: actorUserId },
-      staffDetails
-    )
-  );
+  await withFlowkoTx(db, async (tx) => {
+    await cancelInTx(tx, ref, { endTime: { gt: now } }, null);
+    const by: CancelActor = { actorMemberId: actor.memberId, actorName: actor.name, userId: actorUserId };
+    await logCancel(tx, ref, by, staffDetails);
+  });
   if (deps.sendMails !== false) await sendMailAfterCommit("cancelled", ref.bookingId);
   await runGoogleSync(db, deps, ref.bookingId); // Flowko U30
   return { status: "cancelled" };
 }
 
-/** The customer's name as the action log's actor: the booking form's name, else the first attendee's. */
-async function customerName(db: FlowkoDb, bookingId: number): Promise<string> {
+/**
+ * The customer's name as the action log's actor: the booking form's name, else the first attendee's.
+ * Flowko U41: and the worker's user, whose Google answer the booking page forgets.
+ */
+async function customerAndWorker(
+  db: FlowkoDb,
+  bookingId: number
+): Promise<{ name: string; workerUserId: number | null }> {
   const booking = await db.booking.findUnique({
     where: { id: bookingId },
-    select: { responses: true, attendees: { select: { name: true }, orderBy: { id: "asc" }, take: 1 } },
+    select: {
+      userId: true,
+      responses: true,
+      attendees: { select: { name: true }, orderBy: { id: "asc" }, take: 1 },
+    },
   });
+  const workerUserId = booking?.userId ?? null;
   const responses = booking?.responses;
   const name =
     typeof responses === "object" && responses !== null && !Array.isArray(responses)
       ? (responses as Record<string, unknown>).name
       : undefined;
-  if (typeof name === "string" && name.trim() !== "") return name.trim();
-  return booking?.attendees[0]?.name ?? "";
+  if (typeof name === "string" && name.trim() !== "") return { name: name.trim(), workerUserId };
+  return { name: booking?.attendees[0]?.name ?? "", workerUserId };
 }
 
 /**
@@ -227,7 +260,7 @@ export async function cancelBusinessBookingAsCustomer(
   db: FlowkoDb,
   input: CustomerCancelInput,
   now: Date,
-  deps: Pick<WriterDeps, "sendMails" | "syncGoogle"> = {} // Flowko U30: syncGoogle
+  deps: CustomerCancelDeps = {} // Flowko U30: syncGoogle
 ): Promise<{ status: "cancelled" }> {
   const ref = typeof input.uid === "string" ? await businessBookingByUid(db, input.uid) : null;
   if (!ref) throw new FlowkoBusinessError("not_business_booking");
@@ -248,23 +281,31 @@ export async function cancelBusinessBookingAsCustomer(
   }
 
   const reason = cancellationReason(input.reason);
-  const actorName = await customerName(db, ref.bookingId);
-  await withFlowkoTx(db, (tx) =>
-    cancelInTx(
+  const { name: actorName, workerUserId } = await customerAndWorker(db, ref.bookingId);
+  await withFlowkoTx(db, async (tx) => {
+    // Flowko U32d: the link still has to name the booking at the write (a correction may just have renewed the uid).
+    await cancelInTx(tx, ref, { startTime: { gt: now }, uid: ref.uid }, reason);
+    const late = await isLateNow(tx, ref, now); // Flowko U41
+    // Flowko U29e: E6, R9 (`by` survives a member SetNull)
+    await logCancel(
       tx,
       ref,
-      // Flowko U32d: the link still has to name the booking at the write (a correction may just have renewed the uid).
-      { startTime: { gt: now }, uid: ref.uid },
-      reason,
       { actorMemberId: null, actorName, userId: sessionUserId },
-      { by: "customer" } // Flowko U29e: E6, R9 (survives a member SetNull)
-    )
-  );
-  if (deps.sendMails !== false) {
-    await sendMailAfterCommit("cancelled", ref.bookingId);
-    await sendMailAfterCommit("cancel_notice", ref.bookingId); // Flowko U29e: E7, R13 (after Cal's mails)
-  }
-  await runGoogleSync(db, deps, ref.bookingId); // Flowko U30
+      { by: "customer", ...(late && { late }) }
+    );
+  });
+  // Nothing in here rejects: the visit is cancelled whatever the mails and Google do.
+  const tellEverybody = async () => {
+    if (deps.sendMails !== false) {
+      await sendMailAfterCommit("cancelled", ref.bookingId);
+      await sendMailAfterCommit("cancel_notice", ref.bookingId); // Flowko U29e: E7, R13 (after Cal's mails)
+    }
+    await runGoogleSync(db, deps, ref.bookingId); // Flowko U30
+    // Flowko U41: the visit has left Google, so the booking page must not use the answer it kept.
+    if (workerUserId !== null) keptGoogleBusyFor.forget(workerUserId);
+  };
+  if (deps.later) deps.later(tellEverybody);
+  else await tellEverybody();
   return { status: "cancelled" };
 }
 

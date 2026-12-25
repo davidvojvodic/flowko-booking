@@ -29,6 +29,7 @@ const U29A_KEYS = [
   "flowko_settings_address",
   "flowko_settings_email",
   "flowko_settings_email_hint",
+  "flowko_settings_email_hint_online",
   "flowko_settings_call_page",
   "flowko_settings_call_page_hint",
   "flowko_settings_opening_hours",
@@ -167,7 +168,10 @@ const placeholders = (text: string): string[] =>
 
 const formsIn = (keys: Record<string, string>, base: string): string[] =>
   Object.keys(keys)
-    .filter((key) => key.startsWith(`${base}_`) && PLURAL_SUFFIX.test(key) && key.replace(PLURAL_SUFFIX, "") === base)
+    .filter(
+      (key) =>
+        key.startsWith(`${base}_`) && PLURAL_SUFFIX.test(key) && key.replace(PLURAL_SUFFIX, "") === base
+    )
     .map((key) => key.slice(base.length + 1))
     .sort();
 
@@ -199,7 +203,9 @@ describe("U29a settings keys", () => {
     expect(placeholders(slKeys[key])).toEqual(placeholders(enKeys[key]));
   });
 
-  it.each(PLURAL_KEYS)("%s has every plural form (en one/other, sl one/two/few/other) and no base key", (key) => {
+  it.each(
+    PLURAL_KEYS
+  )("%s has every plural form (en one/other, sl one/two/few/other) and no base key", (key) => {
     expect(formsIn(enKeys, key)).toEqual([...EN_FORMS].sort());
     expect(formsIn(slKeys, key)).toEqual([...SL_FORMS].sort());
     expect(enKeys[key]).toBeUndefined();

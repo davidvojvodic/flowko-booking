@@ -32,6 +32,7 @@ vi.mock("./bookingMail", () => {
     sendBusinessBookingCreated: vi.fn(async () => undefined),
     sendBusinessBookingMoved: vi.fn(async () => undefined),
     sendBusinessBookingCancelled: vi.fn(async () => undefined),
+    sendOnlineVisitMails: vi.fn(async () => undefined), // Flowko U41
     get sendBusinessCancelNotice() {
       if (mailModule.loadFails) throw new Error("Flowko test: the mail module did not load");
       return notice;

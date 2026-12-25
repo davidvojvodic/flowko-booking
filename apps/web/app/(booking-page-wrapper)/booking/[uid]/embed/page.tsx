@@ -2,12 +2,14 @@ import { CustomI18nProvider } from "app/CustomI18nProvider";
 import withEmbedSsrAppDir from "app/WithEmbedSSR";
 import type { PageProps as ServerPageProps } from "app/_types";
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation"; // Flowko U41
 
 import { getBrowserLocale } from "@calcom/features/auth/lib/getLocale";
 import { loadTranslations } from "@calcom/i18n/server";
 
 import { getEventTypePageLocale } from "@lib/booking/getBookerPageLocale";
 import { buildLegacyCtx } from "@lib/buildLegacyCtx";
+import { loadVisitPage } from "@lib/flowko/cancelPages"; // Flowko U41
 
 import OldPage from "~/bookings/views/bookings-single-view";
 import {
@@ -25,6 +27,10 @@ export const metadata = {
 const getEmbedData = withEmbedSsrAppDir<ClientPageProps>(getServerSideProps);
 
 const ServerPage = async ({ params, searchParams }: ServerPageProps) => {
+  // Flowko U41: „Vaš termin“ stands on its own page, never inside another website
+  const { uid } = await params;
+  if (await loadVisitPage(uid)) redirect(`/booking/${uid}`);
+
   const context = buildLegacyCtx(await headers(), await cookies(), await params, await searchParams);
   const props = await getEmbedData(context);
 

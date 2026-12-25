@@ -20,7 +20,15 @@ import { FlowkoBusinessRole, FlowkoMemberStatus } from "@calcom/prisma/enums";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addLoginMember, createBusiness, createDeskOnlyWorker } from "./business";
 import type { FlowkoDb } from "./db";
-import { addAbsence, type LoadedBusinessDay, loadBusinessDay, setHolidayOpen, setUsualWeek } from "./roster";
+import {
+  addAbsence,
+  businessDayOf,
+  type LoadedBusinessDay,
+  loadBusinessDay,
+  loadBusinessDays,
+  setHolidayOpen,
+  setUsualWeek,
+} from "./roster";
 
 const db = prismock as unknown as FlowkoDb;
 const NOW = new Date("2026-11-07T12:00:00Z");
@@ -241,6 +249,24 @@ describe("loadBusinessDay: the day through the U24 engine", () => {
       kind: "outside_shift",
       step: 2,
     });
+  });
+});
+
+// Flowko U41: online booking reads up to 91 days at once and makes each day from that read.
+describe("loadBusinessDays: several days read at once", () => {
+  it("makes the same days as reading each on its own, the absence on its own date only", async () => {
+    const days = await loadBusinessDays(db, f.a, "2026-11-16", "2026-11-18");
+    for (const date of ["2026-11-16", "2026-11-17", "2026-11-18"]) {
+      expect(businessDayOf(days, date)).toEqual(await loadBusinessDay(db, f.a, date));
+    }
+    const away = (date: string) => workerOf(businessDayOf(days, date), f.members.cene).timeOff.length;
+    expect([away("2026-11-16"), away("2026-11-17"), away("2026-11-18")]).toEqual([0, 1, 0]);
+  });
+
+  it("refuses a day that was not read", async () => {
+    const days = await loadBusinessDays(db, f.a, "2026-11-16", "2026-11-18");
+    expect(() => businessDayOf(days, "2026-11-15")).toThrow("day was not read");
+    expect(() => businessDayOf(days, "2026-11-19")).toThrow("day was not read");
   });
 });
 

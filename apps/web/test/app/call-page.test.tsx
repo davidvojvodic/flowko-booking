@@ -2,6 +2,8 @@
 // business's name, phone (tel: link) and address; no customer data. This file lives outside apps/web/app on
 // purpose: pagesAndRewritePaths.ts scans the file names there as top-level routes. Real translations
 // (packages/i18n/locales); only the business lookup and the request locale are mocked.
+// Flowko U41: a business that has a booking page (/<business>) is not called here any more, the address leads there;
+// embedded, the call page stays.
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   locale: "sl",
   throwLocale: false,
   businesses: {} as Record<string, { name: string; phone: string | null; address: string | null }>,
+  withOnlinePage: new Set<string>(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -24,15 +27,21 @@ vi.mock("@calcom/features/auth/lib/getLocale", () => ({
 }));
 vi.mock("@lib/flowko/callPage", () => ({
   loadCallPageBusiness: vi.fn(async (slug: string) => mocks.businesses[slug] ?? null),
+  hasOnlinePage: vi.fn(async (slug: string) => mocks.withOnlinePage.has(slug)),
 }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`);
+  },
 }));
 
-async function renderPage(slug: string) {
-  const { default: Page } = await import("app/(booking-page-wrapper)/poklicite/[slug]/page");
+async function renderPage(slug: string, embed = false) {
+  const { default: Page } = embed
+    ? await import("app/(booking-page-wrapper)/poklicite/[slug]/embed/page")
+    : await import("app/(booking-page-wrapper)/poklicite/[slug]/page");
   const element = (await Page({
     params: Promise.resolve({ slug }),
     searchParams: Promise.resolve({}),
@@ -44,6 +53,7 @@ describe("/poklicite/<slug> call page (Flowko U27)", () => {
   beforeEach(() => {
     mocks.locale = "sl";
     mocks.throwLocale = false;
+    mocks.withOnlinePage.clear();
     mocks.businesses = {
       "salon-a": { name: "Salon A", phone: "+386 1 234 56 78", address: "Slovenska cesta 1, Ljubljana" },
       "salon-b": { name: "Salon B", phone: null, address: null },
@@ -131,10 +141,21 @@ describe("/poklicite/<slug> call page (Flowko U27)", () => {
     await expect(renderPage("no-such-business")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("the embed page is the same page", async () => {
+  // Flowko U41: until now the two were one page
+  it("embedded it is the same page for a business without a booking page", async () => {
+    const texts = [(await renderPage("salon-a")).container.innerHTML];
+    cleanup();
+    texts.push((await renderPage("salon-a", true)).container.innerHTML);
+    expect(texts[1]).toBe(texts[0]);
     const main = await import("app/(booking-page-wrapper)/poklicite/[slug]/page");
     const embed = await import("app/(booking-page-wrapper)/poklicite/[slug]/embed/page");
-    expect(embed.default).toBe(main.default);
     expect(embed.generateMetadata).toBe(main.generateMetadata);
+  });
+
+  it("leads to the booking page of a business that has one; embedded the phone page stays (U41)", async () => {
+    mocks.withOnlinePage.add("salon-a");
+    await expect(renderPage("salon-a")).rejects.toThrow("NEXT_REDIRECT /salon-a");
+    await renderPage("salon-a", true);
+    expect(screen.getByTestId("flowko-call-phone").textContent).toBe("+386 1 234 56 78");
   });
 });

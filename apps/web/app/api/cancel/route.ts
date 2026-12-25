@@ -1,6 +1,6 @@
 import { defaultResponderForAppDir } from "app/api/defaultResponderForAppDir";
 import { cookies, headers } from "next/headers";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server"; // Flowko U41: after
 import type { NextRequest } from "next/server";
 
 import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
@@ -17,14 +17,19 @@ import { bookingCancelWithCsrfSchema } from "@calcom/prisma/zod-utils";
 import { validateCsrfToken } from "@calcom/web/lib/validateCsrfToken";
 
 import { buildLegacyRequest } from "@lib/buildLegacyCtx";
+import { readBody } from "@lib/flowko/publicRequest"; // Flowko U41
 
 // Flowko: not exported, because a route file may export only route handlers and route config.
 const SIGNED_IN_CANCEL_RATE_LIMIT = { limit: 60, duration: "60s" } as const;
 
 async function handler(req: NextRequest) {
-  let appDirRequestBody;
+  const text = await readBody(req); // Flowko U41: at most 16 kB
+  if (text === null) {
+    return NextResponse.json({ success: false, message: "The request is too large" }, { status: 413 });
+  }
+  let appDirRequestBody: unknown;
   try {
-    appDirRequestBody = await req.json();
+    appDirRequestBody = JSON.parse(text);
   } catch {
     return NextResponse.json({ success: false, message: "Invalid JSON" }, { status: 400 });
   }
@@ -73,7 +78,8 @@ async function handler(req: NextRequest) {
           reason: bookingData.cancellationReason ?? null,
           sessionUserId: session?.user?.id ?? null,
         },
-        new Date()
+        new Date(),
+        { later: after } // Flowko U41: the mails and Google run after the answer
       );
     } catch (error) {
       if (error instanceof FlowkoBusinessError) {

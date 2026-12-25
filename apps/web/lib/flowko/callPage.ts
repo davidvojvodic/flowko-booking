@@ -2,15 +2,17 @@
 // A column worker of a business (and the hidden mirror event types the business writes on) is booked only by the
 // business itself, so Cal's public pages for them (profile, event type, private link, reschedule) redirect to
 // /poklicite/<business slug>. Flowko U40: the same for the owner of a team (the rule for Cal's screens,
-// calScreensClosedFor), and a visit made on such a page earlier is moved by phone. The redirects stay temporary: the
-// address gets another target when the team has its own booking page. Uses the global client (like calGuards.ts: the
-// Cal call sites have no `db`) and reuses the mirror.ts lookups. Server only.
+// calScreensClosedFor), and a visit made on such a page earlier is moved by phone. The redirects stay temporary.
+// Flowko U41: from there /poklicite/<slug> leads on to the booking page /<slug> when the business has one
+// (hasOnlinePage), so the pages above and their embeds, which stay with the phone, need no rule of their own. Uses the
+// global client (like calGuards.ts: the Cal call sites have no `db`) and reuses the mirror.ts lookups. Server only.
 import {
   calMovingClosedFor,
   calScreensClosedFor,
   mirrorIdsOfUser,
   mirrorOfEventType,
 } from "@calcom/features/flowkoBusiness/mirror";
+import { onlinePageExists } from "@calcom/features/flowkoBusiness/onlinePage"; // Flowko U41
 import { prisma } from "@calcom/prisma";
 
 /** "/poklicite/<slug>", or "/poklicite/<slug>/embed" for the embed variant. */
@@ -60,6 +62,11 @@ export async function callPageForUserSlug(userId: number, slug: string): Promise
 export async function callPageForBookingUid(uid: string): Promise<string | null> {
   const closed = await calMovingClosedFor(prisma, uid);
   return closed ? closed.businessSlug : null;
+}
+
+/** Flowko U41: does /<slug> show the business's booking page (switched off, it shows the phone there)? */
+export async function hasOnlinePage(slug: string): Promise<boolean> {
+  return onlinePageExists(prisma, slug);
 }
 
 /** What the call page shows: name, phone and address of the business. Never any customer data. */

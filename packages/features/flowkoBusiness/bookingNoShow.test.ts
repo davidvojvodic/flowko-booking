@@ -23,6 +23,7 @@ vi.mock("./bookingMail", () => ({
   sendBusinessBookingMoved: vi.fn(async () => undefined),
   sendBusinessBookingCancelled: vi.fn(async () => undefined),
   sendBusinessCancelNotice: vi.fn(async () => undefined), // Flowko U29e: E7 (the senders map reads every export)
+  sendOnlineVisitMails: vi.fn(async () => undefined), // Flowko U41
 }));
 
 const db = prismock as unknown as FlowkoDb;
