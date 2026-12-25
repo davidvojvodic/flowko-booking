@@ -178,8 +178,16 @@ describe("BusinessProfileView: the form shows business.settings", () => {
     expect(screen.queryByTestId("flowko-settings-call-page")).toBeNull();
     expect(screen.queryByText("Stran za stranke")).toBeNull();
     expect(screen.getByTestId("flowko-settings-time-zone")).toBeInTheDocument();
-    // new visits are announced at the business e-mail too
-    expect(screen.getByText(/ko stranka prek spleta rezervira ali odpove termin\./)).toBeInTheDocument();
+    // new and (U42) moved visits are announced at the business e-mail too
+    expect(
+      screen.getByText(/ko stranka prek spleta rezervira, prestavi ali odpove termin\./)
+    ).toBeInTheDocument();
+  });
+
+  it("while the booking page is off, the note at the business e-mail names cancellations only (U42)", () => {
+    render(<BusinessProfileView />);
+    expect(screen.getByText(/Nanj prejmete tudi obvestilo, ko stranka odpove termin\./)).toBeInTheDocument();
+    expect(screen.queryByText(/prestavi ali odpove/)).toBeNull();
   });
 
   it("an empty address or e-mail shows as an empty field", () => {

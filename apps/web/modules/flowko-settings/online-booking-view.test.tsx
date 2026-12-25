@@ -175,9 +175,9 @@ describe("OnlineBookingView (U41)", () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it("the deadline for cancelling: 2, 12, 24 or 48 hours, what it does, and it is saved with the rest", async () => {
+  it("the deadline for cancelling and moving (U42): 2, 12, 24 or 48 hours, what it does to each, saved with the rest", async () => {
     render(<OnlineBookingView />);
-    const deadline = screen.getByRole("combobox", { name: "Rok za odpoved" });
+    const deadline = screen.getByRole("combobox", { name: "Rok za odpoved in prestavitev" });
     expect(deadline).toHaveValue("24");
     expect(
       within(deadline)
@@ -185,7 +185,7 @@ describe("OnlineBookingView (U41)", () => {
         .map((option) => option.textContent)
     ).toEqual(["2 uri pred terminom", "12 ur pred terminom", "24 ur pred terminom", "48 ur pred terminom"]);
     expect(deadline).toHaveAccessibleDescription(
-      "Po tem roku lahko stranka termin še vedno odpove, vi pa vidite oznako „Pozna odpoved“."
+      "Po tem roku stranka termina ne more več sama prestaviti. Še vedno ga lahko odpove, vi pa vidite oznako „Pozna odpoved“."
     );
     expect(deadline).toHaveClass("h-11");
     fireEvent.change(deadline, { target: { value: "2" } });
