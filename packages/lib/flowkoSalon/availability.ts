@@ -81,7 +81,13 @@ function context(day: WorkerDay, rules: DayRules): Context {
   };
 }
 
-function explain(day: WorkerDay, steps: ServiceStep[], start: Ms, rules: DayRules, ctx: Context): FitProblem[] {
+function explain(
+  day: WorkerDay,
+  steps: ServiceStep[],
+  start: Ms,
+  rules: DayRules,
+  ctx: Context
+): FitProblem[] {
   const problems: FitProblem[] = [];
   const whole: Interval = { start, end: start + totalMinutes(steps) * MINUTE_MS };
   if (!contains(rules.opening, whole)) problems.push({ kind: "outside_opening" });
@@ -133,4 +139,28 @@ export function freeStarts(day: WorkerDay, steps: ServiceStep[], rules: DayRules
   const ctx = context(day, rules);
   // ctx.candidates keeps candidateStarts' ascending insertion order.
   return Array.from(ctx.candidates).filter((s) => explain(day, steps, s, rules, ctx).length === 0);
+}
+
+/** Flowko U41: a worker's day for customers; `onCalendar` = the booking is a visit on the business's calendar. */
+export type OnlineWorkerDay = Omit<WorkerDay, "bookings"> & {
+  bookings: Array<ExistingBooking & { onCalendar: boolean }>;
+};
+/** Flowko U41: `bookable` = from the shortest notice to the end of the furthest day (onlineWindow). */
+export type OnlineRules = Pick<DayRules, "opening" | "slotStepMinutes" | "day"> & { bookable: Interval };
+
+/**
+ * Flowko U41: the free starts a customer may book online. Of the calendar's own free starts only those on the
+ * business's grid and those where a visit on the calendar ends or its waiting time begins. Any other start off the
+ * grid comes from a private Google event, an absence or a shift and is offered to staff only. The list and the save
+ * both ask this one function. Throws like freeStarts.
+ */
+export function onlineStarts(day: OnlineWorkerDay, steps: ServiceStep[], rules: OnlineRules): Ms[] {
+  const offered = new Set<Ms>(gridStarts(rules.day, rules.slotStepMinutes));
+  for (const booking of day.bookings) {
+    if (!booking.onCalendar) continue;
+    for (const busy of bookingBusy(booking)) offered.add(busy.end);
+  }
+  return freeStarts(day, steps, { ...rules, minimumNoticeMinutes: 0, now: rules.bookable.start }).filter(
+    (s) => offered.has(s) && s < rules.bookable.end
+  );
 }

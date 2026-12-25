@@ -19,6 +19,7 @@ import {
   subtract, // Flowko U32a
 } from "@calcom/lib/flowkoSalon";
 import logger from "@calcom/lib/logger";
+import type { Prisma } from "@calcom/prisma/client"; // Flowko U41
 import { BookingStatus } from "@calcom/prisma/enums";
 import { requireBookingAccess, requireBusinessAccess } from "./access";
 import type { FlowkoDb } from "./db";
@@ -80,6 +81,21 @@ export function withoutOwnGoogle(google: GoogleBusy, rows: StepCopyRow[]): Googl
   return { busy: subtract(google.busy, own), unavailable: false };
 }
 
+/** Flowko U41: W3 as a query, shared by one worker's day and a whole team's range. */
+const holdingIn = (range: Interval) => ({
+  status: { in: HOLDING_STATUSES },
+  startTime: { lt: new Date(range.end) },
+  endTime: { gt: new Date(range.start) },
+});
+const bookingTimes = {
+  startTime: true,
+  endTime: true,
+  flowkoBookingSteps: {
+    select: { index: true, kind: true, startTime: true, endTime: true },
+    orderBy: { index: "asc" },
+  },
+} satisfies Prisma.BookingSelect;
+
 /**
  * W3: the user's ACCEPTED, PENDING and AWAITING_HOST bookings that overlap `day` (startTime < day.end and
  * endTime > day.start), with their step copies ordered by index; `exceptBookingId` leaves one booking out (a
@@ -94,24 +110,51 @@ export async function loadWorkerBookings(
   const rows = await db.booking.findMany({
     where: {
       userId,
-      status: { in: HOLDING_STATUSES },
-      startTime: { lt: new Date(day.end) },
-      endTime: { gt: new Date(day.start) },
+      ...holdingIn(day),
       ...(exceptBookingId !== undefined && { id: { not: exceptBookingId } }),
     },
-    select: {
-      startTime: true,
-      endTime: true,
-      flowkoBookingSteps: {
-        select: { index: true, kind: true, startTime: true, endTime: true },
-        orderBy: { index: "asc" },
-      },
-    },
+    select: bookingTimes,
     orderBy: { startTime: "asc" },
   });
   return rows.map((row) =>
     toExistingBooking({ startTime: row.startTime, endTime: row.endTime, steps: row.flowkoBookingSteps })
   );
+}
+
+/** Flowko U41: a booking as online booking needs it; see OnlineWorkerDay. */
+export type TeamBooking = ExistingBooking & { onCalendar: boolean };
+
+/**
+ * Flowko U41: the same bookings as loadWorkerBookings for several workers of the business and any stretch of time,
+ * read at once. `onCalendar`: a visit on this business's calendar; the worker's other bookings (Cal's own) hold
+ * their time all the same, staff see them without details.
+ */
+export async function loadTeamBookings(
+  db: FlowkoDb,
+  businessId: number,
+  userIds: number[],
+  range: Interval
+): Promise<Map<number, TeamBooking[]>> {
+  const byUser = new Map(userIds.map((userId): [number, TeamBooking[]] => [userId, []]));
+  if (userIds.length === 0) return byUser;
+  const mirrors = await db.flowkoWorkerMirror.findMany({
+    where: { businessId },
+    select: { eventTypeId: true },
+  });
+  const calendar = new Set(mirrors.map((m) => m.eventTypeId));
+  const rows = await db.booking.findMany({
+    where: { userId: { in: userIds }, ...holdingIn(range) },
+    select: { ...bookingTimes, userId: true, eventTypeId: true },
+    orderBy: { startTime: "asc" },
+  });
+  for (const row of rows) {
+    if (row.userId === null) continue;
+    byUser.get(row.userId)?.push({
+      ...toExistingBooking({ startTime: row.startTime, endTime: row.endTime, steps: row.flowkoBookingSteps }),
+      onCalendar: row.eventTypeId !== null && calendar.has(row.eventTypeId),
+    });
+  }
+  return byUser;
 }
 
 export type GoogleBusy = { busy: Interval[]; unavailable: boolean };
@@ -168,6 +211,32 @@ export async function googleBusyFor(
   }
 }
 
+/** R3: how long a read waits for one user's Google busy time. */
+const GOOGLE_TIMEOUT_MS = 3_000;
+
+/**
+ * R3: one user's Google busy time for the whole range, never longer than 3 s. A failure (googleBusyFor's
+ * whole-range `unavailable` block, a rejection or the timeout) is unavailable with no Google block at all.
+ * Flowko U41: moved here from desk.ts; the public free times wait as long as the desk does.
+ */
+export async function googleWithTimeout(
+  googleBusy: (userId: number, range: Interval) => Promise<GoogleBusy>,
+  userId: number,
+  range: Interval
+): Promise<GoogleBusy> {
+  const unavailable: GoogleBusy = { busy: [], unavailable: true };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<GoogleBusy>((resolve) => {
+    timer = setTimeout(() => resolve(unavailable), GOOGLE_TIMEOUT_MS);
+  });
+  try {
+    const result = await Promise.race([googleBusy(userId, range).catch(() => unavailable), timeout]);
+    return result.unavailable ? unavailable : { busy: result.busy, unavailable: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Flowko U28: roundDownToGrid moved to @calcom/lib/flowkoSalon (client-safe, shared with the desk); re-exported here.
 export { roundDownToGrid };
 
@@ -184,19 +253,26 @@ function distinctIdsOrFail(serviceIds: number[]): void {
   }
 }
 
-/** The business's services in input order; an unknown id or another business's id is bad_booking. */
+/**
+ * The business's services in input order; an unknown id or another business's id is bad_booking. Flowko U41: "list" =
+ * in the order of the business's own list instead.
+ */
 async function readServices(
   db: FlowkoDb,
   businessId: number,
-  serviceIds: number[]
+  serviceIds: number[],
+  order: "input" | "list" = "input"
 ): Promise<ServiceForBooking[]> {
   distinctIdsOrFail(serviceIds);
   const rows = await db.flowkoService.findMany({
     where: { id: { in: serviceIds }, businessId },
     select: { id: true, name: true, steps: true },
+    orderBy: [{ position: "asc" }, { id: "asc" }],
   });
+  if (rows.length !== serviceIds.length) throw new FlowkoBusinessError("bad_booking");
   const byId = new Map(rows.map((row) => [row.id, row]));
-  return serviceIds.map((id) => {
+  const ordered = order === "list" ? rows.map((row) => row.id) : serviceIds;
+  return ordered.map((id) => {
     const row = byId.get(id);
     if (!row) throw new FlowkoBusinessError("bad_booking");
     const steps = serviceStepsSchema.safeParse(row.steps);
@@ -234,6 +310,20 @@ export async function loadServicesForWorker(
   if ((counts.get(memberId) ?? 0) !== serviceIds.length)
     throw new FlowkoBusinessError("service_not_assigned");
   return services;
+}
+
+/**
+ * Flowko U41: a visit booked online: its services in the order of the business's own list, whatever order the customer
+ * tapped them in, and the members who perform all of them.
+ */
+export async function loadOnlineVisit(
+  db: FlowkoDb,
+  businessId: number,
+  serviceIds: number[]
+): Promise<{ services: ServiceForBooking[]; performs: (memberId: number) => boolean }> {
+  const services = await readServices(db, businessId, serviceIds, "list");
+  const counts = await assignedServiceCounts(db, serviceIds);
+  return { services, performs: (memberId) => counts.get(memberId) === services.length };
 }
 
 /** The visit's steps back to back in input order; every step carries its service's id as serviceRef. */
@@ -295,7 +385,14 @@ async function readMoving(db: FlowkoDb, actorUserId: number, bookingId: number, 
   const ref = await businessBookingById(db, bookingId);
   if (!ref || ref.businessId !== access.businessId) throw new FlowkoBusinessError("bad_booking");
   const { fromStart, rows } = await readMovable(db, bookingId, now);
-  return { access, steps: stepsFromCopy(rows), rows, bookingId, memberId: ref.memberId, start: fromStart.getTime() };
+  return {
+    access,
+    steps: stepsFromCopy(rows),
+    rows,
+    bookingId,
+    memberId: ref.memberId,
+    start: fromStart.getTime(),
+  };
 }
 
 /** The visit asked for by its services, and how many of them each worker performs. */
@@ -306,7 +403,11 @@ async function readVisit(db: FlowkoDb, actorUserId: number, serviceIds: number[]
     db,
     services.map((s) => s.id)
   );
-  return { access, steps: combinedSteps(services), performs: (id: number) => counts.get(id) === services.length };
+  return {
+    access,
+    steps: combinedSteps(services),
+    performs: (id: number) => counts.get(id) === services.length,
+  };
 }
 
 /**
