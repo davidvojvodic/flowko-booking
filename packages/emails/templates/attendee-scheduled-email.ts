@@ -9,6 +9,7 @@ import renderEmail from "../src/renderEmail";
 import BaseEmail from "./_base-email";
 // Flowko U27: the sender name of attendee mails; Flowko U29a: + the business Reply-To (S6)
 import { attendeeFromName, flowkoReplyToHeader } from "../lib/flowkoSender";
+import { flowkoOnlineNote } from "../lib/flowkoOnlineNote"; // Flowko U41
 
 export default class AttendeeScheduledEmail extends BaseEmail {
   calEvent: CalendarEvent;
@@ -86,6 +87,8 @@ ${this.t(subtitle)}
 
 ${this.t("when")}: ${this.getFormattedDate()}
 ${getRichDescription(this.calEvent, this.t, false, { bookingCancelled: this.flowkoBookingCancelled })}
+
+${flowkoOnlineNote(this.calEvent, this.t) ?? ""}
 `.trim();
   }
 
