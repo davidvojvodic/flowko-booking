@@ -23,7 +23,8 @@ export class EventRepository {
     );
     // Flowko U27: a worker mirror is no public event; every public page treats it as not found (or redirects first).
     // Flowko U40: nor is any other event type that is booked only through the business.
-    if (event && (await calBookingClosedFor(prisma, { id: event.id, userId: event.owner?.id ?? null }))) return null;
+    if (event && (await calBookingClosedFor(prisma, { id: event.id, userId: event.owner?.id ?? null })))
+      return null;
     return event;
   }
 }

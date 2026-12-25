@@ -30,7 +30,11 @@ const PEOPLE = [
 const MISSING = 987654;
 
 const { dateString: day } = getDate({ dateIncrement: 1 });
-const window = { startTime: `${day}T00:00:00.000Z`, endTime: `${day}T23:59:59.999Z`, timeZone: Timezones["+0:00"] };
+const window = {
+  startTime: `${day}T00:00:00.000Z`,
+  endTime: `${day}T23:59:59.999Z`,
+  timeZone: Timezones["+0:00"],
+};
 
 // An anonymous public booker: no session, only a request
 const anonymous = () => createCallerFactory(slotsRouter)({ prisma: prismock, req: { cookies: {} } } as never);
@@ -48,7 +52,11 @@ async function answer(request: Promise<unknown>) {
   try {
     return await request;
   } catch (error) {
-    const { code, message, cause } = error as { code: string; message: string; cause?: { statusCode?: number } };
+    const { code, message, cause } = error as {
+      code: string;
+      message: string;
+      cause?: { statusCode?: number };
+    };
     return { code, message, status: cause?.statusCode };
   }
 }

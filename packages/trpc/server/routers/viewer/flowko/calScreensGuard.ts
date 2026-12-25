@@ -1,10 +1,10 @@
 // Flowko U27: Cal's own write routes for event types, schedules, out-of-office and holidays are refused for a WORKER
 // or STAFF member of a business (D2): the business owner configures the business, and a salon worker's Cal is only
 // the bookings list. Flowko U40: and for the owner of a team, whose settings are the salon's own (one rule for the
-// screens and these routes, calScreensClosedFor). A worker mirror (hidden event type + its empty schedule) is refused for EVERYONE, the owner
-// included: editing the schedule would give the mirror live slots, and deleting the schedule cascades the mirror row
-// and leaves an orphan hidden event type with live slots. The message is a code only, never an id or a slug.
-// Uses the global client (the Cal handlers have no `db`). Server only.
+// screens and these routes, calScreensClosedFor). A worker mirror (hidden event type + its empty schedule) is refused
+// for EVERYONE, the owner included: editing the schedule would give the mirror live slots, and deleting the schedule
+// cascades the mirror row and leaves an orphan hidden event type with live slots. The message is a code only, never an
+// id or a slug. Uses the global client (the Cal handlers have no `db`). Server only.
 import {
   calScreensClosedFor,
   mirrorOfEventType,

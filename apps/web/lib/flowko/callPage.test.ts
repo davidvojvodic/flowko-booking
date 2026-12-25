@@ -367,7 +367,9 @@ describe("/[user]/[type]", () => {
     expect(await typeServerSideProps(ctx({ user: username, type: f.olgaOrdinary.slug }))).toEqual(dest);
     expect(await typeServerSideProps(ctx({ user: username, type: f.olgaMirror.slug }))).toEqual(dest);
     const moving = { rescheduleUid: f.oldVisit.uid };
-    expect(await typeServerSideProps(ctx({ user: username, type: f.olgaOrdinary.slug }, moving))).toEqual(dest);
+    expect(await typeServerSideProps(ctx({ user: username, type: f.olgaOrdinary.slug }, moving))).toEqual(
+      dest
+    );
     expect(mocks.getPublicEvent).not.toHaveBeenCalled();
   });
 

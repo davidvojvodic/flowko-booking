@@ -344,7 +344,10 @@ export async function calBookingClosedFor(
  * and a visit made on the Cal page of a person whose Cal screens are closed now. The event type's owner counts, for a
  * visit without an event type its organizer. Such a visit stays and can be cancelled; it is entered again to move it.
  */
-export async function calMovingClosedFor(db: FlowkoDb, uid: string): Promise<{ businessSlug: string } | null> {
+export async function calMovingClosedFor(
+  db: FlowkoDb,
+  uid: string
+): Promise<{ businessSlug: string } | null> {
   const booking = await db.booking.findUnique({
     where: { uid },
     select: { userId: true, eventTypeId: true, eventType: { select: { userId: true } } },

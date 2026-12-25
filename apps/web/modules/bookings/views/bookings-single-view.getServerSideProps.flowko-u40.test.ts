@@ -54,7 +54,10 @@ async function makeVisit(userId: number, over: { disableRescheduling?: boolean; 
 
 /** What the page offers the customer, who has no login. */
 async function offered(uid: string) {
-  const result = await getServerSideProps({ query: { uid }, req: {} } as unknown as GetServerSidePropsContext);
+  const result = await getServerSideProps({
+    query: { uid },
+    req: {},
+  } as unknown as GetServerSidePropsContext);
   if (!("props" in result)) throw new Error("no page");
   const { eventType, bookingInfo } = result.props;
   return {

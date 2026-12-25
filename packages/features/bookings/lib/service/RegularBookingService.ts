@@ -63,11 +63,7 @@ import { previousTimeReleased } from "@calcom/lib/flowkoPreviousTimeReleased";
 import { groupHostsByGroupId } from "@calcom/lib/bookings/hostGroupUtils";
 import { shouldIgnoreContactOwner } from "@calcom/lib/bookings/routing/utils";
 import { getVideoCallUrlFromCalEvent } from "@calcom/lib/CalEventParser";
-import {
-  DEFAULT_GROUP_ID,
-  ENABLE_ASYNC_TASKER,
-  IS_SEATS_AND_RECURRING_ENABLED,
-} from "@calcom/lib/constants";
+import { DEFAULT_GROUP_ID, ENABLE_ASYNC_TASKER, IS_SEATS_AND_RECURRING_ENABLED } from "@calcom/lib/constants";
 import { ErrorCode } from "@calcom/lib/errorCodes";
 import { ErrorWithCode } from "@calcom/lib/errors";
 import { extractBaseEmail } from "@calcom/lib/extract-base-email";
@@ -1427,8 +1423,7 @@ async function handler(
   // default app, a blank location value (getLocationValueForDB turns " " into Cal Video), an explicit one
   // (the booker can send "integrations:daily" on any event type). An event type without a usable location
   // is an owner misconfiguration, not a reason to fail the booking or, with no Daily keys, to lose its emails.
-  const isCalVideoUnavailable =
-    resolvedBookingLocation === DailyLocationType && !(await isCalVideoEnabled());
+  const isCalVideoUnavailable = resolvedBookingLocation === DailyLocationType && !(await isCalVideoEnabled());
   // Flowko: the same for every other app the admin switched off (App.enabled = false): the organizer's default
   // app, or an app location the event type still holds from before, books no location instead of running it.
   // Both the type and the value booking uses are checked: an offered location's own value (an in-person
