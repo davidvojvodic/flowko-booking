@@ -47,6 +47,7 @@ import { readMovable, stepsFromCopy, withoutOwnGoogle } from "./bookingDay"; // 
 import { type FlowkoDb, withFlowkoTx } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { type BusinessBookingRef, businessBookingById, businessBookingByUid } from "./mirror";
+import { keptGoogleBusyFor } from "./onlineGoogle"; // Flowko U41
 
 type Tx = Prisma.TransactionClient;
 
@@ -64,6 +65,10 @@ export type CancelBookingInput = ActorRef & {
   handoverToMemberId?: number | null;
 };
 export type CustomerCancelInput = { uid: string; reason?: string | null; sessionUserId: number | null };
+export type CustomerCancelDeps = Pick<WriterDeps, "sendMails" | "syncGoogle"> & {
+  /** Flowko U41: takes the mails and Google of the customer's cancel, so that her answer does not wait for them. */
+  later?: (task: () => Promise<void>) => void;
+};
 export type MoveBookingInput = ActorRef & { bookingId: number; start: Date; confirmOverride: boolean };
 
 /** Optional, trimmed, empty = none; longer than 500 characters is bad_booking. */
@@ -218,19 +223,30 @@ export async function cancelBusinessBooking(
   return { status: "cancelled" };
 }
 
-/** The customer's name as the action log's actor: the booking form's name, else the first attendee's. */
-async function customerName(db: FlowkoDb, bookingId: number): Promise<string> {
+/**
+ * The customer's name as the action log's actor: the booking form's name, else the first attendee's.
+ * Flowko U41: and the worker's user, whose Google answer the booking page forgets.
+ */
+async function customerAndWorker(
+  db: FlowkoDb,
+  bookingId: number
+): Promise<{ name: string; workerUserId: number | null }> {
   const booking = await db.booking.findUnique({
     where: { id: bookingId },
-    select: { responses: true, attendees: { select: { name: true }, orderBy: { id: "asc" }, take: 1 } },
+    select: {
+      userId: true,
+      responses: true,
+      attendees: { select: { name: true }, orderBy: { id: "asc" }, take: 1 },
+    },
   });
+  const workerUserId = booking?.userId ?? null;
   const responses = booking?.responses;
   const name =
     typeof responses === "object" && responses !== null && !Array.isArray(responses)
       ? (responses as Record<string, unknown>).name
       : undefined;
-  if (typeof name === "string" && name.trim() !== "") return name.trim();
-  return booking?.attendees[0]?.name ?? "";
+  if (typeof name === "string" && name.trim() !== "") return { name: name.trim(), workerUserId };
+  return { name: booking?.attendees[0]?.name ?? "", workerUserId };
 }
 
 /**
@@ -244,7 +260,7 @@ export async function cancelBusinessBookingAsCustomer(
   db: FlowkoDb,
   input: CustomerCancelInput,
   now: Date,
-  deps: Pick<WriterDeps, "sendMails" | "syncGoogle"> = {} // Flowko U30: syncGoogle
+  deps: CustomerCancelDeps = {} // Flowko U30: syncGoogle
 ): Promise<{ status: "cancelled" }> {
   const ref = typeof input.uid === "string" ? await businessBookingByUid(db, input.uid) : null;
   if (!ref) throw new FlowkoBusinessError("not_business_booking");
@@ -265,7 +281,7 @@ export async function cancelBusinessBookingAsCustomer(
   }
 
   const reason = cancellationReason(input.reason);
-  const actorName = await customerName(db, ref.bookingId);
+  const { name: actorName, workerUserId } = await customerAndWorker(db, ref.bookingId);
   await withFlowkoTx(db, async (tx) => {
     // Flowko U32d: the link still has to name the booking at the write (a correction may just have renewed the uid).
     await cancelInTx(tx, ref, { startTime: { gt: now }, uid: ref.uid }, reason);
@@ -278,11 +294,18 @@ export async function cancelBusinessBookingAsCustomer(
       { by: "customer", ...(late && { late }) }
     );
   });
-  if (deps.sendMails !== false) {
-    await sendMailAfterCommit("cancelled", ref.bookingId);
-    await sendMailAfterCommit("cancel_notice", ref.bookingId); // Flowko U29e: E7, R13 (after Cal's mails)
-  }
-  await runGoogleSync(db, deps, ref.bookingId); // Flowko U30
+  // Nothing in here rejects: the visit is cancelled whatever the mails and Google do.
+  const tellEverybody = async () => {
+    if (deps.sendMails !== false) {
+      await sendMailAfterCommit("cancelled", ref.bookingId);
+      await sendMailAfterCommit("cancel_notice", ref.bookingId); // Flowko U29e: E7, R13 (after Cal's mails)
+    }
+    await runGoogleSync(db, deps, ref.bookingId); // Flowko U30
+    // Flowko U41: the visit has left Google, so the booking page must not use the answer it kept.
+    if (workerUserId !== null) keptGoogleBusyFor.forget(workerUserId);
+  };
+  if (deps.later) deps.later(tellEverybody);
+  else await tellEverybody();
   return { status: "cancelled" };
 }
 

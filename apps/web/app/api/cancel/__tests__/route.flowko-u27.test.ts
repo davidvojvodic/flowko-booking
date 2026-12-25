@@ -23,7 +23,9 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
   cookies: vi.fn().mockResolvedValue({ getAll: () => [] }),
 }));
+const after = vi.hoisted(() => vi.fn());
 vi.mock("next/server", () => ({
+  after, // Flowko U41
   NextResponse: {
     json: vi.fn((body: unknown, init?: { status?: number }) => ({ status: init?.status ?? 200, body })),
   },
@@ -116,7 +118,8 @@ describe("POST /api/cancel diverts business bookings (Flowko U27 W8)", () => {
     expect(mockCustomerCancel).toHaveBeenCalledWith(
       expect.anything(),
       { uid: BUSINESS_UID, reason: null, sessionUserId: null },
-      expect.any(Date)
+      expect.any(Date),
+      expect.anything() // Flowko U41: what runs after the answer, proven below
     );
     expect(mockHandleCancelBooking).not.toHaveBeenCalled();
     expect(response.status).toBe(200);
@@ -165,5 +168,31 @@ describe("POST /api/cancel diverts business bookings (Flowko U27 W8)", () => {
       expect.objectContaining({ bookingData: expect.objectContaining({ uid: "ordinary-uid" }), userId: 7 })
     );
     expect(response.status).toBe(200);
+  });
+
+  // Flowko U41
+  it("the customer has her answer before the mails and Google run", async () => {
+    const mailsAndGoogle = vi.fn(async () => undefined);
+    mockCustomerCancel.mockImplementation(async (_db, _input, _now, deps) => {
+      deps?.later?.(mailsAndGoogle);
+      return { status: "cancelled" };
+    });
+    expect((await cancel(BUSINESS_UID)).status).toBe(200);
+    expect(mailsAndGoogle).not.toHaveBeenCalled();
+    expect(after).toHaveBeenCalledExactlyOnceWith(mailsAndGoogle);
+  });
+
+  it("takes at most 16 kB, which leaves room for a long reason, and reads nothing more", async () => {
+    const empty = JSON.stringify({ uid: BUSINESS_UID, csrfToken: "a".repeat(64), cancellationReason: "" });
+    const room = 16 * 1024 - empty.length;
+    expect((await cancel(BUSINESS_UID, { cancellationReason: "x".repeat(room) })).status).toBe(200);
+    expect(mockCustomerCancel.mock.calls[0][1].reason).toHaveLength(room);
+
+    vi.clearAllMocks();
+    const response = await cancel(BUSINESS_UID, { cancellationReason: "x".repeat(room + 1) });
+    expect(response).toEqual({ status: 413, body: { success: false, message: "The request is too large" } });
+    for (const later of [mockCsrf, mockRateLimit, mockBusinessBookingByUid]) {
+      expect(later).not.toHaveBeenCalled();
+    }
   });
 });

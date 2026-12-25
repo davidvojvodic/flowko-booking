@@ -10,6 +10,8 @@ const KEEP_MS = 60_000;
 export const MAX_KEPT_ANSWERS = 200;
 
 export type AskGoogle = (userId: number, range: Interval) => Promise<GoogleBusy>;
+/** `forget` drops what is kept about one person: their calendar has just changed. */
+export type KeptGoogle = AskGoogle & { forget: (userId: number) => void };
 type Kept = { range: Interval; until: number; answer: Promise<GoogleBusy> };
 
 /**
@@ -17,7 +19,7 @@ type Kept = { range: Interval; until: number; answer: Promise<GoogleBusy> };
  * share one question, and an answer that comes after a read stopped waiting still serves the next one. A failure is
  * not kept.
  */
-export function keepingGoogle(ask: AskGoogle): AskGoogle {
+export function keepingGoogle(ask: AskGoogle): KeptGoogle {
   // Oldest question first: an entry is always deleted before it is set again.
   const kept = new Map<number, Kept>();
 
@@ -28,7 +30,7 @@ export function keepingGoogle(ask: AskGoogle): AskGoogle {
     }
   };
 
-  return (userId, range) => {
+  const answerFor: AskGoogle = (userId, range) => {
     const now = Date.now();
     const known = kept.get(userId);
     if (known && known.until > now && known.range.start <= range.start && known.range.end >= range.end) {
@@ -46,7 +48,8 @@ export function keepingGoogle(ask: AskGoogle): AskGoogle {
     }, forget);
     return entry.answer;
   };
+  return Object.assign(answerFor, { forget: (userId: number) => void kept.delete(userId) });
 }
 
 /** Google busy time with one memory for the whole server process. */
-export const keptGoogleBusyFor: AskGoogle = keepingGoogle((userId, range) => googleBusyFor(userId, range));
+export const keptGoogleBusyFor: KeptGoogle = keepingGoogle((userId, range) => googleBusyFor(userId, range));

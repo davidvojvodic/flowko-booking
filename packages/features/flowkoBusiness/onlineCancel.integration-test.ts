@@ -11,6 +11,8 @@ import { sendBusinessBookingCancelled, sendBusinessCancelNotice } from "./bookin
 import { createBusinessBooking } from "./bookingWriter";
 import { addLoginMember, createBusiness } from "./business";
 import { type DeskCancelled, getDeskDay } from "./desk";
+import { getOnlineDay } from "./onlineTimes";
+import { setUsualWeek } from "./roster";
 import { saveService } from "./services";
 
 const transport = vi.hoisted(() => ({ sent: [] as Array<Record<string, unknown>> }));
@@ -23,6 +25,16 @@ vi.mock("nodemailer", () => ({
   }),
 }));
 
+/** Google answers nothing busy here and counts how often the booking page asked. */
+const google = vi.hoisted(() => ({ asked: 0 }));
+vi.mock("./bookingDay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./bookingDay")>()),
+  googleBusyFor: async () => {
+    google.asked += 1;
+    return { busy: [], unavailable: false };
+  },
+}));
+
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const TZ = "Europe/Ljubljana";
 const at = (date: string, time: string) => new Date(wallClockToMs(date, time, TZ));
@@ -30,6 +42,7 @@ const at = (date: string, time: string) => new Date(wallClockToMs(date, time, TZ
 const DAY = "2027-01-15";
 const quiet = { sendMails: false, syncGoogle: async () => undefined };
 const HOURS = [{ from: "08:00", to: "20:00" }];
+const WEEK = { mon: HOURS, tue: HOURS, wed: HOURS, thu: HOURS, fri: HOURS, sat: [], sun: [] };
 let seq = 0;
 
 async function realUser(name: string): Promise<{ id: number; email: string }> {
@@ -104,9 +117,14 @@ beforeEach(async () => {
     templateId: null,
     phone: "040 000 123",
     address: "Lipova ulica 8, Celje",
-    openingHours: { mon: HOURS, tue: HOURS, wed: HOURS, thu: HOURS, fri: HOURS, sat: [], sun: [] },
+    openingHours: WEEK,
   }));
   anaMemberId = (await addLoginMember(prisma, businessId, ana, FlowkoBusinessRole.WORKER)).memberId;
+  await setUsualWeek(prisma, olga, {
+    memberId: anaMemberId,
+    usualWeek: WEEK,
+    confirmOutsideOpening: false,
+  });
   cut = (
     await saveService(prisma, olga, {
       name: "Striženje",
@@ -181,6 +199,49 @@ describe("late or in time (U41)", () => {
     expect(
       await prisma.flowkoBookingAction.count({ where: { bookingId: twice.bookingId, action: "CANCELLED" } })
     ).toBe(1);
+  });
+});
+
+describe("the time is free at once (U41)", () => {
+  const freeAt = async (time: string) => {
+    const day = await getOnlineDay(
+      prisma,
+      {
+        businessId,
+        memberIds: [anaMemberId],
+        serviceIds: [cut],
+        limits: { noticeMinutes: 120, horizonDays: 60 },
+        date: DAY,
+      },
+      at("2027-01-14", "08:00")
+    );
+    return day.people[0].starts.includes(at(DAY, time).toISOString());
+  };
+
+  it("on the booking page too, which asks Google again instead of using the answer it kept", async () => {
+    const { uid } = await visit("13:00");
+    google.asked = 0;
+    expect(await freeAt("13:00")).toBe(false);
+    expect(await freeAt("14:00")).toBe(true);
+    expect(google.asked).toBe(1);
+    await byLink(uid, at("2027-01-14", "08:00"));
+    expect(await freeAt("13:00")).toBe(true);
+    expect(google.asked).toBe(2);
+  });
+
+  it("the customer's answer does not wait for the mails and Google; the visit is cancelled by then", async () => {
+    const { bookingId, uid } = await visit("13:00");
+    const syncGoogle = vi.fn(async () => undefined);
+    const tasks: Array<() => Promise<void>> = [];
+    await cancelBusinessBookingAsCustomer(prisma, { uid, sessionUserId: null }, at(DAY, "08:00"), {
+      sendMails: false,
+      syncGoogle,
+      later: (task) => tasks.push(task),
+    });
+    expect(await onTheCalendar(bookingId)).toMatchObject({ by: "customer", late: true });
+    expect(syncGoogle).not.toHaveBeenCalled();
+    for (const task of tasks) await task();
+    expect(syncGoogle).toHaveBeenCalledExactlyOnceWith(bookingId);
   });
 });
 
