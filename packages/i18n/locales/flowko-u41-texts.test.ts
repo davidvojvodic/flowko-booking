@@ -102,6 +102,8 @@ const SL: Record<string, string> = {
   flowko_online_settings_copied: "Kopirano",
   flowko_online_settings_off_note:
     "Na strani je zdaj samo vaša telefonska številka. Že rezervirani termini ostanejo v koledarju.",
+  flowko_online_settings_email: "E-pošta ob novi spletni rezervaciji",
+  flowko_online_settings_email_to: "Prejmete jo na {{email}}.",
   flowko_online_settings_services: "Storitve na spletu",
   flowko_online_settings_services_note: "Pri izklopljenih storitvah piše, naj stranka pokliče.",
   flowko_online_settings_workers: "Delavci na spletu",

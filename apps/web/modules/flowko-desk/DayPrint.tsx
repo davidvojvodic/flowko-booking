@@ -3,6 +3,7 @@
 // directly under <body> (a portal): in print everything else on the page is hidden, open sheets and menus included.
 // A list that fits on one page is never split, and every list names the date, so loose pages stay clear.
 // The sheet has its own plain CSS, so the app's dark theme and grid never reach the paper. No e-mail addresses.
+// Flowko U41: nor is „Spletno“ on it: who booked a visit changes nothing for the person who works from the list.
 import dayjs from "@calcom/dayjs";
 import type { DeskView } from "@calcom/features/flowkoBusiness/desk";
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk";

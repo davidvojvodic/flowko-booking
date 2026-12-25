@@ -25,6 +25,7 @@ import { Button } from "@calcom/ui/components/button";
 import { Switch } from "@calcom/ui/components/form";
 import { SkeletonText } from "@calcom/ui/components/skeleton";
 import { showToast } from "@calcom/ui/components/toast";
+import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { refreshAfterSave } from "@calcom/web/lib/flowko/refreshAfterSave";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -43,6 +44,7 @@ type FormValues = {
   on: boolean;
   services: { id: number; open: boolean }[];
   workers: { memberId: number; online: boolean }[];
+  visitEmail: boolean;
   privacyNotice: PrivacyNoticeValues;
   noticeMinutes: number;
   horizonDays: number;
@@ -191,6 +193,7 @@ const toFormValues = (settings: OnlineSettingsView): FormValues => ({
   on: settings.on,
   services: settings.services.map(({ id, open }) => ({ id, open })),
   workers: settings.workers.map(({ memberId, online }) => ({ memberId, online })),
+  visitEmail: settings.visitEmail,
   privacyNotice: toPrivacyNoticeValues(settings.privacyNotice),
   noticeMinutes: settings.noticeMinutes,
   horizonDays: settings.horizonDays,
@@ -339,6 +342,19 @@ function OnlineBookingForm(props: {
             value: hours,
             text: t("flowko_online_settings_notice_option", { count: hours }),
           }))}
+        />
+      </div>
+
+      <div className={`${SECTION} border-t`}>
+        <SwitchRow
+          control={form.control}
+          name="visitEmail"
+          label={t("flowko_online_settings_email")}
+          detail={
+            settings.visitEmailTo === null
+              ? undefined
+              : t("flowko_online_settings_email_to", { email: settings.visitEmailTo, ...RAW })
+          }
         />
       </div>
 

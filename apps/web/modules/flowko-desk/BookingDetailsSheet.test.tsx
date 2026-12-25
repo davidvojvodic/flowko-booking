@@ -142,6 +142,34 @@ describe("historyLines (U28 history)", () => {
     expect(corrected(null)).toEqual([]);
   });
 
+  // Flowko U41: who made it, in the words of the board; a move by staff keeps its own line.
+  it("a visit booked on the page says „Rezervirano prek spleta“ with the day and time, and no name", () => {
+    const actions: DeskBooking["actions"] = [
+      {
+        kind: "CREATED",
+        actorName: "Katja Bizjak",
+        at: "2026-12-25T19:14:00.000Z",
+        details: null,
+        byCustomer: true,
+      },
+      {
+        kind: "RESCHEDULED",
+        actorName: "Rok",
+        at: "2026-12-26T08:00:00.000Z",
+        details: { fromStart: "2027-01-15T12:00:00.000Z", toStart: "2027-01-15T13:00:00.000Z" },
+        byCustomer: false,
+      },
+    ];
+    expect(historyLines(actions, TZ, t, true)).toEqual([
+      "Rezervirano prek spleta · 25. 12. 2026 20:14",
+      "Prestavljeno: Rok · 13:00 → 14:00 · 26. 12. 2026 09:00",
+    ]);
+    renderDetails({ ...barvanje, online: true, actions });
+    expect(screen.getAllByTestId("desk-history-line")[0].textContent).toBe(
+      "Rezervirano prek spleta · 25. 12. 2026 20:14"
+    );
+  });
+
   it("skips actions it has no line for", () => {
     expect(
       historyLines(

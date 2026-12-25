@@ -71,6 +71,19 @@ describe("WeekGrid (U28)", () => {
     expect(screen.queryByText("Olga")).toBeNull();
   });
 
+  // Flowko U41
+  it("a visit booked on the page is marked in the week too", () => {
+    const view = weekViewOf(ANA);
+    view.days[2].bookings = view.days[2].bookings.map((b) => ({
+      ...b,
+      end: iso("12:00", view.days[2].date),
+      online: true,
+    }));
+    renderWeek(view);
+    expect(screen.getByTestId("desk-booking-201").textContent).toContain("Spletno");
+    expect(screen.getByTestId("desk-booking-101").textContent).not.toContain("Spletno");
+  });
+
   it("draws the busy segment and the see-through processing segment of a booking", () => {
     renderWeek();
     const block = screen.getByTestId("desk-booking-101");

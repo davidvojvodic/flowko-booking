@@ -9,9 +9,9 @@ import { receiptTimes } from "@calcom/lib/flowkoBusiness/receiptTimes";
 import { todayIn } from "@calcom/lib/flowkoBusiness/roster";
 import { fullVisitDate, visitDate } from "@calcom/lib/flowkoBusiness/visitDate";
 import logger from "@calcom/lib/logger";
-import { noticeAddress } from "./bookingMail";
 import type { FormCancel } from "./cancelByForm";
 import type { FlowkoDb } from "./db";
+import { salonMailAddress } from "./salonMail";
 
 const log = logger.getSubLogger({ prefix: ["flowko-cancel-form-mail"] });
 
@@ -42,11 +42,12 @@ export async function sendFormCancelNotFound(db: FlowkoDb, cancel: FormCancel): 
     })
   );
   await logged("salon", businessId, async () => {
-    const address = await noticeAddress(businessId, business.email);
-    if (!address) return "no_recipient";
+    const salon = await salonMailAddress(db, { id: businessId, email: business.email });
+    if (!salon) return "no_recipient";
     const date = todayIn(timeZone, start);
     return sendFlowkoCancelCheckEmail({
-      ...address,
+      to: salon.address,
+      ownerFallback: salon.ownerFallback,
       name: cancel.name,
       email: cancel.email,
       visit: visitDate(date, "sl"),

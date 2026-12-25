@@ -7,28 +7,33 @@
 // never undoes a booking. Server only.
 // Flowko U29e: E7, R13 — `sendBusinessCancelNotice`, the business's own notice on a customer cancel (one more
 // mail after Cal's cancelled mails; reached only through bookingWriter's sendMailAfterCommit("cancel_notice")).
+// Flowko U41: `sendOnlineVisitMails`, the mails of a visit a customer booked on the page.
 import {
   sendCancelledEmailsAndSMS,
   sendFlowkoCancelNoticeEmail, // Flowko U29e: E7
+  sendFlowkoOnlineNoticeEmail, // Flowko U41
   sendRescheduledEmailsAndSMS,
   sendScheduledEmailsAndSMS,
 } from "@calcom/emails/email-manager";
 import type { BookerTitleSource } from "@calcom/emails/lib/getBookerEventTitle";
 import type { FlowkoCancelNoticeMail } from "@calcom/emails/templates/flowko-cancel-notice-email"; // Flowko U29e
+import type { FlowkoOnlineNoticeMail } from "@calcom/emails/templates/flowko-online-notice-email"; // Flowko U41
 import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
 import { CalendarEventBuilder } from "@calcom/features/CalendarEventBuilder";
 import { WEBAPP_URL } from "@calcom/lib/constants"; // Flowko U29e: E7
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk"; // Flowko U29e: E7
 import { slInviteDate } from "@calcom/lib/flowkoBusiness/invites"; // Flowko U29e: E7
+import { printPhone } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U41
 import { todayIn } from "@calcom/lib/flowkoBusiness/roster"; // Flowko U29e: E7
 import { fullVisitDate, visitDate } from "@calcom/lib/flowkoBusiness/visitDate"; // Flowko U41
 import isSmsCalEmail from "@calcom/lib/isSmsCalEmail"; // Flowko U29e: E7
 import logger from "@calcom/lib/logger";
 import prisma from "@calcom/prisma";
-import { BookingStatus, FlowkoBookingActionKind, FlowkoBusinessRole } from "@calcom/prisma/enums"; // Flowko U29e: E7
+import { BookingStatus, FlowkoBookingActionKind } from "@calcom/prisma/enums"; // Flowko U29e: E7
 import { EventTypeMetaDataSchema } from "@calcom/prisma/zod-utils";
 import type { CalendarEvent } from "@calcom/types/Calendar";
 import { z } from "zod";
+import { salonMailAddress } from "./salonMail"; // Flowko U41
 
 const log = logger.getSubLogger({ prefix: ["flowko-business-booking-mail"] });
 
@@ -72,21 +77,103 @@ async function sendLogged(kind: MailKind, bookingId: number, send: () => Promise
   }
 }
 
-/** Flowko U41: the hours in the confirmation of a visit booked on the page; none for one made by staff. */
-async function onlineCancelHours(bookingId: number): Promise<Pick<CalendarEvent, "flowkoOnlineCancelHours">> {
-  const online = await prisma.flowkoOnlineVisit.findUnique({
-    where: { bookingId },
-    select: { business: { select: { selfCancelHours: true } } },
-  });
-  return online ? { flowkoOnlineCancelHours: online.business.selfCancelHours } : {};
-}
-
 /** The customer's and the worker's „booked“ mails. */
 export function sendBusinessBookingCreated(bookingId: number): Promise<void> {
   return sendLogged("created", bookingId, async () => {
     const { evt, metadata, titleSource } = await businessEvent(bookingId);
-    const confirmed = { ...evt, ...(await onlineCancelHours(bookingId)) };
-    await sendScheduledEmailsAndSMS(confirmed, undefined, false, false, metadata, titleSource);
+    await sendScheduledEmailsAndSMS(evt, undefined, false, false, metadata, titleSource);
+  });
+}
+
+/** Flowko U41: what a visit booked on the page says in its mails; throws for one made by staff. */
+function readOnlineVisit(bookingId: number) {
+  return prisma.flowkoOnlineVisit.findUniqueOrThrow({
+    where: { bookingId },
+    select: {
+      business: {
+        select: { id: true, email: true, timeZone: true, selfCancelHours: true, onlineVisitEmail: true },
+      },
+      booking: {
+        select: {
+          startTime: true,
+          endTime: true,
+          attendees: {
+            select: { name: true, email: true, phoneNumber: true },
+            orderBy: { id: "asc" },
+            take: 1,
+          },
+          flowkoBookingSteps: { select: { serviceName: true }, orderBy: { index: "asc" } },
+          eventType: {
+            select: { flowkoWorkerMirror: { select: { member: { select: { displayName: true } } } } },
+          },
+        },
+      },
+    },
+  });
+}
+type OnlineVisit = Awaited<ReturnType<typeof readOnlineVisit>>;
+
+/** Flowko U41: logged like the cancel notice: the booking id and the outcome or the error's class, never an address. */
+const onlineNoticeNotSent = (bookingId: number, why: { outcome: string } | { error: string }) =>
+  log.warn("flowko_online_notice_not_sent", { bookingId, ...why });
+const classOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
+
+/** Flowko U41: the salon's notice; null = the owner switched it off, or it cannot go out (logged). */
+async function onlineNotice(bookingId: number, visit: OnlineVisit): Promise<FlowkoOnlineNoticeMail | null> {
+  const { business, booking } = visit;
+  if (!business.onlineVisitEmail) return null;
+  try {
+    const salon = await salonMailAddress(prisma, business);
+    const [customer] = booking.attendees;
+    const worker = booking.eventType?.flowkoWorkerMirror?.member;
+    if (!salon || !customer || !worker) {
+      onlineNoticeNotSent(bookingId, { outcome: "no_recipient" });
+      return null;
+    }
+    const date = todayIn(business.timeZone, booking.startTime);
+    return {
+      to: salon.address,
+      replyTo: customer.email,
+      customerName: customer.name,
+      customerPhone: printPhone(customer.phoneNumber ?? ""),
+      serviceNames: Array.from(new Set(booking.flowkoBookingSteps.map((step) => step.serviceName))),
+      workerName: worker.displayName,
+      day: visitDate(date, "sl"),
+      date: fullVisitDate(date, "sl"),
+      start: formatHm(booking.startTime.getTime(), business.timeZone),
+      end: formatHm(booking.endTime.getTime(), business.timeZone),
+    };
+  } catch (error) {
+    onlineNoticeNotSent(bookingId, { error: classOf(error) });
+    return null;
+  }
+}
+
+async function sendOnlineNotice(bookingId: number, notice: FlowkoOnlineNoticeMail): Promise<void> {
+  try {
+    const outcome = await sendFlowkoOnlineNoticeEmail(notice, "sl");
+    if (outcome !== "sent") onlineNoticeNotSent(bookingId, { outcome });
+  } catch (error) {
+    onlineNoticeNotSent(bookingId, { error: classOf(error) });
+  }
+}
+
+/**
+ * Flowko U41: the mails of a visit booked on the page: the customer's confirmation with the salon's hours, the salon's
+ * notice, and the worker's „booked“ mail as for every visit. One mail per address: where the salon's notice goes to the
+ * worker's own address, it is the only one there. A notice that fails takes nothing from the other two.
+ */
+export function sendOnlineVisitMails(bookingId: number): Promise<void> {
+  return sendLogged("created", bookingId, async () => {
+    const visit = await readOnlineVisit(bookingId);
+    const { evt, metadata, titleSource } = await businessEvent(bookingId);
+    const notice = await onlineNotice(bookingId, visit);
+    const confirmed = { ...evt, flowkoOnlineCancelHours: visit.business.selfCancelHours };
+    const oneAddress = notice?.to.toLowerCase() === evt.organizer.email.toLowerCase();
+    await Promise.all([
+      sendScheduledEmailsAndSMS(confirmed, undefined, oneAddress, false, metadata, titleSource),
+      notice && sendOnlineNotice(bookingId, notice),
+    ]);
   });
 }
 
@@ -165,19 +252,6 @@ export function sendBusinessCancelReceiptAgain(
   });
 }
 
-/** Where the business gets its notices: its own e-mail, else the OWNER's login e-mail; null = neither. */
-export async function noticeAddress(
-  businessId: number,
-  businessEmail: string | null
-): Promise<{ to: string; ownerFallback: boolean } | null> {
-  if (businessEmail) return { to: businessEmail, ownerFallback: false };
-  const owner = await prisma.flowkoBusinessMember.findFirst({
-    where: { businessId, role: FlowkoBusinessRole.OWNER },
-    select: { user: { select: { email: true } } },
-  });
-  return owner?.user?.email ? { to: owner.user.email, ownerFallback: true } : null;
-}
-
 /** Flowko U29e: E7 — what the notice mail is built from (the template's own type). */
 export type CancelNoticeArgs = FlowkoCancelNoticeMail;
 
@@ -188,8 +262,7 @@ type NoNotice = "not_business_booking" | "not_cancelled" | "no_recipient";
  * Flowko U29e: E7, R13 — the notice's content, read from the committed booking: the customer (first attendee; the
  * phone when stored; Reply-To only for a real address), the distinct service names in step order, the worker's
  * current Flowko name, the business-local date and times, the stored reason and the desk day link. To = the
- * business e-mail, else the OWNER's login e-mail read through the member relation (the excludeLockedUsers
- * extension never hides it; an OWNER is always a login user).
+ * business's own address (salonMail.ts).
  */
 async function cancelNoticeArgs(bookingId: number): Promise<CancelNoticeArgs | NoNotice> {
   const booking = await prisma.booking.findUnique({
@@ -216,15 +289,15 @@ async function cancelNoticeArgs(bookingId: number): Promise<CancelNoticeArgs | N
   if (!mirror) return "not_business_booking";
   if (booking.status !== BookingStatus.CANCELLED) return "not_cancelled";
 
-  const address = await noticeAddress(mirror.businessId, mirror.business.email);
-  if (!address) return "no_recipient";
+  const salon = await salonMailAddress(prisma, { id: mirror.businessId, email: mirror.business.email });
+  if (!salon) return "no_recipient";
 
   const { timeZone } = mirror.business;
   const attendee = booking.attendees[0];
   const cancel = await customerCancel(bookingId); // Flowko U41
   const date = todayIn(timeZone, booking.startTime);
   return {
-    ...address,
+    to: salon.address,
     replyTo: attendee && !isSmsCalEmail(attendee.email) ? attendee.email : null,
     customerName: attendee?.name ?? "",
     customerPhone: attendee?.phoneNumber || null,
@@ -235,6 +308,7 @@ async function cancelNoticeArgs(bookingId: number): Promise<CancelNoticeArgs | N
     end: formatHm(booking.endTime.getTime(), timeZone),
     reason: booking.cancellationReason || null,
     dayUrl: `${WEBAPP_URL}/koledar?view=day&date=${date}`,
+    ownerFallback: salon.ownerFallback,
     // Flowko U41: „Pozna odpoved“
     ...(cancel?.late && {
       late: {

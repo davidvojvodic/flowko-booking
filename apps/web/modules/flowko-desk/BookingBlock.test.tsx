@@ -1,11 +1,12 @@
 // Flowko U28: one booking block. A colouring is drawn from its steps; the processing gap is see-through to taps.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 import type { BookingTone } from "@calcom/lib/flowkoBusiness/desk";
 
 import { BookingBlock } from "./BookingBlock";
-import { TZ, at, barvanje, booking, localeT } from "./desk.fixture";
+import { ANA, TZ, at, barvanje, booking, iso, localeT } from "./desk.fixture";
 
 vi.mock("@calcom/lib/hooks/useLocale", () => ({ useLocale: () => ({ t: localeT("sl") }) }));
 
@@ -331,5 +332,47 @@ describe("BookingBlock tones (U29f F2)", () => {
     ]) {
       expect(t).not.toContain(brand);
     }
+  });
+});
+
+// Flowko U41: what a customer booked on the page is marked; the word needs a fourth line.
+describe("BookingBlock: booked online (U41)", () => {
+  const visit = (end: string, over: Partial<DeskBooking> = {}) =>
+    booking({ bookingId: 501, memberId: ANA, start: iso("11:00"), end: iso(end), online: true, ...over });
+  const block = () => screen.getByTestId("desk-booking-501");
+  const globe = () => block().querySelector('use[href="#globe"]');
+
+  it("a globe and „Spletno“ stand under the services", () => {
+    renderBlock(visit("11:45"));
+    expect(globe()).not.toBeNull();
+    expect(within(block()).getByText("Spletno")).toBeInTheDocument();
+    expect(block().textContent).toBe("11:00–11:45StrankaMoško striženjeSpletno");
+  });
+
+  it.each(["11:10", "11:30"])("a short visit (until %s) has only the globe, beside the time", (end) => {
+    renderBlock(visit(end));
+    expect(block().textContent).not.toContain("Spletno");
+    expect(globe()?.closest("span")?.textContent).toBe(`11:00–${end}`);
+  });
+
+  it.each(["11:30", "11:45"])("a screen reader hears the word on every visit (until %s)", (end) => {
+    renderBlock(visit(end));
+    expect(screen.getByRole("button")).toHaveAccessibleName(
+      `11:00–${end} · Stranka · Moško striženje · Spletno`
+    );
+  });
+
+  it("with waiting time the mark stands once, on the part with the name", () => {
+    renderBlock({ ...barvanje, online: true });
+    expect(screen.getByTestId("desk-booking-101").querySelectorAll('use[href="#globe"]')).toHaveLength(1);
+    for (const part of screen.getAllByRole("button")) {
+      expect(part).toHaveAccessibleName("09:00–10:40 · Marija Novak · Barvanje · Spletno");
+    }
+  });
+
+  it("a visit made by staff has no mark", () => {
+    renderBlock(visit("11:45", { online: false }));
+    expect(globe()).toBeNull();
+    expect(screen.getByRole("button")).toHaveAccessibleName("11:00–11:45 · Stranka · Moško striženje");
   });
 });

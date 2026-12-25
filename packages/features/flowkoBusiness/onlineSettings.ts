@@ -17,6 +17,7 @@ import { mayManageBusiness, requireBusinessAccess } from "./access";
 import { type FlowkoDb, withFlowkoTx } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { bookedByTheBusiness, bookedByTheBusinessSelect } from "./mirror";
+import { salonMailAddress } from "./salonMail";
 
 export type OnlineSettingsService = {
   id: number;
@@ -34,6 +35,9 @@ export type OnlineSettingsView = {
   services: OnlineSettingsService[];
   /** The ACTIVE owner and workers, with and without a login. */
   workers: OnlineSettingsWorker[];
+  /** The mail to the salon for a new online visit, and the address it goes to (null = nobody can get it). */
+  visitEmail: boolean;
+  visitEmailTo: string | null;
   privacyNotice: PrivacyNotice | null;
   noticeMinutes: number;
   horizonDays: number;
@@ -48,6 +52,7 @@ export type UpdateOnlineSettingsInput = {
   /** The rows of the form; a service or worker that is not listed stays as it is. */
   services: { id: number; open: boolean }[];
   workers: { memberId: number; online: boolean }[];
+  visitEmail: boolean;
   /** null = none; a link and a text are never kept beside each other. */
   privacyNotice: PrivacyNotice | null;
   /** One of ONLINE_NOTICE_MINUTES and one of ONLINE_HORIZON_DAYS; the next question for free times uses them. */
@@ -67,6 +72,8 @@ const businessSelect = {
   id: true,
   slug: true,
   phone: true,
+  email: true,
+  onlineVisitEmail: true,
   privacyNoticeUrl: true,
   privacyNoticeText: true,
   onlineNoticeMinutes: true,
@@ -161,6 +168,8 @@ export async function getOnlineSettings(db: FlowkoDb, userId: number): Promise<O
     phone: business.phone?.trim() || null,
     services: services.map(({ workerIds: _workerIds, ...service }) => service),
     workers,
+    visitEmail: business.onlineVisitEmail,
+    visitEmailTo: (await salonMailAddress(db, business))?.address ?? null,
     privacyNotice: noticeFrom(business),
     noticeMinutes: business.onlineNoticeMinutes,
     horizonDays: business.onlineHorizonDays,
@@ -234,6 +243,7 @@ export async function updateOnlineSettings(
       where: { id: businessId },
       data: {
         onlinePageOn: input.on,
+        onlineVisitEmail: input.visitEmail,
         ...notice,
         onlineNoticeMinutes: input.noticeMinutes,
         onlineHorizonDays: input.horizonDays,

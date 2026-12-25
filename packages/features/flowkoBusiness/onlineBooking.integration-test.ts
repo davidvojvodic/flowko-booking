@@ -7,7 +7,8 @@ import { createInMemoryRateLimiter, type InMemoryRateLimiter } from "@calcom/lib
 import prisma from "@calcom/prisma";
 import type { Prisma } from "@calcom/prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { moveBusinessBooking } from "./bookingChange";
+import { cancelBusinessBooking, moveBusinessBooking } from "./bookingChange";
+import { correctBusinessCustomer } from "./bookingCorrect";
 import { loadOnlineVisit } from "./bookingDay";
 import { createBusinessBooking } from "./bookingWriter";
 import { getDeskDay } from "./desk";
@@ -213,6 +214,35 @@ describe("the calendar's read", () => {
       },
       staff,
     ]);
+  });
+});
+
+describe("what reception does with a visit booked on the page", () => {
+  const google = { googleBusy: nothingInGoogle };
+  const quiet = { sendMails: false, syncGoogle: async () => undefined };
+  const day = async () =>
+    (await getDeskDay(prisma, salon.ownerUserId, { date: THU }, NOW, google)).days[0].bookings;
+
+  it("stays marked when the customer's details are corrected", async () => {
+    const { bookingId } = await save(form());
+    const customer = { name: "Marija Novak Kos", phone: "040 111 222", email: "marija.kos@example.com" };
+    await correctBusinessCustomer(prisma, salon.ownerUserId, { bookingId: bookingId ?? 0, customer }, quiet);
+    const [visit] = await day();
+    expect(visit).toMatchObject({ online: true, customer: { name: "Marija Novak Kos" } });
+  });
+
+  it("handed to another worker it is a new visit made by staff, without the mark", async () => {
+    const { bookingId } = await save(form());
+    const handed = await byStaff(bor, "09:00");
+    expect(handed.status).toBe("created");
+    await cancelBusinessBooking(
+      prisma,
+      salon.ownerUserId,
+      { bookingId: bookingId ?? 0, reason: null, handoverToMemberId: bor.memberId },
+      NOW,
+      quiet
+    );
+    expect(await day()).toMatchObject([{ memberId: bor.memberId, online: false, cancelled: null }]);
   });
 });
 

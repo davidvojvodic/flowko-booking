@@ -129,8 +129,11 @@ export function isServiceForeignKeyRace(error: unknown): boolean {
   return JSON.stringify(error.meta ?? {}).includes(STEP_SERVICE_FK);
 }
 
-/** Flowko U29e: E7 — "cancel_notice" = the business's own notice after a customer cancel. */
-export type BusinessMailKind = "created" | "moved" | "cancelled" | "cancel_notice";
+/**
+ * Flowko U29e: E7 — "cancel_notice" = the business's own notice after a customer cancel. Flowko U41: "online" = the mails
+ * of a visit booked on the page.
+ */
+export type BusinessMailKind = "created" | "moved" | "cancelled" | "cancel_notice" | "online";
 
 /**
  * Cal's mails of a committed business booking. Loading the mail module and sending both sit inside one
@@ -145,6 +148,7 @@ export async function sendMailAfterCommit(kind: BusinessMailKind, bookingId: num
       moved: mail.sendBusinessBookingMoved,
       cancelled: mail.sendBusinessBookingCancelled,
       cancel_notice: mail.sendBusinessCancelNotice, // Flowko U29e: E7
+      online: mail.sendOnlineVisitMails, // Flowko U41
     };
     await senders[kind](bookingId);
   } catch (error) {
