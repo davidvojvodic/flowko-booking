@@ -13,6 +13,7 @@ import { addDeskWorker } from "@calcom/features/flowkoBusiness/workers";
 import prisma from "@calcom/prisma";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createCallerFactory } from "../../../trpc";
+import { publicViewerRouter } from "../../publicViewer/_router";
 import { bookingsRouter } from "../bookings/_router";
 import { slotsRouter } from "../slots/_router";
 
@@ -51,6 +52,14 @@ const freeTimes = async () => {
   return Object.values(byId.slots).flat().length;
 };
 
+/** What a visitor may read about the event type. */
+const publicData = () =>
+  createCallerFactory(publicViewerRouter)({ prisma, req: { cookies: {} } } as never).event({
+    username: `olga-${RUN}`,
+    eventSlug: SLUG,
+    org: null,
+  });
+
 /** What the public booking form sends; `rescheduleUid` when the customer moves a visit. */
 async function save(from: string, to: string, rescheduleUid?: string): Promise<{ uid: string }> {
   const bookingData = {
@@ -63,7 +72,10 @@ async function save(from: string, to: string, rescheduleUid?: string): Promise<{
     rescheduleUid,
     responses: { name: "Ana", email: `ana-${RUN}@example.com`, location: { value: "", optionValue: "" } },
   };
-  const { uid } = await getRegularBookingService().createBooking({ bookingData, bookingMeta: { userId: -1 } });
+  const { uid } = await getRegularBookingService().createBooking({
+    bookingData,
+    bookingMeta: { userId: -1 },
+  });
   return { uid: String(uid) };
 }
 
@@ -144,6 +156,7 @@ beforeAll(async () => {
 describe("the owner's old public page, before, during and after a team (U40)", () => {
   it("alone: the page has free times, saves a visit, moves it, and the owner may ask for a new time", async () => {
     expect(await freeTimes()).toBeGreaterThan(0);
+    expect(await publicData()).toMatchObject({ slug: SLUG, title: "Posvet" });
     const first = await save("08:00", "08:30");
     toStay = (await save("09:00", "09:30", first.uid)).uid;
     expect(await statusOf(first.uid)).toBe("CANCELLED");
@@ -164,6 +177,7 @@ describe("the owner's old public page, before, during and after a team (U40)", (
     const { memberId } = await addDeskWorker(prisma, olga, { displayName: "Cene" });
 
     await expect(freeTimes()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await publicData()).toBeNull();
     await expect(save("12:00", "12:30")).rejects.toMatchObject({ statusCode: 400, message: CODE });
     await expect(save("12:00", "12:30", toStay)).rejects.toMatchObject({ statusCode: 400, message: CODE });
     await expect(askForANewTime(toStay)).rejects.toMatchObject({ code: "FORBIDDEN", message: CODE });
@@ -179,6 +193,7 @@ describe("the owner's old public page, before, during and after a team (U40)", (
 
     await lockMember({ db: prisma, disconnectGoogle: async () => "none" }, olga, memberId, new Date());
     expect(await freeTimes()).toBeGreaterThan(0);
+    expect(await publicData()).toMatchObject({ slug: SLUG });
     const moved = await save("12:00", "12:30", toStay);
     expect(await statusOf(toStay)).toBe("CANCELLED");
     await askForANewTime(moved.uid);
