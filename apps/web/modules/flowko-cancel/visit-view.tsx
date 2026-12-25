@@ -154,7 +154,7 @@ export default function VisitView({ visit, uid }: { visit: VisitPage; uid: strin
             {t("flowko_online_cancel")}
           </button>
           {outcome === "failed" && (
-            <p role="alert" className="text-[#811d1d]">
+            <p role="alert" className="text-error">
               {t("flowko_online_cancel_failed")}
             </p>
           )}

@@ -10,7 +10,7 @@ import { CARD, FOCUS, onlineTheme, PAGE } from "../flowko-online/theme";
 
 export const BUTTON = `border-default bg-default hover:bg-subtle inline-flex min-h-12 items-center justify-center rounded-[10px] border px-5 text-base font-semibold transition-colors duration-150 motion-reduce:transition-none ${FOCUS}`;
 /** The button that cancels. */
-export const CANCEL_BUTTON = `${BUTTON} text-[#811d1d] aria-disabled:cursor-default aria-disabled:opacity-60`;
+export const CANCEL_BUTTON = `${BUTTON} text-error aria-disabled:cursor-default aria-disabled:opacity-60`;
 
 export function SalonPage(props: { salon: OnlineSalon; children: ReactNode }) {
   return (

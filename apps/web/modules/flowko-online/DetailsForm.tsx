@@ -116,8 +116,7 @@ export function DetailsForm(props: {
               className={classNames(
                 // 16 px: a phone zooms in on a field with smaller letters
                 "bg-default text-emphasis min-h-12 w-full scroll-mt-24 rounded-[10px] border px-3 text-base transition-colors duration-150 motion-reduce:transition-none",
-                // the red of the cancel form: border-error is too pale to see
-                problem ? "border-[#811d1d]" : "border-emphasis",
+                problem ? "border-error" : "border-emphasis",
                 FOCUS
               )}
             />

@@ -21,7 +21,17 @@ export const ONLINE_TOKENS: Record<`--cal-${string}`, string> = {
   "--cal-brand-text": "#ffffff",
 };
 
-export const onlineTheme = { ...ONLINE_TOKENS, colorScheme: "light" } as CSSProperties;
+/**
+ * The app's own red and green, which it turns pale for a device in dark mode: unreadable on this white. The border of a
+ * field with a mistake takes the red of its text; the app's is too pale to see.
+ */
+const FIXED_TOKENS = {
+  "--cal-text-error": "#811d1d",
+  "--cal-border-error": "#811d1d",
+  "--cal-text-success": "#285239",
+};
+
+export const onlineTheme = { ...ONLINE_TOKENS, ...FIXED_TOKENS, colorScheme: "light" } as CSSProperties;
 
 /** The focus ring of everything on the page that takes focus. */
 export const FOCUS =

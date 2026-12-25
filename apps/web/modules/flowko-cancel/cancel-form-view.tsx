@@ -89,7 +89,7 @@ function NotSent({ outcome, phone }: { outcome: Outcome; phone: string | null })
     );
   }
   return (
-    <p role="alert" className="text-[#811d1d]">
+    <p role="alert" className="text-error">
       {t(outcome === "past" ? "flowko_online_visit_started" : "flowko_online_cancel_failed")}
     </p>
   );
@@ -159,10 +159,10 @@ export default function CancelFormView({ page, slug }: { page: CancelFormPage; s
                   aria-invalid={problem !== undefined || undefined}
                   aria-describedby={problem && `${id}-${field}-problem`}
                   onChange={() => setProblems((others) => ({ ...others, [field]: undefined }))}
-                  className={`border-default bg-default text-emphasis min-h-12 w-full min-w-0 appearance-none rounded-[10px] border px-3 text-left text-base aria-[invalid=true]:border-[#811d1d] ${FOCUS}`}
+                  className={`border-default bg-default text-emphasis min-h-12 w-full min-w-0 appearance-none rounded-[10px] border px-3 text-left text-base aria-[invalid=true]:border-error ${FOCUS}`}
                 />
                 {problem && (
-                  <p id={`${id}-${field}-problem`} className="text-sm text-[#811d1d]">
+                  <p id={`${id}-${field}-problem`} className="text-sm text-error">
                     {t(problem)}
                   </p>
                 )}
