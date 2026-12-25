@@ -53,9 +53,23 @@ const type = (values: Record<string, string>) => {
 };
 const typed = () => Object.keys(KATJA).map((label) => field(label).value);
 const saves = () => asked.filter(({ path }) => path === "termin").map(({ input }) => input);
-const book = () => tap("Rezerviraj termin");
-/** „Rezerviraj termin“, and the answer leads to another step. */
-const bookAndMove = () => goBack(() => fireEvent.click(button("Rezerviraj termin")));
+/** „Rezerviraj termin“, until the form was sent or a field was marked: the rules for the fields are fetched first. */
+const book = async (name = "Rezerviraj termin") => {
+  const before = saves().length;
+  await tap(name);
+  await waitFor(() =>
+    expect(saves().length > before || document.querySelector("[aria-invalid=true]") !== null).toBe(true)
+  );
+  await act(async () => undefined);
+};
+/** … and the answer leads to another step. */
+const bookAndMove = async (name?: string) => {
+  const arrived = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+  await book(name);
+  await act(async () => {
+    await arrived;
+  });
+};
 const errorOf = (label: string) => {
   const ids = field(label).getAttribute("aria-describedby")?.split(" ") ?? [];
   return ids
@@ -158,7 +172,6 @@ describe("the details (U41)", () => {
       expect(plain(heading())).toBe("Termin je rezerviran");
     } finally {
       vi.doUnmock("./checkDetails");
-      await import("./checkDetails"); // loaded again for the tests after this one
     }
   });
 
@@ -351,10 +364,13 @@ describe("when it cannot be booked (U41)", () => {
     answers.save = () => new Promise(() => undefined);
     await toForm();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await book();
-    await act(async () => vi.advanceTimersByTimeAsync(19_000));
+    await act(async () => {
+      fireEvent.click(button("Rezerviraj termin"));
+      await vi.waitFor(() => expect(saves()).toHaveLength(1)); // moves the clock by a moment
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(18_000));
     expect(screen.queryByRole("alert")).toBeNull();
-    await act(async () => vi.advanceTimersByTimeAsync(1_500));
+    await act(async () => vi.advanceTimersByTimeAsync(2_500));
     vi.useRealTimers();
     expect(screen.getByRole("alert")).toHaveTextContent(FAILED);
     answers.save = () => ok({ code: "failed" });
@@ -476,10 +492,10 @@ describe("the last screens on a phone and in English (U41)", () => {
     await tap(/^Maja/);
     await tap("Tuesday 19 January");
     await tap("13:00");
-    await tap("Book the appointment");
+    await book("Book the appointment");
     expect(errorOf("First and last name")).toBe("Enter your first and last name.");
     type({ "First and last name": "Kate Novak", Phone: "041 123 456", "E-mail": "kate@example.com" });
-    await goBack(() => fireEvent.click(button("Book the appointment")));
+    await bookAndMove("Book the appointment");
     expect(plain(heading())).toBe("The appointment is booked");
     expect(screen.getByText("The confirmation will come to kate@example.com.")).toBeVisible();
     expect(screen.getByText("Tuesday 19 January at 13:00")).toBeVisible();
