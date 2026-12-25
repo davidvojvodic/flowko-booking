@@ -33,6 +33,7 @@ import { BookingStatus, FlowkoBookingActionKind } from "@calcom/prisma/enums"; /
 import { EventTypeMetaDataSchema } from "@calcom/prisma/zod-utils";
 import type { CalendarEvent } from "@calcom/types/Calendar";
 import { z } from "zod";
+import { withMoveOffer } from "./moveOffer"; // Flowko U42
 import { salonMailAddress } from "./salonMail"; // Flowko U41
 
 const log = logger.getSubLogger({ prefix: ["flowko-business-booking-mail"] });
@@ -58,7 +59,7 @@ async function businessEvent(bookingId: number): Promise<BusinessEvent> {
   // (disableStandardEmails), which mirrors never set.
   const parsed = EventTypeMetaDataSchema.safeParse(eventType.metadata);
   return {
-    evt: { ...built, type: eventType.title },
+    evt: await withMoveOffer(prisma, { ...built, type: eventType.title }), // Flowko U42
     metadata: parsed.success ? (parsed.data ?? undefined) : undefined,
     titleSource: { eventType: eventType.title, eventName: eventType.eventName },
     lengthMinutes: Math.round((row.endTime.getTime() - row.startTime.getTime()) / MINUTE_MS),

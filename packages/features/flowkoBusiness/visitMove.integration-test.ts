@@ -132,6 +132,7 @@ describe("can this visit be moved by the link now? (U42)", () => {
       limits: { noticeMinutes: 120, horizonDays: 30 },
       worker: { memberId: ana.memberId, userId: ana.userId },
       start: at(DAY, "13:00"),
+      deadlineHours: 24,
       rows: await prisma.flowkoBookingStep.findMany({
         where: { bookingId: visit.bookingId },
         select: { index: true, kind: true, startTime: true, endTime: true },
