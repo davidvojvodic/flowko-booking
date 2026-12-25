@@ -5,6 +5,7 @@ import {
   getFlowkoBusinessContactLine,
   getRescheduleLink,
 } from "@calcom/lib/CalEventParser";
+import { type MoveLines, moveLines } from "@calcom/lib/flowkoBusiness/moveLines"; // Flowko U42
 import type { CalendarEvent, Person } from "@calcom/types/Calendar";
 
 // Flowko U28: isOrganizer = the mail is the worker's (BaseScheduledEmail's isOrganizer), a business booking's
@@ -52,11 +53,13 @@ export function ManageLink(props: { calEvent: CalendarEvent; attendee: Person; i
     if (!isOriginalAttendee && !isOrganizer && !isTeamMember) return null;
     // Flowko U28: the cancel link is the customer's right; the worker's mail carries the contact line only (D3)
     const isWorkerMail = props.isOrganizer === true || (isOrganizer && !isOriginalAttendee);
+    const link = hasCancelLink && !isWorkerMail ? cancelLink : "";
     return (
       <FlowkoBusinessManageLink
         t={t}
-        cancelLink={hasCancelLink && !isWorkerMail ? cancelLink : ""}
+        cancelLink={link}
         contactLine={getFlowkoBusinessContactLine(props.calEvent.flowkoBusiness, t)}
+        moving={link ? moveLines(props.calEvent.flowkoBusiness, t) : null}
       />
     );
   }
@@ -160,8 +163,10 @@ function FlowkoBusinessManageLink(props: {
   t: Person["language"]["translate"];
   cancelLink: string;
   contactLine: string;
+  /** Flowko U42: the lines for a visit that the link moves too */
+  moving?: MoveLines | null;
 }) {
-  const { t } = props;
+  const { t, moving } = props;
   return (
     <div
       style={{
@@ -181,7 +186,7 @@ function FlowkoBusinessManageLink(props: {
         }}>
         {props.cancelLink && (
           <>
-            {t("flowko_cancel_here")}
+            {moving?.here ?? t("flowko_cancel_here")}
             <a
               href={props.cancelLink}
               style={{
@@ -189,12 +194,12 @@ function FlowkoBusinessManageLink(props: {
                 marginLeft: "5px",
                 textDecoration: "underline",
               }}>
-              {t("cancel_booking_link")}
+              {moving?.link ?? t("cancel_booking_link")}
             </a>
             <br />
           </>
         )}
-        {props.contactLine}
+        {moving?.call ?? props.contactLine}
       </p>
     </div>
   );
