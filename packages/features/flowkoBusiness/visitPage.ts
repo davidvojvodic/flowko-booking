@@ -1,15 +1,21 @@
 // Flowko U41: the read behind the link in a customer's mail („Vaš termin“), for every visit on a business's calendar. Who
 // has the link sees one visit and nothing else, so the answer is built field by field here and nowhere else (VisitPage in
 // packages/lib/flowkoBusiness/onlineCancel.ts is all of it): never a name, an e-mail, a phone or a number of the customer.
-// Reading changes nothing. Server only.
+// Reading changes nothing. The page for cancelling without the e-mail has its read here too (CancelFormPage). Server only.
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk";
 import type { OnlineSalon } from "@calcom/lib/flowkoBusiness/online";
-import { isLateCancel, type VisitPage, type VisitState } from "@calcom/lib/flowkoBusiness/onlineCancel";
+import {
+  type CancelFormPage,
+  isLateCancel,
+  type VisitPage,
+  type VisitState,
+} from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { todayIn } from "@calcom/lib/flowkoBusiness/roster";
 import type { Prisma } from "@calcom/prisma/client";
 import { BookingStatus } from "@calcom/prisma/enums";
 import { getBusinessAccess } from "./access";
 import type { FlowkoDb } from "./db";
+import { onlinePageExists, privacyHrefOf } from "./onlinePage";
 
 const MINUTE_MS = 60_000;
 
@@ -90,4 +96,14 @@ export async function readVisitPage(
     worker: mirror.member.displayName,
     priceCents: visit.flowkoOnlineVisit?.totalPriceCents ?? null,
   };
+}
+
+/** What /<slug>/odpoved shows, switched on or off; null = /<slug> is no booking page. */
+export async function readCancelForm(db: FlowkoDb, slug: string): Promise<CancelFormPage | null> {
+  if (!(await onlinePageExists(db, slug))) return null;
+  const business = await db.flowkoBusiness.findUnique({
+    where: { slug },
+    select: { name: true, address: true, phone: true, privacyNoticeUrl: true, privacyNoticeText: true },
+  });
+  return business && { salon: publicSalon(business), privacyHref: privacyHrefOf(slug, business) };
 }

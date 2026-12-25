@@ -91,6 +91,7 @@ describe("POST /api/flowko/odpoved (U41)", () => {
     ["no name", { ...form, name: "  " }],
     ["a name over 80 characters", { ...form, name: "a".repeat(81) }],
     ["a web address as the name", { ...form, name: "https://example.com" }],
+    ["a web address in the name", { ...form, name: "Eva www.example.com" }],
     ["a line break in the name", { ...form, name: "Eva\nNovak" }],
     ["no e-mail address", { ...form, email: "eva" }],
     ["two e-mail addresses", { ...form, email: "eva@example.com,ana@example.com" }],
@@ -100,6 +101,15 @@ describe("POST /api/flowko/odpoved (U41)", () => {
   ])("%s is refused", async (_name, body) => {
     expect(await send(body)).toEqual([400, { code: "bad_request" }]);
     expect(service.receiveFormCancel).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "janez.novak",
+    "Ana/Maja",
+    "Lina d.o.o.",
+    "Mojca (salon.si)",
+  ])("a name as the salon may have written it is taken: %s", async (name) => {
+    expect(await send({ ...form, name })).toEqual(RECEIVED);
   });
 
   it("only from our own page and at most 16 kB", async () => {

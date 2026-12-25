@@ -36,9 +36,20 @@ export type VisitPage = {
   priceCents: number | null;
 };
 
-/** The name on the form without the e-mail: as every name in the app, and no web address, as the salon's mail has it. */
+/** All that the page for cancelling without the e-mail gets to know. */
+export type CancelFormPage = {
+  salon: OnlineSalon;
+  /** Where the salon's privacy notice is; null = it has none. */
+  privacyHref: string | null;
+};
+
+/**
+ * The name on the form without the e-mail. Wider than the booking form's rule (onlineNameProblem) on purpose: a customer
+ * has to be able to type the name the salon wrote down, also „janez.novak“ or „Ana/Maja“, because with several visits at
+ * one time the name decides. The name stands only in the salon's mail, never in one to the customer.
+ */
 export const isCancelName = (name: string): boolean =>
-  memberNameProblem(name) === null && !/[/\\]|www\./i.test(name);
+  memberNameProblem(name) === null && !/:\/\/|www\./i.test(name);
 
 /** Enough to catch a slip while typing; the server has the last word. */
 export const looksLikeEmail = (email: string): boolean =>

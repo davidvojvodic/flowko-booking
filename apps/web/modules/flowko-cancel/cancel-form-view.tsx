@@ -4,14 +4,15 @@
 "use client";
 
 import type { CancelFormAnswer } from "@calcom/lib/flowkoBusiness/cancelForm";
-import type { OnlineSalon } from "@calcom/lib/flowkoBusiness/online";
-import { isCancelName, looksLikeEmail } from "@calcom/lib/flowkoBusiness/onlineCancel";
+import { type CancelFormPage, isCancelName, looksLikeEmail } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
+import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import type { FormEvent, HTMLInputTypeAttribute } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import { FOCUS } from "../flowko-online/theme";
-import { PhoneSentence } from "./PhoneSentence";
-import { CANCEL_BUTTON, HEADING, SalonPage } from "./SalonPage";
+import { PhoneText } from "../flowko-online/PhoneText";
+import { PrivacyLink } from "../flowko-online/PrivacyLink";
+import { FOCUS, HEADING } from "../flowko-online/theme";
+import { CANCEL_BUTTON, SalonPage } from "./SalonPage";
 
 const FIELDS = ["name", "email", "when"] as const;
 type FieldName = (typeof FIELDS)[number];
@@ -27,15 +28,18 @@ const INPUTS: Record<
 };
 
 const LABEL = {
-  name: "flowko_online_cancel_name",
-  email: "flowko_online_cancel_email",
+  name: "flowko_online_name",
+  email: "flowko_online_email",
   when: "flowko_online_cancel_when",
 } as const;
-const MISSING = {
-  name: "flowko_online_cancel_name_missing",
-  email: "flowko_online_cancel_email_missing",
+/** What to correct. The same texts as on the booking form. */
+const PROBLEM = {
+  name: "flowko_online_name_missing",
+  email: "flowko_online_email_missing",
+  emailWrong: "flowko_online_email_wrong",
   when: "flowko_online_cancel_when_missing",
 } as const;
+type Problems = Partial<Record<FieldName, (typeof PROBLEM)[keyof typeof PROBLEM]>>;
 
 /** „email“ = an address the server does not take, although it looked like one here. */
 async function sendForm(slug: string, values: Record<FieldName, string>): Promise<Outcome> {
@@ -63,18 +67,29 @@ function Received({ phone }: { phone: string | null }) {
   return (
     <div ref={answer} tabIndex={-1} data-testid="flowko-cancel-received" className="outline-none">
       <p>{t("flowko_online_cancel_received")}</p>{" "}
-      {phone !== null && <PhoneSentence textKey="flowko_online_cancel_no_receipt" phone={phone} />}
+      {phone !== null && (
+        <p>
+          <PhoneText
+            phone={phone}
+            sentence={(phone) => t("flowko_online_cancel_no_receipt", { phone, ...RAW })}
+          />
+        </p>
+      )}
     </div>
   );
 }
 
-function Problem({ outcome, phone }: { outcome: Outcome; phone: string | null }) {
+function NotSent({ outcome, phone }: { outcome: Outcome; phone: string | null }) {
   const { t } = useLocale();
   if (outcome === "off") {
     return (
       <div role="alert">
         <p>{t("flowko_online_cancel_unavailable")}</p>{" "}
-        {phone !== null && <PhoneSentence textKey="flowko_online_call_us" phone={phone} />}
+        {phone !== null && (
+          <p>
+            <PhoneText phone={phone} sentence={(phone) => t("flowko_online_call_us", { phone, ...RAW })} />
+          </p>
+        )}
       </div>
     );
   }
@@ -85,18 +100,21 @@ function Problem({ outcome, phone }: { outcome: Outcome; phone: string | null })
   );
 }
 
-export default function CancelFormView({ salon, slug }: { salon: OnlineSalon; slug: string }) {
+export default function CancelFormView({ page, slug }: { page: CancelFormPage; slug: string }) {
+  const { salon, privacyHref } = page;
   const { t } = useLocale();
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
-  const [missing, setMissing] = useState<FieldName[]>([]);
+  const [problems, setProblems] = useState<Problems>({});
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [sending, setSending] = useState(false);
 
   const input = (field: FieldName) => form.current?.elements.namedItem(field) as HTMLInputElement;
-  function say(fields: FieldName[]) {
-    setMissing(fields);
-    input(fields[0]).focus();
+  /** Says what to correct at each field; the first one takes the focus. */
+  function say(found: Problems) {
+    setProblems(found);
+    const first = FIELDS.find((field) => found[field] !== undefined);
+    if (first) input(first).focus();
   }
 
   async function send(event: FormEvent) {
@@ -108,12 +126,14 @@ export default function CancelFormView({ salon, slug }: { salon: OnlineSalon; sl
       when: input("when").value,
     };
     setOutcome(null);
-    const wrong = FIELDS.filter((field) => !INPUTS[field].isValid(values[field]));
-    if (wrong.length > 0) return say(wrong);
+    const found: Problems = {};
+    for (const field of FIELDS) if (!INPUTS[field].isValid(values[field])) found[field] = PROBLEM[field];
+    if (found.email && values.email !== "") found.email = PROBLEM.emailWrong;
+    if (Object.keys(found).length > 0) return say(found);
     setSending(true);
     const result = await sendForm(slug, values);
     setSending(false);
-    if (result === "email") say(["email"]);
+    if (result === "email") say({ email: PROBLEM.emailWrong });
     else setOutcome(result);
   }
 
@@ -129,7 +149,7 @@ export default function CancelFormView({ salon, slug }: { salon: OnlineSalon; sl
           onSubmit={(event) => void send(event)}
           className="flex w-full flex-col gap-5">
           {FIELDS.map((field) => {
-            const isMissing = missing.includes(field);
+            const problem = problems[field];
             return (
               <div key={field} className="flex flex-col gap-1.5">
                 <label htmlFor={`${id}-${field}`} className="text-emphasis font-medium">
@@ -141,19 +161,20 @@ export default function CancelFormView({ salon, slug }: { salon: OnlineSalon; sl
                   type={INPUTS[field].type}
                   autoComplete={INPUTS[field].autoComplete}
                   required
-                  aria-invalid={isMissing || undefined}
-                  aria-describedby={isMissing ? `${id}-${field}-missing` : undefined}
-                  onChange={() => setMissing((fields) => fields.filter((other) => other !== field))}
+                  aria-invalid={problem !== undefined || undefined}
+                  aria-describedby={problem && `${id}-${field}-problem`}
+                  onChange={() => setProblems((others) => ({ ...others, [field]: undefined }))}
                   className={`border-default bg-default text-emphasis min-h-12 w-full min-w-0 appearance-none rounded-[10px] border px-3 text-left text-base aria-[invalid=true]:border-[#811d1d] ${FOCUS}`}
                 />
-                {isMissing && (
-                  <p id={`${id}-${field}-missing`} className="text-sm text-[#811d1d]">
-                    {t(MISSING[field])}
+                {problem && (
+                  <p id={`${id}-${field}-problem`} className="text-sm text-[#811d1d]">
+                    {t(problem)}
                   </p>
                 )}
               </div>
             );
           })}
+          {privacyHref !== null && <PrivacyLink href={privacyHref} />}
           <div className="flex flex-col gap-2">
             <button
               type="submit"
@@ -163,7 +184,7 @@ export default function CancelFormView({ salon, slug }: { salon: OnlineSalon; sl
             </button>
             <p className="text-subtle text-sm">{t("flowko_online_cancel_note")}</p>
           </div>
-          {outcome !== null && <Problem outcome={outcome} phone={salon.phone} />}
+          {outcome !== null && <NotSent outcome={outcome} phone={salon.phone} />}
         </form>
       )}
     </SalonPage>

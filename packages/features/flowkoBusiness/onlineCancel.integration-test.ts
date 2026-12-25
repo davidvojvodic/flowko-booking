@@ -17,7 +17,7 @@ import { type DeskCancelled, getDeskDay } from "./desk";
 import { getOnlineDay } from "./onlineTimes";
 import { setUsualWeek } from "./roster";
 import { saveService } from "./services";
-import { readVisitPage } from "./visitPage";
+import { readCancelForm, readVisitPage } from "./visitPage";
 
 const transport = vi.hoisted(() => ({ sent: [] as Array<Record<string, unknown>> }));
 vi.mock("nodemailer", () => ({
@@ -617,5 +617,25 @@ describe("cancelled without the e-mail: by name, e-mail and time (U41)", () => {
     expect((await receiveFormCancel(prisma, { ...form(), slug: "no-such-salon" }, SENT)).code).toBe("off");
     await settings({ onlinePageOn: false });
     expect(await send()).toBe("received");
+  });
+
+  it("the page knows the salon and where its privacy notice is, switched on or off, and nothing else", async () => {
+    const salon = { name: "Salon Lina", address: "Lipova ulica 8, Celje", phone: "040 000 123" };
+    const notice = (privacyNoticeUrl: string | null, privacyNoticeText: string | null) =>
+      prisma.flowkoBusiness.update({
+        where: { id: businessId },
+        data: { privacyNoticeUrl, privacyNoticeText },
+        select: { id: true },
+      });
+    expect(await readCancelForm(prisma, slug)).toStrictEqual({ salon, privacyHref: null });
+    await notice("https://salon-lina.si/zasebnost", null);
+    expect(await readCancelForm(prisma, slug)).toStrictEqual({
+      salon,
+      privacyHref: "https://salon-lina.si/zasebnost",
+    });
+    await notice(null, "Kdo smo");
+    await settings({ onlinePageOn: false });
+    expect(await readCancelForm(prisma, slug)).toStrictEqual({ salon, privacyHref: `/${slug}/zasebnost` });
+    expect(await readCancelForm(prisma, "no-such-salon")).toBeNull();
   });
 });

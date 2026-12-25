@@ -13,8 +13,9 @@ import { CalendarIcon, CheckIcon, CircleXIcon, ClockIcon, UserIcon } from "@coss
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { PhoneSentence } from "./PhoneSentence";
-import { BUTTON, CANCEL_BUTTON, HEADING, SalonPage } from "./SalonPage";
+import { PhoneText } from "../flowko-online/PhoneText";
+import { HEADING } from "../flowko-online/theme";
+import { BUTTON, CANCEL_BUTTON, SalonPage } from "./SalonPage";
 
 type Outcome = "cancelled" | "changed" | "failed";
 
@@ -157,7 +158,14 @@ export default function VisitView({ visit, uid }: { visit: VisitPage; uid: strin
               {t("flowko_online_cancel_failed")}
             </p>
           )}
-          {salon.phone !== null && <PhoneSentence textKey="flowko_online_cancel_move" phone={salon.phone} />}
+          {salon.phone !== null && (
+            <p>
+              <PhoneText
+                phone={salon.phone}
+                sentence={(phone) => t("flowko_online_cancel_move", { phone, ...RAW })}
+              />
+            </p>
+          )}
         </>
       )}
     </SalonPage>

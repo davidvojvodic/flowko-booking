@@ -29,8 +29,8 @@ const RAW = { interpolation: { escapeValue: false } } as const;
 /** The typed values, each with its name on the form. */
 export function cancelCheckLines(mail: FlowkoCancelCheckMail, t: TFunction): Array<[string, string]> {
   return [
-    [t("flowko_online_cancel_name"), mail.name],
-    [t("flowko_online_cancel_email"), mail.email],
+    [t("flowko_online_name"), mail.name],
+    [t("flowko_online_email"), mail.email],
     [t("flowko_online_cancel_when"), t("flowko_online_when", { date: mail.date, time: mail.time, ...RAW })],
   ];
 }

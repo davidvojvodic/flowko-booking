@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   language: "sl-SI,sl;q=0.9",
   read: vi.fn(),
-  readOnline: vi.fn(),
+  readForm: vi.fn(),
   calPage: vi.fn(),
   session: vi.fn(),
   redirect: vi.fn((to: string) => {
@@ -29,9 +29,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("@calcom/features/auth/lib/getServerSession", () => ({ getServerSession: mocks.session }));
 vi.mock("@calcom/features/flowkoBusiness/visitPage", () => ({
   readVisitPage: (_db: unknown, input: unknown, now: Date) => mocks.read(input, now),
+  readCancelForm: (_db: unknown, slug: string) => mocks.readForm(slug),
 }));
 vi.mock("@calcom/features/flowkoBusiness/onlinePage", () => ({
-  readOnlinePage: (_db: unknown, slug: string) => mocks.readOnline(slug),
+  readOnlinePage: async () => null,
   readPrivacyNotice: async () => null,
 }));
 vi.mock("@server/lib/[user]/[type]/getServerSideProps", () => ({ getServerSideProps: vi.fn() }));
@@ -76,9 +77,9 @@ beforeEach(() => {
   mocks.session.mockResolvedValue(null);
   mocks.read.mockReset();
   mocks.read.mockImplementation(async ({ uid }: { uid: string }) => (uid === "visit" ? VISIT : null));
-  mocks.readOnline.mockReset();
-  mocks.readOnline.mockImplementation(async (slug: string) =>
-    slug === "salon-lina" ? { on: false, salon: VISIT.salon } : null
+  mocks.readForm.mockReset();
+  mocks.readForm.mockImplementation(async (slug: string) =>
+    slug === "salon-lina" ? { salon: VISIT.salon, privacyHref: "https://salon-lina.si/zasebnost" } : null
   );
   mocks.calPage.mockReset();
   mocks.calPage.mockResolvedValue({ bookingInfo: { status: "ACCEPTED" }, eventType: {} });
@@ -134,11 +135,12 @@ describe("/<business>/odpoved (U41)", () => {
   const open = async (user: string, type: string) =>
     show((await (await load()).default(props(user, type))) as ReactElement);
 
-  it("is there as long as the booking page is, also switched off, however the name is written", async () => {
+  it("is cancelling without the e-mail, however the name is written, with the salon's privacy notice", async () => {
     await open("Salon-Lina", "odpoved");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Salon Lina & Maja");
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Odpoved termina");
     expect(screen.getByRole("button").textContent).toBe("Potrdi odpoved");
+    expect(screen.getByRole("link").getAttribute("href")).toBe("https://salon-lina.si/zasebnost");
     expect(mocks.calPage).not.toHaveBeenCalled();
   });
 

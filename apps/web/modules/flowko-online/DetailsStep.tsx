@@ -8,7 +8,8 @@ import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { CalendarIcon, UserIcon } from "@coss/ui/icons";
 import type { ReactNode } from "react";
 import { dateText, localTime } from "./onlineDates";
-import { FOCUS, HEADING } from "./theme";
+import { PrivacyLink } from "./PrivacyLink";
+import { HEADING } from "./theme";
 
 const LINE = "flex justify-between gap-4";
 const price = (cents: number | null) => (cents === null ? "" : priceText(cents));
@@ -66,17 +67,7 @@ export function DetailsStep(props: {
           <dd className="text-emphasis font-semibold tabular-nums">{price(visit.priceCents)}</dd>
         </div>
       </dl>
-      {props.privacyHref !== null && (
-        <p>
-          <a
-            href={props.privacyHref}
-            target="_blank"
-            rel="noreferrer"
-            className={`text-brand-default inline-flex min-h-11 items-center font-medium underline underline-offset-2 ${FOCUS}`}>
-            {t("flowko_online_privacy")}
-          </a>
-        </p>
-      )}
+      {props.privacyHref !== null && <PrivacyLink href={props.privacyHref} />}
     </div>
   );
 }

@@ -21,8 +21,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", mocks.fetch);
 });
 
-const show = (phone: string | null = salon.phone) =>
-  render(<CancelFormView salon={{ ...salon, phone }} slug="salon-lina" />);
+const show = (phone: string | null = salon.phone, privacyHref: string | null = null) =>
+  render(<CancelFormView page={{ salon: { ...salon, phone }, privacyHref }} slug="salon-lina" />);
 const field = (name: string) => screen.getByLabelText(name);
 const fill = (name = "Eva Novak", email = "eva@example.com", when = "2027-01-15T13:00") => {
   fireEvent.change(field("Ime in priimek"), { target: { value: name } });
@@ -97,7 +97,7 @@ describe("„Odpoved termina“ (U41)", () => {
     show();
     await send();
     expect(errorOf("Ime in priimek")).toBe("Vpišite ime in priimek.");
-    expect(errorOf("E-pošta")).toBe("Vpišite veljaven e-poštni naslov.");
+    expect(errorOf("E-pošta")).toBe("Vpišite e-poštni naslov.");
     expect(errorOf("Datum in ura termina")).toBe("Vpišite datum in uro termina.");
     expect(field("Ime in priimek")).toHaveFocus();
     expect(mocks.fetch).not.toHaveBeenCalled();
@@ -105,10 +105,32 @@ describe("„Odpoved termina“ (U41)", () => {
     fill("Eva Novak", "eva@");
     expect(errorOf("Ime in priimek")).toBeNull();
     await send();
-    expect(errorOf("E-pošta")).toBe("Vpišite veljaven e-poštni naslov.");
+    expect(errorOf("E-pošta")).toBe("Preverite e-poštni naslov.");
     expect(errorOf("Datum in ura termina")).toBeNull();
     expect(field("E-pošta")).toHaveFocus();
     expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("an address that only the server refuses is said at its field too", async () => {
+    mocks.fetch.mockResolvedValue(answers({ code: "bad_request" }, 400));
+    show();
+    fill("Eva Novak", "eva@example.c0m");
+    await send();
+    expect(errorOf("E-pošta")).toBe("Preverite e-poštni naslov.");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("the salon's privacy notice stands above the button and opens in a new tab; without one there is no link", () => {
+    const { unmount } = show(null, "/salon-lina/zasebnost");
+    const notice = screen.getByRole("link", { name: "Obvestilo o zasebnosti" });
+    expect(notice).toHaveAttribute("href", "/salon-lina/zasebnost");
+    expect(notice).toHaveAttribute("target", "_blank");
+    expect(notice.className).toMatch(/\bmin-h-11(\s|$)/);
+    const button = screen.getByRole("button", { name: "Potrdi odpoved" });
+    expect(notice.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+    show(null, null);
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("a time that has gone by: nothing can be cancelled any more, the fields stay", async () => {

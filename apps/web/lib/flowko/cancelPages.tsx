@@ -3,16 +3,15 @@
 // booking that is not on a business's calendar, an unknown link and a signed-in member of that business.
 // /<business>/odpoved is cancelling without the e-mail, as long as /<business> is a booking page. Server only.
 import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
-import { readVisitPage } from "@calcom/features/flowkoBusiness/visitPage";
-import type { OnlineSalon } from "@calcom/lib/flowkoBusiness/online";
-import type { VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
+import { readCancelForm, readVisitPage } from "@calcom/features/flowkoBusiness/visitPage";
+import type { CancelFormPage, VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { prisma } from "@calcom/prisma";
 import { buildLegacyRequest } from "@lib/buildLegacyCtx";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import CancelFormView from "~/flowko-cancel/cancel-form-view";
 import VisitView from "~/flowko-cancel/visit-view";
-import { customerPageMetadata, inVisitorsLanguage, loadOnlinePage } from "./onlinePage";
+import { customerPageMetadata, inVisitorsLanguage } from "./onlinePage";
 
 type Param = string | string[] | undefined;
 
@@ -28,16 +27,17 @@ export const visitPageMetadata = (visit: VisitPage): Promise<Metadata> =>
 export const renderVisitPage = (visit: VisitPage, uid: Param): Promise<JSX.Element> =>
   inVisitorsLanguage(<VisitView visit={visit} uid={String(uid)} />);
 
-type CancelForm = { salon: OnlineSalon; slug: string };
+type CancelForm = { page: CancelFormPage; slug: string };
 
 export async function loadCancelForm(params: { user?: Param; type?: Param }): Promise<CancelForm | null> {
-  if (params.type !== "odpoved") return null;
-  const online = await loadOnlinePage(params.user);
-  return online && { salon: online.page.salon, slug: online.slug };
+  if (params.type !== "odpoved" || typeof params.user !== "string") return null;
+  const slug = params.user.toLowerCase();
+  const page = await readCancelForm(prisma, slug);
+  return page && { page, slug };
 }
 
-export const cancelFormMetadata = ({ salon }: CancelForm): Promise<Metadata> =>
-  customerPageMetadata((t) => `${t("flowko_online_cancel_title")}: ${salon.name}`);
+export const cancelFormMetadata = ({ page }: CancelForm): Promise<Metadata> =>
+  customerPageMetadata((t) => `${t("flowko_online_cancel_title")}: ${page.salon.name}`);
 
-export const renderCancelForm = ({ salon, slug }: CancelForm): Promise<JSX.Element> =>
-  inVisitorsLanguage(<CancelFormView salon={salon} slug={slug} />);
+export const renderCancelForm = ({ page, slug }: CancelForm): Promise<JSX.Element> =>
+  inVisitorsLanguage(<CancelFormView page={page} slug={slug} />);
