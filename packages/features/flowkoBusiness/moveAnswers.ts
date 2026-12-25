@@ -12,8 +12,8 @@ import type { FlowkoDb } from "./db";
 import { getOnlineDay, getOnlineOverview, type OnlineDeps, type OnlineRequest } from "./onlineTimes";
 import { type VisitToMove, visitToMove } from "./visitMove";
 
-/** Who asks: a signed-in member of the business moves visits on the calendar and gets no times here. */
-type Asker = { sessionUserId: number | null };
+/** Who asks: a customer, with or without a login of their own, or a member of the business (`isMember`). */
+export type Asker = { sessionUserId: number | null };
 
 const requestFor = (visit: VisitToMove): OnlineRequest => ({
   businessId: visit.businessId,
@@ -22,17 +22,25 @@ const requestFor = (visit: VisitToMove): OnlineRequest => ({
   moving: { bookingId: visit.bookingId, start: visit.start, rows: visit.rows },
 });
 
+/** A signed-in member of the business: visits are moved on the calendar, and nothing is answered here. */
+export async function isMember(
+  db: FlowkoDb,
+  sessionUserId: Asker["sessionUserId"],
+  businessId: number
+): Promise<boolean> {
+  if (sessionUserId === null) return false;
+  return (await getBusinessAccess(db, sessionUserId))?.businessId === businessId;
+}
+
 /** The visit the customer sees, if it still stands there and may be moved, else null. */
-async function visitAskedAbout(
+export async function visitAskedAbout(
   db: FlowkoDb,
   { uid, from, sessionUserId }: MoveOverviewInput & Asker,
   now: Date
 ): Promise<VisitToMove | null> {
   const visit = await visitToMove(db, uid, now);
   if (!visit || visit.start !== Date.parse(from)) return null;
-  if (sessionUserId === null) return visit;
-  const access = await getBusinessAccess(db, sessionUserId);
-  return access?.businessId === visit.businessId ? null : visit;
+  return (await isMember(db, sessionUserId, visit.businessId)) ? null : visit;
 }
 
 export async function answerMoveOverview(

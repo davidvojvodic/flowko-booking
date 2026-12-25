@@ -31,3 +31,17 @@ export type MoveOverviewAnswer =
 
 /** The starts of the day (ISO), without the one the visit has now. */
 export type MoveDayAnswer = { code: "ok"; starts: string[] } | MoveTimesRefusal;
+
+/** „Potrdi prestavitev“: POST /api/flowko/prestavitev/termin. */
+export const moveSaveSchema = z
+  .object({ ...visit, /** The new start (ISO). */ to: z.string().datetime() })
+  .strict();
+export type MoveSaveInput = z.infer<typeof moveSaveSchema>;
+
+/**
+ * saved = the visit stands at the new time, moved just now or before: its day and „10:00“ on the salon's clock; changed =
+ * as above; taken = the new time cannot be had, the visit stands where it stood; failed = nothing was written, try again.
+ */
+export type MoveSaveAnswer =
+  | { code: "saved"; date: string; time: string }
+  | { code: "changed" | "taken" | "failed" };
