@@ -805,7 +805,31 @@ describe("historyLines: who cancelled (U29e E6, E10.1)", () => {
     expect(historyLines([cancel(false, "Ana")], TZ, t)).toEqual(["Odpovedano: Ana · 16. 11. 2026 10:00"]);
   });
 
-  it("byCustomer changes only the CANCELLED line (a public CREATED or a NO_SHOW keep theirs)", () => {
+  // Flowko U42: within one day only the hours, like the line of a move by staff.
+  it("a move by the customer reads „Prestavila stranka · …“, from when to when and without a name", () => {
+    const moved = (fromStart: string, toStart: string) =>
+      historyLines(
+        [
+          {
+            kind: "RESCHEDULED",
+            actorName: "Katja Bizjak",
+            at: "2027-01-14T10:41:00.000Z",
+            details: { fromStart, toStart },
+            byCustomer: true,
+          },
+        ],
+        TZ,
+        t
+      );
+    expect(moved("2027-01-22T12:00:00.000Z", "2027-01-26T09:00:00.000Z")).toEqual([
+      "Prestavila stranka · 22. 1. 13:00 → 26. 1. 10:00 · 14. 1. 2027 11:41",
+    ]);
+    expect(moved("2027-01-22T12:00:00.000Z", "2027-01-22T14:30:00.000Z")).toEqual([
+      "Prestavila stranka · 13:00 → 15:30 · 14. 1. 2027 11:41",
+    ]);
+  });
+
+  it("byCustomer changes only the CANCELLED and the RESCHEDULED line (a public CREATED or a NO_SHOW keep theirs)", () => {
     expect(
       historyLines(
         [

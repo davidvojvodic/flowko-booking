@@ -274,7 +274,9 @@ function detailsRecord(details: unknown): Record<string, unknown> | null {
  * SetNulls `actorMemberId`, and that member's pre-U29e actions would then read as the customer's.
  */
 function byCustomer(action: ActionRow): boolean {
-  return detailsRecord(action.details)?.by === "customer" || action.actorMemberId === null;
+  if (detailsRecord(action.details)?.by === "customer") return true;
+  // Flowko U42: every move by a customer carries the mark, so a move without a member is an old one by staff.
+  return action.action !== FlowkoBookingActionKind.RESCHEDULED && action.actorMemberId === null;
 }
 
 /** Flowko U29e: the latest CANCELLED action of a booking (actions are read oldest first), if any. */
