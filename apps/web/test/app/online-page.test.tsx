@@ -2,7 +2,7 @@
 // chooses between Slovene and English, search engines are told not to list the page, and a name without a booking page
 // goes on to the page it had before. This file lives outside apps/web/app on purpose (as call-page.test.tsx).
 import type { OnlinePage } from "@calcom/lib/flowkoBusiness/online";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AppRouterI18nProvider } from "app/AppRouterI18nProvider";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(mocks.language === null ? {} : { "accept-language": mocks.language }),
   cookies: async () => ({ getAll: () => [], get: () => undefined }),
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("@calcom/features/flowkoBusiness/onlinePage", () => ({
   readOnlinePage: (_db: unknown, slug: string) => mocks.read(slug),
@@ -85,6 +89,33 @@ describe("/<business> (U41)", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Salon Lina & Maja");
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Izberite storitve");
     expect(mocks.calPage).not.toHaveBeenCalled();
+  });
+
+  it("asks for the free times under the address of the page, and says who has them in whole sentences", async () => {
+    const requests: unknown[] = [];
+    const worker = (id: number, name: string) => ({ id, name, firstStart: null, dates: [] });
+    vi.stubGlobal("scrollTo", vi.fn());
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      requests.push([url, JSON.parse(init.body)]);
+      return Response.json({
+        code: "ok",
+        timeZone: "Europe/Ljubljana",
+        horizonDays: 60,
+        firstDate: "2027-01-14",
+        lastDate: "2027-03-15",
+        workers: [worker(1, "Maja & Co"), worker(2, "Petra")],
+      });
+    });
+    await open("Salon-Lina");
+    fireEvent.click(screen.getByRole("button", { name: /^Striženje/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Naprej" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Maja & Co/ }));
+    expect(requests).toEqual([["/api/flowko/rezervacija/pregled", { slug: "salon-lina", serviceIds: [1] }]]);
+    expect(screen.getByText("Striženje · Maja & Co")).toBeVisible();
+    expect(screen.getByText(/^V naslednjih/).textContent).toBe(
+      "V naslednjih 60 dneh ni prostih terminov. Pokličite 040 000 123."
+    );
+    vi.unstubAllGlobals();
   });
 
   it.each([

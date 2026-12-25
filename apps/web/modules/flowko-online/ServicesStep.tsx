@@ -15,11 +15,8 @@ import classNames from "@calcom/ui/classNames";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { CheckIcon } from "@coss/ui/icons";
 import { useId } from "react";
-import { telHref } from "./PhoneLink";
-import { FOCUS, HEADING } from "./theme";
-
-/** A control character no translation or name contains: marks where the phone link goes. */
-const PHONE_MARK = "\u0001";
+import { PhoneText } from "./PhoneText";
+import { FOCUS, HEADING, LIST } from "./theme";
 
 function ServiceRow(props: {
   service: OnlineService;
@@ -74,21 +71,12 @@ function ServiceRow(props: {
 
 function ClosedService({ name, phone }: { name: string; phone: string }) {
   const { t } = useLocale();
-  const [before, after] = t("flowko_online_by_phone", { service: name, phone: PHONE_MARK, ...RAW }).split(
-    PHONE_MARK
-  );
   return (
     <li className="text-subtle [overflow-wrap:anywhere]">
-      {before}
-      <a
-        href={telHref(phone)}
-        className={classNames(
-          "text-brand-default inline-flex min-h-11 items-center whitespace-nowrap font-medium tabular-nums underline-offset-2 hover:underline",
-          FOCUS
-        )}>
-        {phone}
-      </a>
-      {after}
+      <PhoneText
+        phone={phone}
+        sentence={(number) => t("flowko_online_by_phone", { service: name, phone: number, ...RAW })}
+      />
     </li>
   );
 }
@@ -98,21 +86,17 @@ export function ServicesStep(props: {
   closedServices: string[];
   phone: string | null;
   chosenIds: number[];
-  onChange: (chosenIds: number[]) => void;
+  onToggle: (serviceId: number) => void;
 }) {
   const { t } = useLocale();
   const { services, closedServices, phone, chosenIds } = props;
   const id = useId();
-  const toggle = (serviceId: number) =>
-    props.onChange(
-      chosenIds.includes(serviceId)
-        ? chosenIds.filter((chosen) => chosen !== serviceId)
-        : [...chosenIds, serviceId]
-    );
 
   return (
-    <div className="flex flex-col gap-5 pb-6 sm:pb-0">
-      <h2 className={HEADING}>{t("flowko_online_choose_services")}</h2>
+    <div className="flex flex-col gap-5">
+      <h2 tabIndex={-1} className={HEADING}>
+        {t("flowko_online_choose_services")}
+      </h2>
       {groupServices(services).map((group) => {
         const headingId = `${id}-${group.services[0].id}`;
         return (
@@ -124,16 +108,14 @@ export function ServicesStep(props: {
                 {group.category}
               </h3>
             )}
-            <ul
-              aria-labelledby={group.category !== null ? headingId : undefined}
-              className="border-subtle divide-subtle divide-y overflow-hidden rounded-xl border">
+            <ul aria-labelledby={group.category !== null ? headingId : undefined} className={LIST}>
               {group.services.map((service) => (
                 <li key={service.id}>
                   <ServiceRow
                     service={service}
                     chosen={chosenIds.includes(service.id)}
                     ownVisit={needsOwnVisit(services, chosenIds, service.id)}
-                    onTap={() => toggle(service.id)}
+                    onTap={() => props.onToggle(service.id)}
                   />
                 </li>
               ))}

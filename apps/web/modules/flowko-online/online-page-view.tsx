@@ -1,20 +1,18 @@
 // Flowko U41: /<business>, the booking page of a team, phone first, one centred column on a computer. The server
 // gives it the whole answer (OnlinePage), so nothing is asked again for the first step. What a visitor chooses lives in
-// this component only: not in the address, not on the device. Switched off, or without a service to choose, it shows
+// memory only (BookingSteps.tsx): not in the address, not on the device. Switched off, or without a service to choose, it shows
 // the salon's phone number. It loads nothing of the calendar (online-page-view.test.tsx).
 "use client";
 
-import { type OnlinePage, type OnlineSalon, visitOf } from "@calcom/lib/flowkoBusiness/online";
+import type { OnlinePage, OnlineSalon } from "@calcom/lib/flowkoBusiness/online";
 import { dropDoubledFullStop } from "@calcom/lib/flowkoBusiness/sentence";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { useState } from "react";
-import { OnlineSteps } from "./OnlineSteps";
+import { BookingSteps } from "./BookingSteps";
 import { PhoneLink } from "./PhoneLink";
 import { COLUMN, SalonHeader } from "./SalonHeader";
-import { ServicesStep } from "./ServicesStep";
 import { CARD, HEADING, onlineTheme, PAGE } from "./theme";
-import { VisitBar } from "./VisitBar";
 
 function ByPhone({ salon }: { salon: OnlineSalon }) {
   const { t } = useLocale();
@@ -36,34 +34,20 @@ function ByPhone({ salon }: { salon: OnlineSalon }) {
   );
 }
 
-function BookingSteps({ page }: { page: Extract<OnlinePage, { on: true }> }) {
-  const [chosenIds, setChosenIds] = useState<number[]>([]);
-  return (
-    <>
-      <OnlineSteps current="services" />
-      <div className={`${CARD} flex flex-1 flex-col justify-between sm:flex-none`}>
-        <ServicesStep
-          services={page.services}
-          closedServices={page.closedServices}
-          phone={page.salon.phone}
-          chosenIds={chosenIds}
-          onChange={setChosenIds}
-        />
-        <VisitBar visit={visitOf(page.services, chosenIds)} />
-      </div>
-    </>
-  );
-}
-
-export default function OnlinePageView({ page }: { page: OnlinePage }) {
-  const canBook = page.on && page.services.length > 0;
+export default function OnlinePageView({ page, slug }: { page: OnlinePage; slug: string }) {
+  const [switchedOff, setSwitchedOff] = useState(false);
+  const canBook = page.on && page.services.length > 0 && !switchedOff;
   return (
     <div style={onlineTheme} className={PAGE} data-testid="flowko-online-page">
       <SalonHeader name={page.salon.name} address={page.salon.address}>
         {canBook && page.salon.phone !== null && <PhoneLink phone={page.salon.phone} />}
       </SalonHeader>
       <main className={`${COLUMN} flex flex-1 flex-col pt-4 sm:py-8`}>
-        {canBook ? <BookingSteps page={page} /> : <ByPhone salon={page.salon} />}
+        {canBook ? (
+          <BookingSteps page={page} slug={slug} onOff={() => setSwitchedOff(true)} />
+        ) : (
+          <ByPhone salon={page.salon} />
+        )}
       </main>
     </div>
   );
