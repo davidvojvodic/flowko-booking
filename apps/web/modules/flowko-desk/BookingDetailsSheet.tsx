@@ -57,8 +57,11 @@ function record(details: unknown): Record<string, unknown> {
   return typeof details === "object" && details !== null ? (details as Record<string, unknown>) : {};
 }
 
-/** The history as lines, oldest first; actions the desk has no line for are left out. */
-export function historyLines(actions: Action[], timeZone: string, t: T): string[] {
+/**
+ * The history as lines, oldest first; actions the desk has no line for are left out. Flowko U41: `online` = the customer
+ * booked it on the page, so its first line says that instead of a name.
+ */
+export function historyLines(actions: Action[], timeZone: string, t: T, online = false): string[] {
   const lines: string[] = [];
   for (const a of actions) {
     const d = record(a.details);
@@ -67,7 +70,15 @@ export function historyLines(actions: Action[], timeZone: string, t: T): string[
       time: when(a.at, timeZone),
       ...RAW,
     };
-    if (a.kind === "CREATED")
+    if (a.kind === "CREATED" && online)
+      lines.push(
+        t("flowko_desk_history_online", {
+          date: dayjs(a.at).tz(timeZone).format("D. M."),
+          time: formatHm(ms(a.at), timeZone),
+          ...RAW,
+        })
+      );
+    else if (a.kind === "CREATED")
       // Flowko U32b: copied from the notebook.
       lines.push(t(d.copied === true ? "flowko_desk_history_copied" : "flowko_desk_history_created", base));
     else if (a.kind === "RESCHEDULED" && typeof d.fromStart === "string" && typeof d.toStart === "string")
@@ -143,7 +154,7 @@ export function BookingDetailsSheet(props: {
   const lineId = useId();
   const title = booking.serviceNames.join(", ") || booking.title;
   const worker = ctx.view?.days.flatMap((d) => d.columns).find((c) => c.memberId === booking.memberId);
-  const history = historyLines(booking.actions, timeZone, t);
+  const history = historyLines(booking.actions, timeZone, t, booking.online);
   const cancelledKey = cancelledLabelKey(booking);
   // Flowko U33: the desk's booking right (desk-view's canBook); the server checks it again.
   const mayBookNext = !ctx.actor.fixed || booking.memberId === ctx.view?.me.memberId;

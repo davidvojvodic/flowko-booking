@@ -15,6 +15,9 @@
 // data-tone (live only).
 // Flowko U35: the appointment chosen from „Poišči stranko“ is marked (`found`), each working part of it on its own:
 // another customer may be booked in the waiting time between them.
+// Flowko U41: a visit the customer booked on the page has a globe and „Spletno“ under its lines; where the part is too
+// low for a fourth line, only the globe beside the time. The word is always in the name a screen reader reads. A
+// cancelled one has no mark (its label says what counts now); the history in the details keeps it.
 import type { RefObject } from "react"; // Flowko U35
 
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
@@ -22,6 +25,7 @@ import { type BookingTone, formatHm, stepSegments, toPx } from "@calcom/lib/flow
 import type { Ms } from "@calcom/lib/flowkoSalon";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import classNames from "@calcom/ui/classNames";
+import { Icon } from "@calcom/ui/components/icon"; // Flowko U41
 
 const HATCH =
   "repeating-linear-gradient(135deg, transparent, transparent 6px, rgba(100, 116, 139, 0.18) 6px, rgba(100, 116, 139, 0.18) 12px)";
@@ -44,6 +48,13 @@ export type FoundBooking = { bookingId: number; ref: RefObject<HTMLButtonElement
  */
 const FOUND_CLASS =
   "scroll-mb-20 scroll-ml-14 scroll-mt-28 border-[color:var(--cal-text-emphasis)] shadow-[inset_0_0_0_2px_var(--cal-text-emphasis),inset_0_0_0_4px_var(--cal-bg)]";
+
+/** Flowko U41: a line of the block (text-xs, leading-tight), and what its padding and edge take. */
+const LINE_PX = 15;
+const FRAME_PX = 6;
+
+/** Flowko U41: the globe takes the colour of the text and stays whole where the text beside it is cut. */
+const Globe = () => <Icon name="globe" size={12} className="shrink-0" />;
 
 /** The booking's step segments in epoch ms (busy only for lanes and free time). */
 export function bookingSegments(b: DeskBooking) {
@@ -86,7 +97,8 @@ export function BookingBlock(props: {
   const px = (t: Ms) => toPx(t, range, pxPerMinute);
   const time = `${formatHm(ms(b.start), timeZone)}–${formatHm(ms(b.end), timeZone)}`;
   const services = b.serviceNames.join(", ");
-  const label = [time, b.customer.name, services].filter(Boolean).join(" · ");
+  const online = b.online && !b.cancelled ? t("flowko_desk_online") : null; // Flowko U41
+  const label = [time, b.customer.name, services, online].filter(Boolean).join(" · ");
   const tentative = b.status !== "ACCEPTED";
   const cancelledKey = cancelledLabelKey(b);
   const segments = bookingSegments(b)
@@ -94,6 +106,10 @@ export function BookingBlock(props: {
     .filter((s) => s.end > s.start);
   const firstBusy = segments.findIndex((s) => s.kind === "busy");
   const found = props.found?.bookingId === b.bookingId ? props.found : null; // Flowko U35
+  // Flowko U41: is there a line left for the word?
+  const first = segments[firstBusy];
+  const lines = services ? 4 : 3;
+  const onlineLine = first && px(first.end) - px(first.start) >= lines * LINE_PX + FRAME_PX;
   const wrapperStyle = {
     top: `${px(top)}px`,
     height: `${px(bottom) - px(top)}px`,
@@ -200,12 +216,25 @@ export function BookingBlock(props: {
               }}>
               {i === firstBusy && (
                 <>
-                  <span className="block font-semibold tabular-nums">{time}</span>
+                  {online && !onlineLine ? (
+                    <span className="flex items-center gap-1 font-semibold tabular-nums">
+                      <span className="min-w-0 overflow-hidden whitespace-nowrap">{time}</span>
+                      <Globe />
+                    </span>
+                  ) : (
+                    <span className="block font-semibold tabular-nums">{time}</span>
+                  )}
                   <span className={classNames("block truncate", b.noShow && "line-through")}>
                     {b.customer.name}
                   </span>
                   {/* Flowko U29f (R9): 90 % keeps white on the brand at 5.24:1 (80 % was 4.49). */}
                   {services && <span className="block truncate opacity-90">{services}</span>}
+                  {online && onlineLine && (
+                    <span className="flex items-center gap-1 font-semibold">
+                      <Globe />
+                      <span className="min-w-0 truncate">{online}</span>
+                    </span>
+                  )}
                 </>
               )}
             </button>
