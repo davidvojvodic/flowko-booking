@@ -3,151 +3,29 @@
 // change of the clock, the read of the whole range gives the same starts as the calendar's own search by day
 // (getFreeStarts), apart from the starts off the grid that only staff are offered. Google is a stub that knows the
 // private events of the fixture. Runs only with VITEST_MODE=integration against the throwaway DB.
-import { addDays, type ShiftEntry, type WeekHours, weekdayOf } from "@calcom/lib/flowkoBusiness/roster";
-import { type Interval, type Ms, placeSteps, type ServiceStep, wallClockToMs } from "@calcom/lib/flowkoSalon";
+import { addDays, type ShiftEntry } from "@calcom/lib/flowkoBusiness/roster";
+import { type Interval, type Ms, placeSteps, type ServiceStep } from "@calcom/lib/flowkoSalon";
 import prisma from "@calcom/prisma";
-import { BookingStatus, FlowkoBusinessRole } from "@calcom/prisma/enums";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type GoogleBusy, getFreeStarts } from "./bookingDay";
-import { addLoginMember, createBusiness, createDeskOnlyWorker } from "./business";
 import type { FlowkoDb } from "./db";
-import { ensureWorkerMirror } from "./mirror";
 import { type AskGoogle, keepingGoogle } from "./onlineGoogle";
+import {
+  addWorker,
+  at,
+  CUT,
+  clock,
+  COLOUR,
+  iso,
+  makeSalon,
+  nothingInGoogle,
+  type Person,
+  type Placed,
+  place,
+  type Salon,
+  TZ,
+} from "./onlineSalon.fixture";
 import { findOnlineTimes, getOnlineDay, getOnlineOverview, type OnlineRequest } from "./onlineTimes";
-
-const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const TZ = "Europe/Ljubljana";
-const at = (date: string, time: string): Ms => wallClockToMs(date, time, TZ);
-const iso = (date: string, time: string): string => new Date(at(date, time)).toISOString();
-const wallClock = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-const clock = (ms: Ms | string): string => wallClock.format(new Date(ms));
-
-const CUT: ServiceStep[] = [{ kind: "busy", minutes: 30 }];
-const COLOUR: ServiceStep[] = [
-  { kind: "busy", minutes: 30 },
-  { kind: "processing", minutes: 40 },
-  { kind: "busy", minutes: 30 },
-];
-
-const everyDay = (hours: ShiftEntry[]): WeekHours => ({
-  mon: hours,
-  tue: hours,
-  wed: hours,
-  thu: hours,
-  fri: hours,
-  sat: hours,
-  sun: hours,
-});
-
-let seq = 0;
-async function realUser(name: string): Promise<number> {
-  seq += 1;
-  const username = `${name.toLowerCase()}-${seq}-${RUN}`;
-  const user = await prisma.user.create({
-    data: { email: `${username}@example.com`, username, name, timeZone: TZ, completedOnboarding: true },
-    select: { id: true },
-  });
-  return user.id;
-}
-
-type Person = { memberId: number; userId: number; eventTypeId: number };
-type Salon = { id: number; ownerUserId: number; services: { cut: number; colour: number } };
-
-/** A salon with the template's 15-minute grid, open every day 07:00 to 20:00; its owner has no hours. */
-async function makeSalon(name: string, openHolidays: string[] = []): Promise<Salon> {
-  const ownerUserId = await realUser("Olga");
-  const { businessId } = await createBusiness(prisma, {
-    ownerUserId,
-    name: `${name} ${RUN}`,
-    slug: `${name.toLowerCase()}-${RUN}`,
-    templateId: "hair-salon",
-    openingHours: everyDay([{ from: "07:00", to: "20:00" }]),
-  });
-  await prisma.flowkoBusiness.update({ where: { id: businessId }, data: { openHolidays } });
-  const services = await prisma.flowkoService.findMany({
-    where: { businessId },
-    select: { id: true, name: true },
-  });
-  const idOf = (service: string) => {
-    const found = services.find((s) => s.name === service);
-    if (!found) throw new Error(`fixture: service ${service} missing`);
-    return found.id;
-  };
-  return {
-    id: businessId,
-    ownerUserId,
-    services: { cut: idOf("Moško striženje"), colour: idOf("Barvanje") },
-  };
-}
-
-/** A worker of the salon who does both services, with these hours every day. */
-async function addWorker(
-  salon: Salon,
-  name: string,
-  hours: ShiftEntry[],
-  opts: { login?: boolean } = {}
-): Promise<Person> {
-  let userId: number;
-  let memberId: number;
-  if (opts.login === false) {
-    ({ userId, memberId } = await createDeskOnlyWorker(prisma, salon.id, name));
-  } else {
-    userId = await realUser(name);
-    ({ memberId } = await addLoginMember(prisma, salon.id, userId, FlowkoBusinessRole.WORKER));
-  }
-  await prisma.flowkoBusinessMember.update({
-    where: { id: memberId },
-    data: { usualWeek: everyDay(hours) },
-  });
-  await prisma.flowkoServiceWorker.createMany({
-    data: [salon.services.cut, salon.services.colour].map((serviceId) => ({ serviceId, memberId })),
-  });
-  const mirror = await prisma.$transaction((tx) => ensureWorkerMirror(tx, memberId));
-  return { memberId, userId, eventTypeId: mirror.eventTypeId };
-}
-
-type Placed = { person: Person; start: Ms; steps: ServiceStep[]; notOnCalendar?: boolean };
-
-/** Bookings as the writer stores them, many at once; `notOnCalendar` = Cal's own booking of that person. */
-async function place(visits: Placed[]): Promise<void> {
-  const rows = visits.map((visit) => {
-    seq += 1;
-    const placed = placeSteps(visit.start, visit.steps);
-    return { visit, placed, uid: `online-${seq}-${RUN}`, end: placed[placed.length - 1].end };
-  });
-  await prisma.booking.createMany({
-    data: rows.map(({ visit, uid, end }) => ({
-      uid,
-      title: "Termin",
-      startTime: new Date(visit.start),
-      endTime: new Date(end),
-      status: BookingStatus.ACCEPTED,
-      userId: visit.person.userId,
-      eventTypeId: visit.notOnCalendar ? null : visit.person.eventTypeId,
-    })),
-  });
-  const saved = await prisma.booking.findMany({
-    where: { uid: { in: rows.map((row) => row.uid) } },
-    select: { id: true, uid: true },
-  });
-  const idByUid = new Map(saved.map((booking) => [booking.uid, booking.id]));
-  await prisma.flowkoBookingStep.createMany({
-    data: rows
-      .filter(({ visit }) => !visit.notOnCalendar)
-      .flatMap(({ placed, uid }) =>
-        placed.map((step) => ({
-          bookingId: idByUid.get(uid) ?? 0,
-          index: step.index,
-          kind: step.kind,
-          startTime: new Date(step.start),
-          endTime: new Date(step.end),
-          serviceName: "Storitev",
-        }))
-      ),
-  });
-}
-
-const nothingInGoogle = async (): Promise<GoogleBusy> => ({ busy: [], unavailable: false });
 
 describe("the days and starts of a salon", () => {
   const NOW = new Date("2027-02-10T07:07:30Z"); // Wed 08:07 in Ljubljana
