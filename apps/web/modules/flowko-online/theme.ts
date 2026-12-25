@@ -30,4 +30,11 @@ export const FOCUS =
 /** Every page here: white on a phone, a white card on lilac from a small tablet up. */
 export const PAGE = "bg-default text-default sm:bg-muted flex min-h-dvh flex-col text-base";
 export const CARD = "sm:bg-default sm:border-subtle sm:rounded-xl sm:border sm:p-7";
-export const HEADING = "text-emphasis text-[22px] font-semibold leading-7 tracking-[-0.01em]";
+/** Each step's heading takes the focus when the step is reached, without a ring: nothing can be done there. */
+export const HEADING = "text-emphasis text-[22px] font-semibold leading-7 tracking-[-0.01em] outline-none";
+
+const BUTTON = `inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border transition-colors duration-150 motion-reduce:transition-none ${FOCUS}`;
+export const MAIN_BUTTON = `${BUTTON} bg-brand-default text-brand border-brand-default hover:bg-brand-emphasis min-h-12 px-5 text-base font-semibold`;
+export const PLAIN_BUTTON = `${BUTTON} bg-default text-emphasis border-default hover:bg-subtle min-h-11 px-4 font-medium`;
+/** A row of a list that is one large button. */
+export const LIST = "border-subtle divide-subtle divide-y overflow-hidden rounded-xl border";
