@@ -605,6 +605,29 @@ describe("in the same moment (U42)", () => {
         { googleBusy: nothingInGoogle }
       );
 
+  it("the first try is saved between the two readings of its repeat: the repeat hears that it is moved", async () => {
+    const visit = await online();
+    let reads = 0;
+    const db = prisma.$extends({
+      query: {
+        booking: {
+          async findUnique({ args, query }) {
+            const found = await query(args);
+            reads += 1;
+            if (reads === 1) expect(await move(visit)).toEqual(SAVED);
+            return found;
+          },
+        },
+      },
+    });
+    const asked = { uid: visit.uid, from: iso(FRI, "13:00"), to: iso(MON, "10:00"), sessionUserId: null };
+    const { answer, moved } = await saveCustomerMove(db as unknown as FlowkoDb, asked, NOW, {
+      googleBusy: nothingInGoogle,
+    });
+    expect({ answer, moved }).toEqual({ answer: SAVED, moved: null });
+    expect(await history(visit)).toHaveLength(2);
+  });
+
   it("two windows of one customer with two times: one move, the other window reads that it has changed", async () => {
     const visit = await online();
     const [one, other] = await Promise.all([move(visit), move(visit, { to: iso(MON, "11:00") })]);

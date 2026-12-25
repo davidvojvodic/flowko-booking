@@ -1,11 +1,13 @@
 // Flowko U42: may the customer move this visit by the link now? One function answers it for the page, the free times,
 // the save (once more, inside its transaction) and the mails, so none of them says something else. It starts from what
 // the booking page offers at this moment. It never says which condition failed. Server only.
+import type { MoveOverviewInput } from "@calcom/lib/flowkoBusiness/moveRequests";
 import { isLateCancel } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import type { OnlineLimits } from "@calcom/lib/flowkoBusiness/onlineWindow";
 import type { Ms } from "@calcom/lib/flowkoSalon";
 import type { Prisma } from "@calcom/prisma/client";
 import { BookingStatus, FlowkoBookingActionKind } from "@calcom/prisma/enums";
+import { getBusinessAccess } from "./access";
 import type { StepCopyRow } from "./bookingDay";
 import type { FlowkoDb } from "./db";
 import { readOnlineOffer } from "./onlineOffer";
@@ -97,4 +99,28 @@ export async function visitToMove(db: FlowkoDb, uid: string, now: Date): Promise
       endTime,
     })),
   };
+}
+
+/** Who asks: a customer, with or without a login of their own, or a member of the business. */
+export type Asker = { sessionUserId: number | null };
+
+/** A signed-in member of the business: visits are moved on the calendar, and nothing is answered behind the link. */
+export async function isMember(
+  db: FlowkoDb,
+  sessionUserId: Asker["sessionUserId"],
+  businessId: number
+): Promise<boolean> {
+  if (sessionUserId === null) return false;
+  return (await getBusinessAccess(db, sessionUserId))?.businessId === businessId;
+}
+
+/** The visit the customer sees, if it still stands there and may be moved, else null. */
+export async function visitAskedAbout(
+  db: FlowkoDb,
+  { uid, from, sessionUserId }: MoveOverviewInput & Asker,
+  now: Date
+): Promise<VisitToMove | null> {
+  const visit = await visitToMove(db, uid, now);
+  if (!visit || visit.start !== Date.parse(from)) return null;
+  return (await isMember(db, sessionUserId, visit.businessId)) ? null : visit;
 }

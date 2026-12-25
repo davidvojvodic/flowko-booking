@@ -29,10 +29,10 @@ import {
 import type { FlowkoDb } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { memberTx } from "./memberTx";
-import { type Asker, isMember, visitAskedAbout } from "./moveAnswers";
 import { keptGoogleBusyFor } from "./onlineGoogle";
 import { type OnlineDeps, onlineStartsOf } from "./onlineTimes";
 import { loadBusinessDay } from "./roster";
+import { type Asker, isMember, visitAskedAbout } from "./visitMove";
 import { lockWorkerAdvisory } from "./workerLock";
 
 const log = logger.getSubLogger({ prefix: ["flowko-customer-move"] });
@@ -76,6 +76,23 @@ async function standsThere(db: FlowkoDb, input: Input): Promise<MoveSaveAnswer |
   };
 }
 
+/**
+ * Refused, unless the visit stands at the new time by now: this very request, sent before and slow, may have moved it since
+ * the last look.
+ */
+async function refuseUnlessThere(
+  db: FlowkoDb,
+  input: Input,
+  code: "changed" | "failed"
+): Promise<CustomerMoveResult> {
+  const answer = await standsThere(db, input);
+  return answer ? { answer, moved: null } : refuse(code);
+}
+
+/** Why a customer reads that it did not work: a code only, never whose visit it is. */
+const logNotSaved = (businessId: number, code: string) =>
+  log.warn("customer move not saved", { businessId, code });
+
 async function moveUnderLock(
   tx: Prisma.TransactionClient,
   input: Input,
@@ -100,7 +117,10 @@ async function moveUnderLock(
   const starts = onlineStartsOf(day, worker.memberId, taken, stepsFromCopy(visit.rows), bookable);
   if (!starts.includes(start)) return refuse("taken");
   // Free by the salon's own calendar, but nobody knows about the worker's Google: then it is not „taken“.
-  if (google.unavailable) return refuse("failed");
+  if (google.unavailable) {
+    logNotSaved(businessId, "google_unavailable");
+    return refuse("failed");
+  }
 
   await writeMove(tx, {
     ref: { bookingId, businessId },
@@ -133,7 +153,7 @@ export async function saveCustomerMove(
   const again = await standsThere(db, input);
   if (again) return { answer: again, moved: null };
   const visit = await visitAskedAbout(db, input, now);
-  if (!visit) return refuse("changed");
+  if (!visit) return refuseUnlessThere(db, input, "changed");
   // A time outside the notice and the horizon is no reason to ask Google; a date that does not exist is outside too.
   const start = Date.parse(input.to);
   const { bookable } = onlineWindow(now, visit.limits, visit.timeZone);
@@ -154,10 +174,9 @@ export async function saveCustomerMove(
     // Cancelled, or given another link, between the reading and the write.
     if (error.code === "booking_not_active") return refuse("changed");
     if (error.code !== "member_conflict") throw error;
-    // Waited too long for the worker's day. Whoever held it may have been this very request, sent before.
-    log.warn("customer move not saved", { businessId: visit.businessId, errorClass: error.name });
-    const meanwhile = await standsThere(db, input);
-    return meanwhile ? { answer: meanwhile, moved: null } : refuse("failed");
+    // Waited too long for the worker's day.
+    logNotSaved(visit.businessId, error.code);
+    return refuseUnlessThere(db, input, "failed");
   }
 }
 
