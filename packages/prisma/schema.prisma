@@ -934,6 +934,9 @@ model Booking {
   flowkoBookingSteps   FlowkoBookingStep[]
   flowkoBookingActions FlowkoBookingAction[]
 
+  // Flowko U41: present when the customer made the visit on the booking page.
+  flowkoOnlineVisit FlowkoOnlineVisit?
+
   // @@partial_index([reassignById])
 
   @@index([eventTypeId])
@@ -1033,6 +1036,17 @@ model FlowkoBusiness {
   workerMirrors   FlowkoWorkerMirror[]
   createdAt       DateTime               @default(now())
   updatedAt       DateTime               @updatedAt
+
+  // Flowko U41: online booking (Spletne rezervacije). The page is off until the owner switches it on; notice and
+  // horizon take only the choices of the settings page (CHECK); selfCancelHours above is the cancellation deadline.
+  // The privacy notice is a link or a text, never both (CHECK; https, 1..20000 characters), NULL = none yet.
+  onlinePageOn        Boolean             @default(false)
+  onlineNoticeMinutes Int                 @default(120)
+  onlineHorizonDays   Int                 @default(60)
+  onlineVisitEmail    Boolean             @default(true)
+  privacyNoticeUrl    String?
+  privacyNoticeText   String?
+  onlineVisits        FlowkoOnlineVisit[]
 }
 
 // Flowko U25: a person in a business. userId is unique (one business per user) and NULL only for STAFF without
@@ -1048,6 +1062,8 @@ model FlowkoBusinessMember {
   lockedAt     DateTime?
   displayName  String
   position     Int                    @default(0)
+  // Flowko U41: customers may choose this worker on the booking page; staff book everyone all the same.
+  online       Boolean                @default(true)
   // Flowko U26: the member's usual week (WeekHours JSON, validated in code; NULL = no usual week; CHECK object
   // in the migration), the week changes per date and the absences.
   usualWeek    Json?
@@ -1151,7 +1167,10 @@ model FlowkoService {
   category        String?
   steps           Json
   priceCents      Int?
+  // Flowko U41: openOnline = customers may book it on the booking page, closed until the owner opens it.
+  // onlineBookable stays unused: it starts as open, so a service made by an older version would be open.
   onlineBookable  Boolean               @default(true)
+  openOnline      Boolean               @default(false)
   slotGridMinutes Int?
   position        Int                   @default(0)
   workers         FlowkoServiceWorker[]
@@ -1218,6 +1237,23 @@ model FlowkoBookingAction {
   // Flowko U27: the SET NULL on account and member deletes.
   @@index([userId])
   @@index([actorMemberId])
+}
+
+// Flowko U41: a visit the customer made on the booking page. The row is the mark „Spletno“, formKey (the key of the
+// form that made it) keeps a double tap from making two visits, and the rows of a business are what a customer's
+// upcoming online visits are counted by. totalPriceCents = the total the customer saw, NULL = none was shown. Holds no
+// name, phone or e-mail and goes with the booking.
+model FlowkoOnlineVisit {
+  id              Int            @id @default(autoincrement())
+  bookingId       Int            @unique
+  booking         Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  businessId      Int
+  business        FlowkoBusiness @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  formKey         String         @unique
+  totalPriceCents Int?
+  createdAt       DateTime       @default(now())
+
+  @@index([businessId, createdAt])
 }
 
 model Tracking {

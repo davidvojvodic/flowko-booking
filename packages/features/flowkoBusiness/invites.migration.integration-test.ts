@@ -6,7 +6,7 @@
 // characters; the name is 1..80 characters; a row is never both used and revoked; tokenHash is 64 lower-case hex
 // characters; at most one OPEN (not used, not revoked) invite per business + e-mail and per member; used or revoked
 // rows do not block a new open one; the same e-mail may be open in two businesses; deleting the member or the
-// business deletes its invites; the migration count is 602. Runs only with VITEST_MODE=integration against the
+// business deletes its invites; it is the 602nd migration. Runs only with VITEST_MODE=integration against the
 // throwaway DB (fresh, `prisma migrate deploy`).
 
 import prisma from "@calcom/prisma";
@@ -119,7 +119,8 @@ describe("U29d invite table on a real database", () => {
       SELECT count(*) AS n,
         count(*) FILTER (WHERE "migration_name" = '20261112120000_flowko_business_invites'
           AND "finished_at" IS NOT NULL AND "rolled_back_at" IS NULL) AS applied
-      FROM "_prisma_migrations"`;
+      FROM "_prisma_migrations"
+      WHERE "migration_name" <= '20261112120000_flowko_business_invites'`; // Flowko U41: later ones follow it
     expect(Number(rows[0].n)).toBe(602);
     expect(Number(rows[0].applied)).toBe(1);
   });
