@@ -11,7 +11,7 @@ export function useScreen(
   ready: boolean
 ): {
   /** Around the screen; its first h2 is the heading. */
-  content: RefObject<HTMLDivElement | null>;
+  content: RefObject<HTMLDivElement>;
   toHeading: () => void;
 } {
   const content = useRef<HTMLDivElement>(null);
