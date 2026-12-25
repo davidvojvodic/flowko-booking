@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   toast: vi.fn(),
   invalidateSettings: vi.fn(),
+  invalidateProfile: vi.fn(),
   fetchMe: vi.fn(),
   push: vi.fn(),
   writeText: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock("@calcom/trpc/react", () => ({
           business: {
             me: { fetch: mocks.fetchMe },
             onlineSettings: { invalidate: mocks.invalidateSettings },
+            settings: { invalidate: mocks.invalidateProfile },
           },
         },
       },
@@ -61,6 +63,7 @@ beforeEach(() => {
   mocks.refetch.mockResolvedValue(undefined);
   mocks.update.mockResolvedValue({ status: "saved" });
   mocks.invalidateSettings.mockResolvedValue(undefined);
+  mocks.invalidateProfile.mockResolvedValue(undefined);
   mocks.fetchMe.mockResolvedValue({ hidesCalScreens: true });
   mocks.writeText.mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
@@ -156,12 +159,15 @@ describe("OnlineBookingView (U41)", () => {
             { memberId: 11, online: true },
             { memberId: 12, online: true },
           ],
+          privacyNotice: null,
           expectedUpdatedAt: UPDATED_AT,
         },
       ],
     ]);
     expect(mocks.toast).toHaveBeenCalledWith("Nastavitve so shranjene.", "success");
     expect(mocks.invalidateSettings).toHaveBeenCalledTimes(1);
+    // the profile shows the page to call only while this page is off
+    expect(mocks.invalidateProfile).toHaveBeenCalledTimes(1);
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
@@ -174,7 +180,7 @@ describe("OnlineBookingView (U41)", () => {
   });
 
   it("names what is missing for switching on and keeps the edits", async () => {
-    mocks.update.mockResolvedValue({ status: "missing", missing: ["phone", "service"] });
+    mocks.update.mockResolvedValue({ status: "missing", missing: ["phone", "service", "privacyNotice"] });
     render(<OnlineBookingView />);
     flip(MAIN);
     flip("Petra");
@@ -182,6 +188,8 @@ describe("OnlineBookingView (U41)", () => {
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("Za vklop vpišite telefonsko številko podjetja.");
     expect(alert).toHaveTextContent("Za vklop izberite vsaj eno storitev in delavca, ki jo opravlja.");
+    expect(alert).toHaveTextContent("Za vklop dodajte obvestilo o zasebnosti.");
+    expect(alert).toHaveFocus(); // it stands at the top, „Shrani“ at the end
     expect(mocks.toast).not.toHaveBeenCalled();
     expect(toggle(MAIN)).toBeChecked();
     expect(toggle("Petra")).toBeChecked();
@@ -189,6 +197,61 @@ describe("OnlineBookingView (U41)", () => {
     mocks.update.mockResolvedValue({ status: "saved" });
     await save();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  describe("the privacy notice", () => {
+    const choices = () => screen.getByRole("radiogroup", { name: "Obvestilo o zasebnosti" });
+    const choose = (name: string) => fireEvent.click(within(choices()).getByRole("radio", { name }));
+    const field = () => screen.getByRole("textbox", { name: "Obvestilo o zasebnosti" });
+    const type = (value: string) => fireEvent.change(field(), { target: { value } });
+    const sent = () => mocks.update.mock.calls.at(-1)?.[0].privacyNotice;
+
+    it("is a link or a text; what was typed stays while the owner looks at the other one", async () => {
+      render(<OnlineBookingView />);
+      expect(within(choices()).getByRole("radio", { name: "Povezava" })).toBeChecked();
+      expect(screen.getByText("Stranke ga vidijo, ko vpisujejo podatke.")).toBeVisible();
+      type("https://salon-lina.si/zasebnost");
+      choose("Besedilo");
+      expect(field()).toHaveValue("");
+      type("Kdo smo\n\nSalon <b>Lina</b>");
+      choose("Povezava");
+      expect(field()).toHaveValue("https://salon-lina.si/zasebnost");
+      await save();
+      expect(sent()).toEqual({ kind: "link", url: "https://salon-lina.si/zasebnost" });
+      choose("Besedilo");
+      await save();
+      expect(sent()).toEqual({ kind: "text", text: "Kdo smo\n\nSalon <b>Lina</b>" });
+    });
+
+    it("the stored text is shown, and emptied it is sent as none", async () => {
+      data = { ...ONLINE_SETTINGS, privacyNotice: { kind: "text", text: "Kdo smo" } };
+      render(<OnlineBookingView />);
+      expect(within(choices()).getByRole("radio", { name: "Besedilo" })).toBeChecked();
+      expect(field()).toHaveValue("Kdo smo");
+      type("  ");
+      await save();
+      expect(sent()).toBeNull();
+    });
+
+    it("a link without https and a text that is too long say so at the field and nothing is sent", async () => {
+      render(<OnlineBookingView />);
+      type("salon-lina.si/zasebnost");
+      await save();
+      expect(screen.getByRole("alert")).toHaveTextContent("Povezava se mora začeti s https://.");
+      expect(field()).toBeInvalid();
+      expect(field()).toHaveFocus(); // „Shrani“ is far below it
+      expect(field()).toHaveAccessibleDescription("Povezava se mora začeti s https://.");
+      choose("Besedilo");
+      expect(screen.queryByRole("alert")).toBeNull();
+      type("a".repeat(20_001));
+      await save();
+      expect(screen.getByRole("alert")).toHaveTextContent("Dolžina mora biti največ 20000 znakov");
+      expect(mocks.update).not.toHaveBeenCalled();
+      type("a".repeat(20_000));
+      await save();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(mocks.update).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("somebody else saved meanwhile: the stored settings come back with a notice", async () => {
@@ -267,6 +330,9 @@ describe("OnlineBookingView (U41)", () => {
       for (const row of within(group).getAllByRole("listitem")) {
         expect(row.querySelector("[role=label] > .min-h-11")).not.toBeNull();
       }
+    }
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio.parentElement?.querySelector("label > .min-h-11")).not.toBeNull();
     }
     expect(screen.getByRole("button", { name: "Copy" })).toHaveClass("h-11");
     expect(screen.getByRole("button", { name: "Save" })).toHaveClass("h-11");

@@ -59,6 +59,7 @@ export const ONLINE_SETTINGS: OnlineSettingsView = {
     { memberId: 11, displayName: "Maja", online: true },
     { memberId: 12, displayName: "Petra", online: false },
   ],
+  privacyNotice: null,
   updatedAt: UPDATED_AT,
 };
 
