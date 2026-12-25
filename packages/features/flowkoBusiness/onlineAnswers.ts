@@ -11,9 +11,9 @@ import type { FlowkoDb } from "./db";
 import { type OnlineOffer, readOnlineOffer } from "./onlineOffer";
 import { getOnlineDay, getOnlineOverview, type OnlineDeps, type OnlineRequest } from "./onlineTimes";
 
-const requestFor = (offer: OnlineOffer, memberIds: number[]): OnlineRequest => ({
+const requestFor = (offer: OnlineOffer): OnlineRequest => ({
   businessId: offer.businessId,
-  memberIds,
+  memberIds: offer.workers.map((worker) => worker.memberId),
   serviceIds: offer.services.map((service) => service.id),
   limits: offer.limits,
 });
@@ -24,13 +24,9 @@ export async function answerOnlineOverview(
   now: Date,
   deps: OnlineDeps = {}
 ): Promise<OnlineOverviewAnswer> {
-  const offer = await readOnlineOffer(db, input.slug, input.serviceIds);
+  const offer = await readOnlineOffer(db, { ...input, workerId: null });
   if (typeof offer === "string") return { code: offer };
-  const request = requestFor(
-    offer,
-    offer.workers.map((worker) => worker.memberId)
-  );
-  const overview = await getOnlineOverview(db, request, now, deps);
+  const overview = await getOnlineOverview(db, requestFor(offer), now, deps);
   // Everybody unread is "did not load"; with somebody read, only the read ones are listed.
   if (overview.people.length === 0) return { code: "failed" };
   const nameOf = new Map(offer.workers.map((worker) => [worker.memberId, worker.name]));
@@ -55,13 +51,9 @@ export async function answerOnlineDay(
   now: Date,
   deps: OnlineDeps = {}
 ): Promise<OnlineDayAnswer> {
-  const offer = await readOnlineOffer(db, input.slug, input.serviceIds);
+  const offer = await readOnlineOffer(db, input);
   if (typeof offer === "string") return { code: offer };
-  const memberIds = offer.workers
-    .map((worker) => worker.memberId)
-    .filter((memberId) => input.workerId === null || memberId === input.workerId);
-  if (memberIds.length === 0) return { code: "changed" };
-  const day = await getOnlineDay(db, { ...requestFor(offer, memberIds), date: input.date }, now, deps);
+  const day = await getOnlineDay(db, { ...requestFor(offer), date: input.date }, now, deps);
   if (day.people.length === 0) return { code: "failed" };
   const starts = new Set<string>();
   day.people.forEach((person) => person.starts.forEach((start) => starts.add(start)));

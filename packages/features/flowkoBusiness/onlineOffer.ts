@@ -9,6 +9,7 @@ import { readOnlinePage } from "./onlinePage";
 export type OnlineOffer = {
   businessId: number;
   timeZone: string;
+  address: string | null;
   limits: OnlineLimits;
   /** The chosen services in the order of the salon's list. */
   services: OnlineService[];
@@ -16,15 +17,23 @@ export type OnlineOffer = {
   minutes: number;
   /** null = no total is shown, because a service has no price. */
   priceCents: number | null;
-  /** Who does all of them, in calendar order; never empty. */
-  workers: Array<{ memberId: number; name: string }>;
+  /** Who may be chosen, in calendar order; never empty. Each does all of the services. */
+  workers: Array<{ memberId: number; userId: number; name: string }>;
+};
+export type OnlineChoice = {
+  slug: string;
+  serviceIds: number[];
+  /** null = „Kdorkoli“. */
+  workerId: number | null;
 };
 
-/** "off" = the page is off or gone; "changed" = a service is not open any more, or nobody does all of them. */
+/**
+ * "off" = the page is off or gone; "changed" = a service is not open any more, the worker is not offered for it, or
+ * nobody does all of them.
+ */
 export async function readOnlineOffer(
   db: FlowkoDb,
-  slug: string,
-  serviceIds: number[]
+  { slug, serviceIds, workerId }: OnlineChoice
 ): Promise<OnlineOffer | "off" | "changed"> {
   const page = await readOnlinePage(db, slug);
   if (!page?.on) return "off";
@@ -33,23 +42,30 @@ export async function readOnlineOffer(
 
   const business = await db.flowkoBusiness.findUnique({
     where: { slug },
-    select: { id: true, timeZone: true, onlineNoticeMinutes: true, onlineHorizonDays: true },
+    select: { id: true, timeZone: true, address: true, onlineNoticeMinutes: true, onlineHorizonDays: true },
   });
   if (!business) return "off";
-  const workerIds = services[0].workerIds.filter((id) => services.every((s) => s.workerIds.includes(id)));
-  const workers = await db.flowkoBusinessMember.findMany({
+  const workerIds = services[0].workerIds.filter(
+    (id) => (workerId === null || id === workerId) && services.every((s) => s.workerIds.includes(id))
+  );
+  const members = await db.flowkoBusinessMember.findMany({
     where: { id: { in: workerIds }, businessId: business.id },
-    select: { id: true, displayName: true },
+    select: { id: true, userId: true, displayName: true },
     orderBy: [{ position: "asc" }, { id: "asc" }],
   });
+  // A worker always has a user (U25 CHECK).
+  const workers = members.flatMap(({ id, userId, displayName }) =>
+    userId === null ? [] : [{ memberId: id, userId, name: displayName }]
+  );
   if (workers.length === 0) return "changed";
   return {
     businessId: business.id,
     timeZone: business.timeZone,
+    address: business.address,
     limits: { noticeMinutes: business.onlineNoticeMinutes, horizonDays: business.onlineHorizonDays },
     services,
     minutes,
     priceCents,
-    workers: workers.map((worker) => ({ memberId: worker.id, name: worker.displayName })),
+    workers,
   };
 }
