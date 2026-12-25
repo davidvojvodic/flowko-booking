@@ -4,8 +4,7 @@
 // refusal is FlowkoBusinessError("bad_customer"), whose message carries no data. Server only.
 // Flowko U32b: with an explicit `noContact` a name alone is enough (a copied notebook entry); never by omission.
 import { contructEmailFromPhoneNumber } from "@calcom/lib/contructEmailFromPhoneNumber";
-import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { z } from "zod";
+import { customerEmail, customerPhone } from "@calcom/lib/flowkoBusiness/customerContact";
 import { makeNoContactEmail } from "./deskEmail"; // Flowko U32b
 import { FlowkoBusinessError } from "./errors";
 
@@ -20,28 +19,10 @@ export type CustomerInput = {
 export type Customer = { name: string; email: string | null; phone: string | null; attendeeEmail: string };
 
 const NAME_MAX = 80;
-const EMAIL_MAX = 254;
-/** The desk-only placeholder domain (U25) and Cal's phone-only attendee domain are never a customer's e-mail. */
-const REFUSED_EMAIL_DOMAINS = ["@flowko.invalid", "@sms.cal.com"];
-const DEFAULT_COUNTRY = "SI";
 
-const emailSchema = z.string().email();
-
-function parseEmail(raw: string): string {
-  const email = raw.trim().toLowerCase();
-  if (email.length > EMAIL_MAX || !emailSchema.safeParse(email).success) {
-    throw new FlowkoBusinessError("bad_customer");
-  }
-  if (REFUSED_EMAIL_DOMAINS.some((domain) => email.endsWith(domain))) {
-    throw new FlowkoBusinessError("bad_customer");
-  }
-  return email;
-}
-
-function parsePhone(raw: string): string {
-  const parsed = parsePhoneNumberFromString(raw.trim(), DEFAULT_COUNTRY);
-  if (!parsed || !parsed.isValid()) throw new FlowkoBusinessError("bad_customer");
-  return parsed.number;
+function valid(value: string | null): string {
+  if (value === null) throw new FlowkoBusinessError("bad_customer");
+  return value;
 }
 
 /**
@@ -65,8 +46,8 @@ export function parseCustomer(input: CustomerInput): Customer {
     return { name, email: null, phone: null, attendeeEmail: makeNoContactEmail() };
   }
 
-  const email = rawEmail === "" ? null : parseEmail(rawEmail);
-  const phone = rawPhone === "" ? null : parsePhone(rawPhone);
+  const email = rawEmail === "" ? null : valid(customerEmail(rawEmail));
+  const phone = rawPhone === "" ? null : valid(customerPhone(rawPhone));
   const attendeeEmail = email ?? contructEmailFromPhoneNumber(phone as string);
   return { name, email, phone, attendeeEmail };
 }
