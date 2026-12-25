@@ -12,6 +12,7 @@ import { cancelBusinessBooking, cancelBusinessBookingAsCustomer, moveBusinessBoo
 import { sendBusinessBookingCancelled, sendBusinessCancelNotice } from "./bookingMail";
 import { createBusinessBooking } from "./bookingWriter";
 import { addLoginMember, createBusiness } from "./business";
+import { finishFormCancel, receiveFormCancel } from "./cancelByForm";
 import { type DeskCancelled, getDeskDay } from "./desk";
 import { getOnlineDay } from "./onlineTimes";
 import { setUsualWeek } from "./roster";
@@ -82,15 +83,19 @@ let cut: number;
 const settings = (data: { onlinePageOn?: boolean; selfCancelHours?: number }) =>
   prisma.flowkoBusiness.update({ where: { id: businessId }, data, select: { id: true } });
 
-async function visit(time = "13:00"): Promise<{ bookingId: number; uid: string }> {
+async function visit(
+  time = "13:00",
+  over: { workerMemberId?: number; name?: string; email?: string } = {}
+): Promise<{ bookingId: number; uid: string }> {
+  const { workerMemberId = anaMemberId, name = "Katja Zupan", email = "katja@example.com" } = over;
   const saved = await createBusinessBooking(
     prisma,
     olga,
     {
-      workerMemberId: anaMemberId,
+      workerMemberId,
       serviceIds: [cut],
       start: at(DAY, time),
-      customer: { name: "Katja Zupan", email: "katja@example.com", phone: "041 123 456" },
+      customer: { name, email, phone: "041 123 456" },
       confirmOverride: true,
     },
     at("2027-01-04", "08:00"),
@@ -420,5 +425,197 @@ describe("who gets which mail (U41)", () => {
     expect(own[1].text.replace(sentence, "").trim()).toBe(byStaff[1].text.trim());
     expect(own[1].html.split(sentence)).toHaveLength(2);
     expect(own[0]).toEqual(byStaff[0]);
+  });
+});
+
+describe("cancelled without the e-mail: by name, e-mail and time (U41)", () => {
+  const SALON = "salon@example.com";
+  const CUSTOMER = "katja@example.com";
+  const SENT = at("2027-01-14", "20:14");
+  let olgaMemberId: number;
+
+  beforeEach(async () => {
+    vi.stubEnv("INTEGRATION_TEST_MODE", "false");
+    await prisma.flowkoBusiness.update({
+      where: { id: businessId },
+      data: { email: SALON },
+      select: { id: true },
+    });
+    ({ id: olgaMemberId } = await prisma.flowkoBusinessMember.findUniqueOrThrow({
+      where: { userId: olga },
+      select: { id: true },
+    }));
+    await prisma.flowkoServiceWorker.create({ data: { serviceId: cut, memberId: olgaMemberId } });
+    transport.sent.length = 0;
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const form = (over: Partial<{ name: string; email: string; date: string; time: string }> = {}) => ({
+    slug,
+    name: "Katja Zupan",
+    email: CUSTOMER,
+    date: DAY,
+    time: "13:00",
+    ...over,
+  });
+  /** The whole way of one request, as the route takes it. */
+  async function send(over: Parameters<typeof form>[0] = {}, now = SENT): Promise<string> {
+    const received = await receiveFormCancel(prisma, form(over), now);
+    if (received.code === "received")
+      await finishFormCancel(prisma, received.cancel, { syncGoogle: async () => undefined });
+    return received.code;
+  }
+  const isCancelled = async (bookingId: number) =>
+    (await prisma.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { status: true } }))
+      .status === "CANCELLED";
+
+  it("one visit: cancelled as from the link, with the same mails and the same „Pozna odpoved“", async () => {
+    const [byForm, byItsLink] = [await visit("13:00"), await visit("14:00")];
+    expect(await send()).toBe("received");
+    expect(await onTheCalendar(byForm.bookingId)).toMatchObject({ by: "customer", late: true });
+    const formMails = mails();
+    expect(formMails.map((mail) => mail.to)).toEqual([anaEmail, CUSTOMER, SALON]);
+    expect(formMails[1].text).toContain("Prejeli smo odpoved termina oziroma odstop od pogodbe: Striženje, ");
+    expect(formMails[2].subject).toBe("Pozna odpoved: Striženje, petek, 15. januar, 13:00");
+
+    await cancelBusinessBookingAsCustomer(prisma, { uid: byItsLink.uid, sessionUserId: null }, SENT, {
+      syncGoogle: async () => undefined,
+    });
+    const withoutTimes = (sent: SentMail[]) =>
+      sent.map(({ to, subject }) => [to, subject.replace(/\d+:\d\d/g, "")]);
+    expect(withoutTimes(mails())).toEqual(withoutTimes(formMails));
+  });
+
+  it("finds it whatever the case of the address and without the name, as long as there is one", async () => {
+    const { bookingId } = await visit("13:00");
+    await visit("14:00");
+    await visit("13:00", { workerMemberId: olgaMemberId, name: "Nina Kos", email: "nina@example.com" });
+    await send({ email: " KATJA@Example.com ", name: "Katja" });
+    expect(await isCancelled(bookingId)).toBe(true);
+  });
+
+  it("two at that time under one address: the name decides, however it is written", async () => {
+    const katja = await visit("13:00");
+    const nina = await visit("13:00", { workerMemberId: olgaMemberId, name: "Nina Kovač" });
+    await send({ name: "  nina   KOVAC " });
+    expect([await isCancelled(katja.bookingId), await isCancelled(nina.bookingId)]).toEqual([false, true]);
+  });
+
+  const NOT_FOUND =
+    "Prejeli smo odpoved termina oziroma odstop od pogodbe za petek, 15. januar 2027, ob 13:00. Oddano 14. januarja 2027 ob 20:14. Termina s temi podatki nismo našli, zato ni odpovedan. Pokličite 040 000 123.";
+
+  it("no visit: the customer's mail says so without the typed name, the salon gets everything that was typed", async () => {
+    const { bookingId } = await visit("13:00");
+    expect(await send({ email: "someone@example.com", name: "Eva Novak" })).toBe("received");
+    expect(await isCancelled(bookingId)).toBe(false);
+    const [salon, customer, ...more] = mails();
+    expect(more).toEqual([]);
+    expect([customer.to, salon.to]).toEqual(["someone@example.com", SALON]);
+
+    expect(customer.subject).toBe("Odpoved termina: Salon Lina");
+    expect(customer.text).toContain(NOT_FOUND);
+    expect(customer.subject + customer.text + customer.html).not.toMatch(/Eva|Novak|Striženje|Katja/);
+
+    expect(salon.subject).toBe("Odpoved, preverite termin: petek, 15. januar, 13:00");
+    for (const line of [
+      "Termina ni bilo mogoče zanesljivo določiti, zato ni odpovedan.",
+      "Ime in priimek: Eva Novak",
+      "E-pošta: someone@example.com",
+      "Datum in ura termina: petek, 15. januar 2027, ob 13:00",
+    ])
+      expect(salon.text).toContain(line);
+    expect(salon.text).toContain(`/koledar?view=day&date=${DAY}`);
+  });
+
+  it("not clear which: nothing is cancelled and both are told", async () => {
+    const katja = await visit("13:00");
+    const nina = await visit("13:00", { workerMemberId: olgaMemberId, name: "Nina Kovač" });
+    await send({ name: "Eva Novak" });
+    expect([await isCancelled(katja.bookingId), await isCancelled(nina.bookingId)]).toEqual([false, false]);
+    const [customer, salon] = mails();
+    expect([customer.to, salon.to]).toEqual([CUSTOMER, SALON]);
+    expect(customer.text).toContain(NOT_FOUND);
+    expect(salon.text).toContain("Ime in priimek: Eva Novak");
+  });
+
+  it("without a phone number and an e-mail of the business: no sentence about calling, the owner is told", async () => {
+    const owner = await prisma.flowkoBusiness.update({
+      where: { id: businessId },
+      data: { phone: null, email: null },
+      select: { members: { where: { userId: olga }, select: { user: { select: { email: true } } } } },
+    });
+    await send();
+    const all = mails();
+    expect(all.map((mail) => mail.to).sort()).toEqual([CUSTOMER, owner.members[0].user?.email].sort());
+    const customer = all.find((mail) => mail.to === CUSTOMER);
+    expect(customer?.text).toContain("zato ni odpovedan.");
+    expect(customer?.text).not.toContain("Pokličite");
+  });
+
+  it("cancelled already: the same receipt again, and nothing to the salon or the worker", async () => {
+    const { bookingId } = await visit("13:00");
+    await send();
+    const [, first] = mails();
+    await send({ name: "Katja Z." }, at(DAY, "09:00"));
+    const again = mails();
+    expect(again).toEqual([first]);
+    expect(await onTheCalendar(bookingId)).toMatchObject({ by: "customer" });
+  });
+
+  it("sent twice at once: cancelled once, one notice to the salon, a receipt for each", async () => {
+    const { bookingId } = await visit("13:00");
+    await Promise.all([send(), send()]);
+    expect(await isCancelled(bookingId)).toBe(true);
+    expect(await prisma.flowkoBookingAction.count({ where: { bookingId, action: "CANCELLED" } })).toBe(1);
+    const all = mails().map((mail) => mail.to);
+    expect(all.filter((to) => to === SALON)).toHaveLength(1);
+    expect(all.filter((to) => to === CUSTOMER)).toHaveLength(2);
+  });
+
+  it("cancelled by the salon before: the receipt has the time the form was sent", async () => {
+    const { bookingId } = await visit("13:00");
+    await cancelBusinessBooking(prisma, olga, { bookingId }, at("2027-01-10", "08:00"), quiet);
+    await send();
+    const sent = mails();
+    expect(sent.map((mail) => mail.to)).toEqual([CUSTOMER]);
+    expect(sent[0].text).toContain("ob 13:00. Oddano 14. januarja 2027 ob 20:14.");
+  });
+
+  it("handed to another worker before: the visit that stands is cancelled", async () => {
+    const old = await visit("13:00");
+    await cancelBusinessBooking(
+      prisma,
+      olga,
+      { bookingId: old.bookingId, handoverToMemberId: olgaMemberId },
+      at("2027-01-10", "08:00"),
+      quiet
+    );
+    const standing = await visit("13:00", { workerMemberId: olgaMemberId });
+    await send();
+    expect(await isCancelled(standing.bookingId)).toBe(true);
+    transport.sent.length = 0;
+    await send();
+    expect(mails().map((mail) => mail.to)).toEqual([CUSTOMER]);
+  });
+
+  it("a visit without an e-mail is never found, whatever address is typed", async () => {
+    const placeholder = await visit("13:00", { email: "" });
+    const stored = await prisma.attendee.findFirstOrThrow({
+      where: { bookingId: placeholder.bookingId },
+      select: { email: true },
+    });
+    await send({ email: stored.email });
+    expect(await isCancelled(placeholder.bookingId)).toBe(false);
+  });
+
+  it("the page's answer: past by the clock alone, off without such a page, received for everything else", async () => {
+    await visit("13:00");
+    expect(await send({}, at(DAY, "13:00"))).toBe("past");
+    expect(await send({ email: "someone@example.com" }, at(DAY, "13:00"))).toBe("past");
+    expect((await receiveFormCancel(prisma, { ...form(), slug: "no-such-salon" }, SENT)).code).toBe("off");
+    await settings({ onlinePageOn: false });
+    expect(await send()).toBe("received");
   });
 });
