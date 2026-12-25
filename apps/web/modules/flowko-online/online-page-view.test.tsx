@@ -162,7 +162,7 @@ describe("the booking page switched off (U41)", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("without a phone number it names the salon", () => {
+  it("without a phone number it names the salon, and the only link is the one to cancel", () => {
     const { container } = render(
       <OnlinePageView
         page={{ on: false, salon: { name: "Frizerstvo Maja s.p.", address: null, phone: null } }}
@@ -174,13 +174,26 @@ describe("the booking page switched off (U41)", () => {
         "Za rezervacijo, prestavitev ali odpoved termina se obrnite na ponudnika storitve: Frizerstvo Maja s.p."
       )
     ).toBeVisible();
-    expect(container.querySelector("a")).toBeNull();
+    expect([...container.querySelectorAll("a")].map(plain)).toEqual(["Odpoved termina"]);
   });
 
   it("a page that is on without a service to choose shows the phone too, never an empty list", () => {
     render(<OnlinePageView page={{ ...PAGE, services: [] }} slug="salon-lina" />);
     expect(screen.getByText("Termin rezervirajte po telefonu.")).toBeVisible();
     expect(screen.queryByText("Izberite storitve")).toBeNull();
+  });
+});
+
+describe("„Odpoved termina“ on the booking page (U41)", () => {
+  it.each([
+    ["switched on, under the services", PAGE],
+    ["switched off", { on: false as const, salon }],
+  ])("%s it leads to cancelling without the e-mail", (_name, page) => {
+    render(<OnlinePageView page={page} slug="salon-lina" />);
+    expect(screen.getByRole("link", { name: "Odpoved termina" })).toHaveAttribute(
+      "href",
+      "/salon-lina/odpoved"
+    );
   });
 });
 
@@ -193,7 +206,9 @@ describe("reading and tapping on a small phone (U41)", () => {
     for (const target of targets) expect(target.className).toMatch(tall);
     unmount();
     render(<OnlinePageView page={{ on: false, salon }} slug="salon-lina" />);
-    expect(screen.getByRole("link").className).toMatch(tall);
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link.className).toMatch(tall);
   });
 
   it("speaks English", () => {

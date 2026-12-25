@@ -162,6 +162,7 @@ describe("OnlineBookingView (U41)", () => {
           privacyNotice: null,
           noticeMinutes: 120,
           horizonDays: 60,
+          selfCancelHours: 24,
           expectedUpdatedAt: UPDATED_AT,
         },
       ],
@@ -171,6 +172,24 @@ describe("OnlineBookingView (U41)", () => {
     // the profile shows the page to call only while this page is off
     expect(mocks.invalidateProfile).toHaveBeenCalledTimes(1);
     expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("the deadline for cancelling: 2, 12, 24 or 48 hours, what it does, and it is saved with the rest", async () => {
+    render(<OnlineBookingView />);
+    const deadline = screen.getByRole("combobox", { name: "Rok za odpoved" });
+    expect(deadline).toHaveValue("24");
+    expect(
+      within(deadline)
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+    ).toEqual(["2 uri pred terminom", "12 ur pred terminom", "24 ur pred terminom", "48 ur pred terminom"]);
+    expect(deadline).toHaveAccessibleDescription(
+      "Po tem roku lahko stranka termin še vedno odpove, vi pa vidite oznako „Pozna odpoved“."
+    );
+    expect(deadline).toHaveClass("h-11");
+    fireEvent.change(deadline, { target: { value: "2" } });
+    await save();
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ selfCancelHours: 2 }));
   });
 
   it("how late and how far ahead customers may book, each one of four values", async () => {

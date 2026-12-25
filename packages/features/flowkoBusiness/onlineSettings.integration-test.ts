@@ -97,6 +97,7 @@ async function form(over: Partial<UpdateOnlineSettingsInput> = {}): Promise<Upda
     privacyNotice: s.privacyNotice,
     noticeMinutes: s.noticeMinutes,
     horizonDays: s.horizonDays,
+    selfCancelHours: s.selfCancelHours,
     expectedUpdatedAt: s.updatedAt,
     ...over,
   };
@@ -111,7 +112,7 @@ const withoutPhone = () =>
   prisma.flowkoBusiness.update({ where: { id: businessId }, data: { phone: null }, select: { id: true } });
 
 describe("getOnlineSettings (U41)", () => {
-  it("a team starts with the page off, every service closed and every worker online", async () => {
+  it("a team starts with the page off, every service closed, every worker online and 24 hours for cancelling", async () => {
     expect(await getOnlineSettings(prisma, olga)).toEqual({
       slug,
       on: false,
@@ -127,6 +128,7 @@ describe("getOnlineSettings (U41)", () => {
       privacyNotice: null,
       noticeMinutes: 120,
       horizonDays: 60,
+      selfCancelHours: 24,
       updatedAt: expect.any(Date),
     });
   });
@@ -154,6 +156,7 @@ describe("getOnlineSettings (U41)", () => {
       privacyNotice: LINK,
       noticeMinutes: 120,
       horizonDays: 60,
+      selfCancelHours: 24 as const,
       expectedUpdatedAt: new Date(),
     };
     expect(await codeOf(updateOnlineSettings(prisma, olga, input))).toBe("forbidden");
@@ -185,8 +188,17 @@ describe("updateOnlineSettings (U41)", () => {
     });
   });
 
+  it("the deadline for cancelling is saved with the rest", async () => {
+    expect(await save({ selfCancelHours: 48 })).toEqual({ status: "saved" });
+    expect(await getOnlineSettings(prisma, olga)).toMatchObject({ on: false, selfCancelHours: 48 });
+  });
+
   it("switching on names what is missing and writes nothing", async () => {
-    expect(await save({ on: true })).toEqual({ status: "missing", missing: ["service", "privacyNotice"] });
+    expect(await save({ on: true, selfCancelHours: 2 })).toEqual({
+      status: "missing",
+      missing: ["service", "privacyNotice"],
+    });
+    expect((await getOnlineSettings(prisma, olga)).selfCancelHours).toBe(24);
     expect(await save({ on: true, privacyNotice: LINK })).toEqual({
       status: "missing",
       missing: ["service"],
@@ -257,7 +269,7 @@ describe("updateOnlineSettings (U41)", () => {
   it("how late and how far ahead customers may book: one of the offered values, and it counts at once", async () => {
     await save({ on: true, services: [{ id: cut, open: true }], privacyNotice: LINK });
     const limits = async () => {
-      const offer = await readOnlineOffer(prisma, slug, [cut]);
+      const offer = await readOnlineOffer(prisma, { slug, serviceIds: [cut], workerId: null });
       return typeof offer === "string" ? offer : offer.limits;
     };
     expect(await limits()).toEqual({ noticeMinutes: 120, horizonDays: 60 });

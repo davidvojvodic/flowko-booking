@@ -1,6 +1,7 @@
 // Flowko U41: „Spletne rezervacije“, the owner's settings of the booking page (/<business>): its switch and link, the
-// how late and how far ahead customers may book, the salon's privacy notice, the services that are open on it and the
-// workers a customer can choose there. All of it is one form over viewer.flowko.business.onlineSettings, so everything can be prepared while the page is off and „Shrani“ saves it at
+// how late and how far ahead customers may book, the deadline for cancelling, the salon's privacy notice, the services
+// that are open on it and the workers a customer can choose there. All of it is one form over
+// viewer.flowko.business.onlineSettings, so everything can be prepared while the page is off and „Shrani“ saves it at
 // once. What the page cannot be on without comes back as a list and is named above the form; the edits stay. Like
 // the business profile, the form is keyed by updatedAt and sends it back, so it never writes over somebody's change.
 "use client";
@@ -16,6 +17,7 @@ import {
   ONLINE_NOTICE_MINUTES,
   priceText,
 } from "@calcom/lib/flowkoBusiness/online";
+import { CANCEL_HOURS, type CancelHours } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import { Alert } from "@calcom/ui/components/alert";
@@ -44,6 +46,7 @@ type FormValues = {
   privacyNotice: PrivacyNoticeValues;
   noticeMinutes: number;
   horizonDays: number;
+  selfCancelHours: CancelHours;
 };
 
 const MISSING_KEYS: Record<OnlinePageNeed, string> = {
@@ -97,6 +100,7 @@ function LimitSelect(props: {
   registration: UseFormRegisterReturn;
   label: string;
   options: { value: number; text: string }[];
+  note?: string;
 }) {
   const id = useId();
   return (
@@ -106,6 +110,7 @@ function LimitSelect(props: {
       </label>
       <select
         id={id}
+        aria-describedby={props.note && `${id}-note`}
         className="border-default bg-default text-emphasis h-11 rounded-md border px-2 text-sm"
         {...props.registration}>
         {props.options.map(({ value, text }) => (
@@ -114,6 +119,11 @@ function LimitSelect(props: {
           </option>
         ))}
       </select>
+      {props.note && (
+        <p id={`${id}-note`} className="text-subtle mt-1 text-sm">
+          {props.note}
+        </p>
+      )}
     </div>
   );
 }
@@ -175,6 +185,8 @@ function PageLink({ slug }: { slug: string }) {
   );
 }
 
+const cancelHoursOf = (hours: number): CancelHours => CANCEL_HOURS.find((choice) => choice === hours) ?? 24;
+
 const toFormValues = (settings: OnlineSettingsView): FormValues => ({
   on: settings.on,
   services: settings.services.map(({ id, open }) => ({ id, open })),
@@ -182,6 +194,7 @@ const toFormValues = (settings: OnlineSettingsView): FormValues => ({
   privacyNotice: toPrivacyNoticeValues(settings.privacyNotice),
   noticeMinutes: settings.noticeMinutes,
   horizonDays: settings.horizonDays,
+  selfCancelHours: cancelHoursOf(settings.selfCancelHours),
 });
 
 const serviceDetail = ({ minutes, priceCents }: OnlineSettingsService) =>
@@ -316,6 +329,15 @@ function OnlineBookingForm(props: {
           options={ONLINE_HORIZON_DAYS.map((days) => ({
             value: days,
             text: t("flowko_online_settings_horizon_option", { days }),
+          }))}
+        />
+        <LimitSelect
+          registration={form.register("selfCancelHours", { valueAsNumber: true })}
+          label={t("flowko_online_settings_deadline")}
+          note={t("flowko_online_settings_deadline_note")}
+          options={CANCEL_HOURS.map((hours) => ({
+            value: hours,
+            text: t("flowko_online_settings_notice_option", { count: hours }),
           }))}
         />
       </div>

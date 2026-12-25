@@ -43,6 +43,11 @@ import FlowkoCancelNoticeEmail, {
   type FlowkoCancelNoticeLocale,
   type FlowkoCancelNoticeMail,
 } from "./templates/flowko-cancel-notice-email";
+// Flowko U41: the form without the e-mail found no visit
+import FlowkoCancelCheckEmail, { type FlowkoCancelCheckMail } from "./templates/flowko-cancel-check-email";
+import FlowkoCancelNotFoundEmail, {
+  type FlowkoCancelNotFoundMail,
+} from "./templates/flowko-cancel-not-found-email";
 // Flowko U29d: the invite mail
 import FlowkoInviteEmail, {
   type FlowkoInviteLocale,
@@ -821,3 +826,9 @@ export const sendFlowkoCancelNoticeEmail = async (
   notice: FlowkoCancelNoticeMail,
   locale?: FlowkoCancelNoticeLocale
 ): Promise<MailSendOutcome> => new FlowkoCancelNoticeEmail(notice, locale).sendEmailOrThrow();
+
+/** Flowko U41: to the customer and to the salon when the form without the e-mail found no visit; as the notice above. */
+export const sendFlowkoCancelNotFoundEmail = (mail: FlowkoCancelNotFoundMail): Promise<MailSendOutcome> =>
+  new FlowkoCancelNotFoundEmail(mail).sendEmailOrThrow();
+export const sendFlowkoCancelCheckEmail = (mail: FlowkoCancelCheckMail): Promise<MailSendOutcome> =>
+  new FlowkoCancelCheckEmail(mail).sendEmailOrThrow();

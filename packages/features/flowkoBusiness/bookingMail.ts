@@ -21,12 +21,14 @@ import { WEBAPP_URL } from "@calcom/lib/constants"; // Flowko U29e: E7
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk"; // Flowko U29e: E7
 import { slInviteDate } from "@calcom/lib/flowkoBusiness/invites"; // Flowko U29e: E7
 import { todayIn } from "@calcom/lib/flowkoBusiness/roster"; // Flowko U29e: E7
+import { fullVisitDate, visitDate } from "@calcom/lib/flowkoBusiness/visitDate"; // Flowko U41
 import isSmsCalEmail from "@calcom/lib/isSmsCalEmail"; // Flowko U29e: E7
 import logger from "@calcom/lib/logger";
 import prisma from "@calcom/prisma";
-import { BookingStatus, FlowkoBusinessRole } from "@calcom/prisma/enums"; // Flowko U29e: E7
+import { BookingStatus, FlowkoBookingActionKind, FlowkoBusinessRole } from "@calcom/prisma/enums"; // Flowko U29e: E7
 import { EventTypeMetaDataSchema } from "@calcom/prisma/zod-utils";
 import type { CalendarEvent } from "@calcom/types/Calendar";
+import { z } from "zod";
 
 const log = logger.getSubLogger({ prefix: ["flowko-business-booking-mail"] });
 
@@ -96,12 +98,84 @@ export function sendBusinessBookingMoved(bookingId: number): Promise<void> {
   });
 }
 
+/** The distinct service names of a booking, in the order they are done. */
+const serviceNames = (steps: { serviceName: string }[]) =>
+  Array.from(new Set(steps.map((step) => step.serviceName)));
+
+const customerCancelSchema = z.object({ by: z.literal("customer"), late: z.boolean().optional() });
+type CustomerCancel = { at: Date; late: boolean; timeZone: string };
+
+/** Flowko U41: the customer's own cancellation of this booking; null when the business cancelled or handed it over. */
+async function customerCancel(bookingId: number): Promise<CustomerCancel | null> {
+  const cancel = await prisma.flowkoBookingAction.findFirst({
+    where: { bookingId, action: FlowkoBookingActionKind.CANCELLED },
+    select: { createdAt: true, details: true, business: { select: { timeZone: true } } },
+    orderBy: { id: "desc" },
+  });
+  const details = customerCancelSchema.safeParse(cancel?.details);
+  if (!cancel || !details.success) return null;
+  return { at: cancel.createdAt, late: details.data.late === true, timeZone: cancel.business.timeZone };
+}
+
+/** Flowko U41: what the customer's receipt names; nothing for a cancellation that was not her own. */
+async function cancelReceipt(
+  bookingId: number,
+  cancel: Omit<CustomerCancel, "late"> | null
+): Promise<Pick<CalendarEvent, "flowkoCancelReceipt">> {
+  if (!cancel) return {};
+  const steps = await prisma.flowkoBookingStep.findMany({
+    where: { bookingId },
+    select: { serviceName: true },
+    orderBy: { index: "asc" },
+  });
+  return {
+    flowkoCancelReceipt: {
+      serviceNames: serviceNames(steps),
+      cancelledAt: cancel.at.toISOString(),
+      timeZone: cancel.timeZone,
+    },
+  };
+}
+
 /** The „cancelled“ mails; `length` is set because Cal's cancel sender logs an error without it. */
 export function sendBusinessBookingCancelled(bookingId: number): Promise<void> {
   return sendLogged("cancelled", bookingId, async () => {
     const { evt, metadata, titleSource, lengthMinutes } = await businessEvent(bookingId);
-    await sendCancelledEmailsAndSMS({ ...evt, length: lengthMinutes }, titleSource, metadata);
+    const receipt = await cancelReceipt(bookingId, await customerCancel(bookingId)); // Flowko U41
+    await sendCancelledEmailsAndSMS({ ...evt, length: lengthMinutes, ...receipt }, titleSource, metadata);
   });
+}
+
+/**
+ * Flowko U41: the receipt of a visit that is cancelled already, once more and to the customer alone. It is the one she
+ * got; when the business had cancelled the visit, it names the time she `sent` hers.
+ */
+export function sendBusinessCancelReceiptAgain(
+  bookingId: number,
+  sent: Omit<CustomerCancel, "late">
+): Promise<void> {
+  return sendLogged("cancelled", bookingId, async () => {
+    const { evt, metadata, titleSource, lengthMinutes } = await businessEvent(bookingId);
+    const receipt = await cancelReceipt(bookingId, (await customerCancel(bookingId)) ?? sent);
+    const mails = metadata?.disableStandardEmails;
+    await sendCancelledEmailsAndSMS({ ...evt, length: lengthMinutes, ...receipt }, titleSource, {
+      ...metadata,
+      disableStandardEmails: { ...mails, all: { ...mails?.all, host: true } },
+    });
+  });
+}
+
+/** Where the business gets its notices: its own e-mail, else the OWNER's login e-mail; null = neither. */
+export async function noticeAddress(
+  businessId: number,
+  businessEmail: string | null
+): Promise<{ to: string; ownerFallback: boolean } | null> {
+  if (businessEmail) return { to: businessEmail, ownerFallback: false };
+  const owner = await prisma.flowkoBusinessMember.findFirst({
+    where: { businessId, role: FlowkoBusinessRole.OWNER },
+    select: { user: { select: { email: true } } },
+  });
+  return owner?.user?.email ? { to: owner.user.email, ownerFallback: true } : null;
 }
 
 /** Flowko U29e: E7 — what the notice mail is built from (the template's own type). */
@@ -142,33 +216,32 @@ async function cancelNoticeArgs(bookingId: number): Promise<CancelNoticeArgs | N
   if (!mirror) return "not_business_booking";
   if (booking.status !== BookingStatus.CANCELLED) return "not_cancelled";
 
-  let to = mirror.business.email;
-  const ownerFallback = !to;
-  if (!to) {
-    const owner = await prisma.flowkoBusinessMember.findFirst({
-      where: { businessId: mirror.businessId, role: FlowkoBusinessRole.OWNER },
-      select: { user: { select: { email: true } } },
-    });
-    to = owner?.user?.email ?? null;
-  }
-  if (!to) return "no_recipient";
+  const address = await noticeAddress(mirror.businessId, mirror.business.email);
+  if (!address) return "no_recipient";
 
   const { timeZone } = mirror.business;
   const attendee = booking.attendees[0];
+  const cancel = await customerCancel(bookingId); // Flowko U41
   const date = todayIn(timeZone, booking.startTime);
   return {
-    to,
+    ...address,
     replyTo: attendee && !isSmsCalEmail(attendee.email) ? attendee.email : null,
     customerName: attendee?.name ?? "",
     customerPhone: attendee?.phoneNumber || null,
-    serviceNames: Array.from(new Set(booking.flowkoBookingSteps.map((step) => step.serviceName))),
+    serviceNames: serviceNames(booking.flowkoBookingSteps),
     workerName: mirror.member.displayName,
     date: slInviteDate(date),
     start: formatHm(booking.startTime.getTime(), timeZone),
     end: formatHm(booking.endTime.getTime(), timeZone),
     reason: booking.cancellationReason || null,
     dayUrl: `${WEBAPP_URL}/koledar?view=day&date=${date}`,
-    ownerFallback,
+    // Flowko U41: „Pozna odpoved“
+    ...(cancel?.late && {
+      late: {
+        visit: visitDate(date, "sl"),
+        cancelledAt: `${fullVisitDate(todayIn(timeZone, cancel.at), "sl")}, ${formatHm(cancel.at.getTime(), timeZone)}`,
+      },
+    }),
   };
 }
 

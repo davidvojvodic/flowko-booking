@@ -10,11 +10,12 @@ import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { useState } from "react";
 import { BookingSteps } from "./BookingSteps";
+import { CancelLink } from "./CancelLink";
 import { PhoneLink } from "./PhoneLink";
 import { COLUMN, SalonHeader } from "./SalonHeader";
 import { CARD, HEADING, onlineTheme, PAGE } from "./theme";
 
-function ByPhone({ salon }: { salon: OnlineSalon }) {
+function ByPhone({ salon, slug }: { salon: OnlineSalon; slug: string }) {
   const { t } = useLocale();
   return (
     <div className={`${CARD} flex flex-col items-start gap-4`}>
@@ -30,6 +31,7 @@ function ByPhone({ salon }: { salon: OnlineSalon }) {
           {dropDoubledFullStop(t("flowko_call_body_no_phone", { name: salon.name, ...RAW }), salon.name)}
         </p>
       )}
+      <CancelLink slug={slug} />
     </div>
   );
 }
@@ -46,7 +48,7 @@ export default function OnlinePageView({ page, slug }: { page: OnlinePage; slug:
         {canBook ? (
           <BookingSteps page={page} slug={slug} onOff={() => setSwitchedOff(true)} />
         ) : (
-          <ByPhone salon={page.salon} />
+          <ByPhone salon={page.salon} slug={slug} />
         )}
       </main>
     </div>

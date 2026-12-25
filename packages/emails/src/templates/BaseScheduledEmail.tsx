@@ -83,7 +83,11 @@ export const BaseScheduledEmail = (
           ? null
           : props.callToAction || (
               // Flowko U28: isOrganizer tells ManageLink it is the worker's mail (D3)
-              <ManageLink attendee={props.attendee} calEvent={props.calEvent} isOrganizer={props.isOrganizer} />
+              <ManageLink
+                attendee={props.attendee}
+                calEvent={props.calEvent}
+                isOrganizer={props.isOrganizer}
+              />
             )
       }
       subtitle={props.subtitle || <>{t("emailed_you_and_any_other_attendees")}</>}>

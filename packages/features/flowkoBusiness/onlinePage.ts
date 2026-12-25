@@ -93,8 +93,15 @@ export async function readOnlinePage(db: FlowkoDb, slug: string): Promise<Online
       workerIds,
     });
   }
-  const ownPage = business.privacyNoticeText === null ? null : `/${slug}/zasebnost`;
-  return { on: true, salon, privacyHref: business.privacyNoticeUrl ?? ownPage, services, closedServices };
+  return { on: true, salon, privacyHref: privacyHrefOf(slug, business), services, closedServices };
+}
+
+/** Where the salon's privacy notice is: its own link, or the page with its text; null = it has none. */
+export function privacyHrefOf(
+  slug: string,
+  notice: { privacyNoticeUrl: string | null; privacyNoticeText: string | null }
+): string | null {
+  return notice.privacyNoticeUrl ?? (notice.privacyNoticeText === null ? null : `/${slug}/zasebnost`);
 }
 
 /** What /<slug>/zasebnost shows, or null: no page of the business, or no notice as a text. */

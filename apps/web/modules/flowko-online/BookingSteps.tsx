@@ -164,6 +164,7 @@ export function BookingSteps(props: {
               services={page.services}
               closedServices={page.closedServices}
               phone={page.salon.phone}
+              slug={slug}
               chosenIds={choice.serviceIds}
               onToggle={(id) => update((current) => toggleService(current, page.services, id))}
             />

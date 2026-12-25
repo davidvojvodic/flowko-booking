@@ -137,6 +137,7 @@ export async function updateOnlineSettingsHandler({
       privacyNotice: input.privacyNotice,
       noticeMinutes: input.noticeMinutes,
       horizonDays: input.horizonDays,
+      selfCancelHours: input.selfCancelHours,
       expectedUpdatedAt: input.expectedUpdatedAt,
     });
   } catch (e) {

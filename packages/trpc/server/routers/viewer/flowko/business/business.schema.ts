@@ -62,6 +62,7 @@ export const ZUpdateOnlineSettingsInput = z
       .nullable(),
     noticeMinutes: z.number().refine((minutes) => ONLINE_NOTICE_MINUTES.includes(minutes)),
     horizonDays: z.number().refine((days) => ONLINE_HORIZON_DAYS.includes(days)),
+    selfCancelHours: z.union([z.literal(2), z.literal(12), z.literal(24), z.literal(48)]), // CANCEL_HOURS
     expectedUpdatedAt: z.date(),
   })
   .strict();

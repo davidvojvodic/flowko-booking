@@ -28,6 +28,7 @@ import prisma from "@calcom/prisma";
 import { validateCsrfToken } from "@calcom/web/lib/validateCsrfToken";
 
 import { buildLegacyRequest } from "@lib/buildLegacyCtx";
+import { readBody } from "@lib/flowko/publicRequest"; // Flowko U41
 
 const log = logger.getSubLogger({ prefix: ["[flowko/pridruzi]"] });
 
@@ -52,9 +53,11 @@ function prismaCode(error: unknown): string | null {
 }
 
 async function handler(req: NextRequest) {
+  const text = await readBody(req); // Flowko U41: at most 16 kB
+  if (text === null) return answer("too_large", 413);
   let body: unknown;
   try {
-    body = JSON.parse(await req.text());
+    body = JSON.parse(text);
   } catch {
     // never log the parser's message: it can quote the body (the password)
     return answer("bad_request", 400);

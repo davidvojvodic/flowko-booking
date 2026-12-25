@@ -3,6 +3,7 @@ import { getBrowserLocale } from "@calcom/features/auth/lib/getLocale";
 import { loadTranslations } from "@calcom/i18n/server";
 import { getEventTypePageLocale } from "@lib/booking/getBookerPageLocale";
 import { buildLegacyCtx, decodeParams } from "@lib/buildLegacyCtx";
+import { cancelFormMetadata, loadCancelForm, renderCancelForm } from "@lib/flowko/cancelPages"; // Flowko U41
 import { loadPrivacyNotice, privacyNoticeMetadata, renderPrivacyNotice } from "@lib/flowko/onlinePage"; // Flowko U41
 import { getServerSideProps } from "@server/lib/[user]/[type]/getServerSideProps";
 import type { PageProps } from "app/_types";
@@ -19,6 +20,9 @@ const getData: (ctx: ReturnType<typeof buildLegacyCtx>) => Promise<LegacyPagePro
   withAppDirSsr<LegacyPageProps>(getServerSideProps);
 
 const ServerPage = async ({ params, searchParams }: PageProps): Promise<JSX.Element> => {
+  // Flowko U41: /<business>/odpoved is cancelling without the e-mail
+  const cancelForm = await loadCancelForm(await params);
+  if (cancelForm) return renderCancelForm(cancelForm);
   // Flowko U41: /<business>/zasebnost is the privacy notice of a business that keeps its text here
   const notice = await loadPrivacyNotice(await params);
   if (notice) return renderPrivacyNotice(notice);
@@ -46,6 +50,8 @@ const ServerPage = async ({ params, searchParams }: PageProps): Promise<JSX.Elem
 };
 
 export const generateMetadata = async ({ params, searchParams }: PageProps): Promise<Metadata> => {
+  const cancelForm = await loadCancelForm(await params); // Flowko U41
+  if (cancelForm) return cancelFormMetadata(cancelForm);
   const notice = await loadPrivacyNotice(await params); // Flowko U41
   if (notice) return privacyNoticeMetadata(notice);
 

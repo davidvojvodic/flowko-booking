@@ -94,6 +94,7 @@ describe("next.config headers(): framing protection (U13-08)", () => {
     // Flowko U41: the booking page of a team, in both spellings a browser may send
     "/salon-lina",
     "/salon-lina/",
+    "/salon-lina/odpoved",
     "/salon-lina/zasebnost",
     "/booking/abc",
     "/reschedule/abc",

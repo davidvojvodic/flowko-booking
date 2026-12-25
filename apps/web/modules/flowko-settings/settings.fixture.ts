@@ -62,6 +62,7 @@ export const ONLINE_SETTINGS: OnlineSettingsView = {
   privacyNotice: null,
   noticeMinutes: 120,
   horizonDays: 60,
+  selfCancelHours: 24,
   updatedAt: UPDATED_AT,
 };
 

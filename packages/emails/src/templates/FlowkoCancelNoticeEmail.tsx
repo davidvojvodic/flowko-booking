@@ -20,6 +20,7 @@ export type FlowkoCancelNoticeProps = {
   reason: string | null;
   dayUrl: string;
   ownerFallback: boolean;
+  late?: { visit: string; cancelledAt: string }; // Flowko U41
 };
 
 const RAW = { interpolation: { escapeValue: false } } as const;
@@ -40,7 +41,7 @@ export const FlowkoCancelNoticeEmail = (
   return (
     <BaseEmailHtml lang={getEmailLang(t)} subject={props.subject}>
       <p>
-        <strong>{t("flowko_cancel_notice_heading")}</strong>
+        <strong>{t(props.late ? "flowko_online_late" : "flowko_cancel_notice_heading")}</strong>
       </p>
       <Line label={t("flowko_cancel_notice_customer")}>{props.customerName}</Line>
       {props.customerPhone ? (
@@ -56,6 +57,7 @@ export const FlowkoCancelNoticeEmail = (
           ...RAW,
         })}
       </Line>
+      {props.late ? <Line label={t("flowko_online_late_at")}>{props.late.cancelledAt}</Line> : null}
       {props.reason !== null ? (
         <Line label={t("flowko_cancel_notice_reason")}>
           {reasonLines.map((text, index) => (
@@ -66,9 +68,10 @@ export const FlowkoCancelNoticeEmail = (
             </Fragment>
           ))}
         </Line>
-      ) : (
+      ) : props.late ? null : (
         <p style={paragraph}>{t("flowko_cancel_notice_no_reason")}</p>
       )}
+      {props.late ? <p style={paragraph}>{t("flowko_online_late_free")}</p> : null}
       <CallToAction label={t("flowko_cancel_notice_open_day")} href={props.dayUrl} />
       {props.replyTo ? <p style={paragraph}>{t("flowko_cancel_notice_reply_hint")}</p> : null}
       <p style={paragraph}>{t("flowko_cancel_notice_footer")}</p>

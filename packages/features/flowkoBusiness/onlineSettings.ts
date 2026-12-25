@@ -1,10 +1,12 @@
 // Flowko U41: the owner's settings of the booking page („Spletne rezervacije“): the page's switch, which services are
-// open on it, which workers a customer can choose there, how late and how far ahead customers may book, and the salon's
-// privacy notice. For the owner of a team and as long as the page is on (bookedByTheBusiness), else forbidden. Everything can be prepared while the page is off. A save is one transaction
-// under the business row lock and writes all of it or nothing: with the page on it needs a phone number, one open
-// service that an online worker does and a privacy notice, otherwise the answer names what is missing (the page would
-// send people to no number, show an empty list or not say who gets their details). Staff see and book everybody regardless of these choices. Server only.
+// open on it, which workers a customer can choose there, how late and how far ahead customers may book, the deadline for
+// cancelling and the salon's privacy notice. For the owner of a team and as long as the page is on (bookedByTheBusiness),
+// else forbidden. Everything can be prepared while the page is off. A save is one transaction under the business row lock
+// and writes all of it or nothing: with the page on it needs a phone number, one open service that an online worker does
+// and a privacy notice, otherwise the answer names what is missing (the page would send people to no number, show an
+// empty list or not say who gets their details). Staff see and book everybody regardless of these choices. Server only.
 import { ONLINE_HORIZON_DAYS, ONLINE_NOTICE_MINUTES } from "@calcom/lib/flowkoBusiness/online";
+import type { CancelHours } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { storedPriceCents } from "@calcom/lib/flowkoBusiness/price";
 import { type PrivacyNotice, privacyNoticeSchema } from "@calcom/lib/flowkoBusiness/privacyNotice";
 import { serviceStepsSchema } from "@calcom/lib/flowkoBusiness/schemas";
@@ -35,6 +37,8 @@ export type OnlineSettingsView = {
   privacyNotice: PrivacyNotice | null;
   noticeMinutes: number;
   horizonDays: number;
+  /** A later cancellation by the customer still counts and is called „Pozna odpoved“. */
+  selfCancelHours: number;
   /** The form sends it back as expectedUpdatedAt. */
   updatedAt: Date;
 };
@@ -49,6 +53,7 @@ export type UpdateOnlineSettingsInput = {
   /** One of ONLINE_NOTICE_MINUTES and one of ONLINE_HORIZON_DAYS; the next question for free times uses them. */
   noticeMinutes: number;
   horizonDays: number;
+  selfCancelHours: CancelHours;
   /** updatedAt of the settings the form loaded; another value stored = settings_changed. */
   expectedUpdatedAt: Date;
 };
@@ -66,6 +71,7 @@ const businessSelect = {
   privacyNoticeText: true,
   onlineNoticeMinutes: true,
   onlineHorizonDays: true,
+  selfCancelHours: true,
   updatedAt: true,
   ...bookedByTheBusinessSelect,
 } satisfies Prisma.FlowkoBusinessSelect;
@@ -158,6 +164,7 @@ export async function getOnlineSettings(db: FlowkoDb, userId: number): Promise<O
     privacyNotice: noticeFrom(business),
     noticeMinutes: business.onlineNoticeMinutes,
     horizonDays: business.onlineHorizonDays,
+    selfCancelHours: business.selfCancelHours,
     updatedAt: business.updatedAt,
   };
 }
@@ -230,6 +237,7 @@ export async function updateOnlineSettings(
         ...notice,
         onlineNoticeMinutes: input.noticeMinutes,
         onlineHorizonDays: input.horizonDays,
+        selfCancelHours: input.selfCancelHours,
         // Always after the stored value, so a form that holds the old stamp is told that the settings changed.
         updatedAt: new Date(Math.max(Date.now(), stored.updatedAt.getTime() + 1)),
       },

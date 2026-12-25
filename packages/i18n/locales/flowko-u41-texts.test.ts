@@ -6,6 +6,38 @@ import sl from "./sl/common.json";
 // Flowko U41 (David, 2026-12-25): the texts of online booking, word for word as approved. „termin“ is the visit,
 // „rezervacija“ the act of booking; no typing hints; a name stands in its basic form because the app cannot decline it.
 const SL: Record<string, string> = {
+  flowko_online_late: "Pozna odpoved",
+  flowko_online_late_subject: "Pozna odpoved: {{services}}, {{date}}, {{time}}",
+  flowko_online_late_at: "Čas odpovedi",
+  flowko_online_late_free: "Termin je v koledarju že prost.",
+  flowko_online_receipt:
+    "Prejeli smo odpoved termina oziroma odstop od pogodbe: {{services}}, {{date}}, ob {{time}}. Oddano {{sentDate}} ob {{sentTime}}.",
+  flowko_online_settings_deadline: "Rok za odpoved",
+  flowko_online_settings_deadline_note:
+    "Po tem roku lahko stranka termin še vedno odpove, vi pa vidite oznako „Pozna odpoved“.",
+  flowko_online_visit: "Vaš termin",
+  flowko_online_visit_started: "Tega termina ni več mogoče odpovedati.",
+  flowko_online_cancel: "Odpovej termin",
+  flowko_online_cancel_late_two: "Do termina je manj kot {{count}} uri. Še vedno ga lahko odpoveste.",
+  flowko_online_cancel_late_other: "Do termina je manj kot {{count}} ur. Še vedno ga lahko odpoveste.",
+  flowko_online_cancel_move: "Če želite termin prestaviti, pokličite {{phone}}.",
+  flowko_online_cancel_failed: "Termina ni bilo mogoče odpovedati. Poskusite znova.",
+  flowko_online_cancelled: "Termin je odpovedan",
+  flowko_online_book_again: "Rezerviraj nov termin",
+  flowko_online_call_us: "Pokličite {{phone}}.",
+  flowko_online_receipt_none_subject: "Odpoved termina: {{name}}",
+  flowko_online_receipt_none:
+    "Prejeli smo odpoved termina oziroma odstop od pogodbe za {{date}}, ob {{time}}. Oddano {{sentDate}} ob {{sentTime}}. Termina s temi podatki nismo našli, zato ni odpovedan.",
+  flowko_online_check_subject: "Odpoved, preverite termin: {{date}}, {{time}}",
+  flowko_online_check_body: "Termina ni bilo mogoče zanesljivo določiti, zato ni odpovedan.",
+  flowko_online_cancel_title: "Odpoved termina",
+  flowko_online_cancel_when: "Datum in ura termina",
+  flowko_online_cancel_when_missing: "Vpišite datum in uro termina.",
+  flowko_online_cancel_confirm: "Potrdi odpoved",
+  flowko_online_cancel_note: "Odpoved velja tudi kot odstop od pogodbe.",
+  flowko_online_cancel_received: "Odpoved smo prejeli. Potrdilo prejmete na vpisani e-poštni naslov.",
+  flowko_online_cancel_no_receipt: "Če ga ne prejmete, pokličite {{phone}}.",
+  flowko_online_cancel_unavailable: "Odpoved prek spleta trenutno ni mogoča.",
   flowko_online_step_services: "Storitve",
   flowko_online_step_worker: "Izvajalec",
   flowko_online_step_time: "Čas",
@@ -41,6 +73,11 @@ const SL: Record<string, string> = {
   flowko_online_back: "Nazaj",
   flowko_online_when: "{{date}}, ob {{time}}",
   flowko_online_total: "Skupaj",
+  flowko_online_name: "Ime in priimek",
+  flowko_online_name_missing: "Vpišite ime in priimek.",
+  flowko_online_email: "E-pošta",
+  flowko_online_email_missing: "Vpišite e-poštni naslov.",
+  flowko_online_email_wrong: "Preverite e-poštni naslov.",
   flowko_online_privacy: "Obvestilo o zasebnosti",
   flowko_online_settings_title: "Spletne rezervacije",
   flowko_online_settings_description: "Stran, na kateri stranke same rezervirajo termin.",
@@ -97,7 +134,8 @@ describe("the texts of online booking", () => {
   });
 
   it("no word the app never uses", () => {
-    for (const key of onlineKeys(slovene)) expect(slovene[key]).not.toMatch(/števk|naročanj|naročil|sestan|npr\./i);
+    for (const key of onlineKeys(slovene))
+      expect(slovene[key]).not.toMatch(/števk|naročanj|naročil|sestan|npr\./i);
   });
 
   it("the note at a service's price says that customers see it too", () => {

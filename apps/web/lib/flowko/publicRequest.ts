@@ -32,7 +32,7 @@ export function publicAnswer(body: Record<string, unknown>, status = 200): NextR
 }
 
 /** The body as text, or null as soon as it is longer than allowed (its stated length is not trusted). */
-async function readBody(req: Request): Promise<string | null> {
+export async function readBody(req: Request): Promise<string | null> {
   if (Number(req.headers.get("content-length")) > PUBLIC_REQUEST_MAX_BYTES) return null;
   const reader = req.body?.getReader();
   if (!reader) return "";

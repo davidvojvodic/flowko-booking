@@ -9,6 +9,7 @@ import type { OnlinePage, OnlinePrivacyNotice } from "@calcom/lib/flowkoBusiness
 import { prisma } from "@calcom/prisma";
 import { parse } from "accept-language-parser";
 import { CustomI18nProvider } from "app/CustomI18nProvider";
+import type { TFunction } from "i18next";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import OnlinePageView from "~/flowko-online/online-page-view";
@@ -54,22 +55,21 @@ export async function loadPrivacyNotice(params: {
   return readPrivacyNotice(prisma, params.user.toLowerCase());
 }
 
-const metadata = (title: string): Metadata => ({
-  title: `${title} | ${APP_NAME}`,
-  robots: { index: false, follow: false },
-});
-
-export async function onlinePageMetadata({ page }: { page: OnlinePage }): Promise<Metadata> {
+/** The title of a page for customers, in the visitor's language; no search engine lists it. */
+export async function customerPageMetadata(title: (t: TFunction) => string): Promise<Metadata> {
   const t = await getTranslation(await onlineLocale(), "common");
-  return metadata(t("flowko_call_title", { name: page.salon.name, interpolation: { escapeValue: false } }));
+  return { title: `${title(t)} | ${APP_NAME}`, robots: { index: false, follow: false } };
 }
 
-export async function privacyNoticeMetadata(notice: OnlinePrivacyNotice): Promise<Metadata> {
-  const t = await getTranslation(await onlineLocale(), "common");
-  return metadata(`${t("flowko_online_privacy")}: ${notice.name}`);
-}
+export const onlinePageMetadata = ({ page }: { page: OnlinePage }): Promise<Metadata> =>
+  customerPageMetadata((t) =>
+    t("flowko_call_title", { name: page.salon.name, interpolation: { escapeValue: false } })
+  );
 
-async function inVisitorsLanguage(view: JSX.Element): Promise<JSX.Element> {
+export const privacyNoticeMetadata = (notice: OnlinePrivacyNotice): Promise<Metadata> =>
+  customerPageMetadata((t) => `${t("flowko_online_privacy")}: ${notice.name}`);
+
+export async function inVisitorsLanguage(view: JSX.Element): Promise<JSX.Element> {
   const locale = await onlineLocale();
   return (
     <CustomI18nProvider translations={await onlineTexts(locale)} locale={locale} ns={TEXTS}>

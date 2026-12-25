@@ -6,12 +6,15 @@ import renderEmail from "../src/renderEmail";
 import AttendeeScheduledEmail from "./attendee-scheduled-email";
 // Flowko U27: the sender name of attendee mails; Flowko U29a: + the business Reply-To (S6)
 import { attendeeFromName, flowkoReplyToHeader } from "../lib/flowkoSender";
+import { flowkoCancelReceipt } from "../lib/flowkoCancelReceipt"; // Flowko U41
 
 export default class AttendeeCancelledEmail extends AttendeeScheduledEmail {
   // Flowko U27: the booking no longer stands (E2)
   protected flowkoBookingCancelled = true;
 
   protected async getNodeMailerPayload(): Promise<Record<string, unknown>> {
+    const receipt = flowkoCancelReceipt(this.calEvent, this.attendee); // Flowko U41
+    const text = this.getTextBody("event_request_cancelled", "emailed_you_and_any_other_attendees");
     return {
       icalEvent: generateIcsFile({
         calEvent: this.calEvent,
@@ -30,7 +33,7 @@ export default class AttendeeCancelledEmail extends AttendeeScheduledEmail {
         date: this.getFormattedDate(),
       })}`,
       html: await this.getHtml(this.calEvent, this.attendee),
-      text: this.getTextBody("event_request_cancelled", "emailed_you_and_any_other_attendees"),
+      text: receipt === null ? text : `${text}\n\n${receipt}`,
     };
   }
 
