@@ -45,11 +45,3 @@ export const privacyNoticeSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 export type PrivacyNotice = z.infer<typeof privacyNoticeSchema>;
-
-/** Paragraphs are divided by empty lines; a single line break stays inside its paragraph. */
-export function privacyParagraphs(text: string): string[] {
-  return text
-    .split(/\n[^\S\n]*(?:\n[^\S\n]*)+/)
-    .map((paragraph) => paragraph.trim())
-    .filter((paragraph) => paragraph !== "");
-}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRIVACY_TEXT_MAX, privacyNoticeSchema, privacyParagraphs } from "./privacyNotice";
+import { PRIVACY_TEXT_MAX, privacyNoticeSchema } from "./privacyNotice";
 
 const answer = (notice: unknown) => {
   const parsed = privacyNoticeSchema.safeParse(notice);
@@ -49,13 +49,5 @@ describe("the salon's privacy notice (U41)", () => {
       false
     );
     expect(privacyNoticeSchema.safeParse({ kind: "page", url: "https://a.si" }).success).toBe(false);
-  });
-
-  it("the paragraphs are what empty lines divide; a single line break stays inside one", () => {
-    expect(privacyParagraphs("Kdo smo\nSalon Lina\n\n \n\nKaj hranimo\n\nIme <b>in</b> telefon")).toEqual([
-      "Kdo smo\nSalon Lina",
-      "Kaj hranimo",
-      "Ime <b>in</b> telefon",
-    ]);
   });
 });

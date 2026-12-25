@@ -82,3 +82,11 @@ export function durationText(minutes: number): string {
 export function priceText(cents: number): string {
   return formatPriceCents(cents).replace(",00", "");
 }
+
+/** The paragraphs of a privacy notice are divided by empty lines; a single line break stays inside its paragraph. */
+export function privacyParagraphs(text: string): string[] {
+  return text
+    .split(/\n[^\S\n]*(?:\n[^\S\n]*)+/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== "");
+}

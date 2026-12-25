@@ -2,8 +2,7 @@
 // React text in paragraphs, no markup, no links.
 "use client";
 
-import type { OnlinePrivacyNotice } from "@calcom/lib/flowkoBusiness/online";
-import { privacyParagraphs } from "@calcom/lib/flowkoBusiness/privacyNotice";
+import { type OnlinePrivacyNotice, privacyParagraphs } from "@calcom/lib/flowkoBusiness/online";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { COLUMN, SalonHeader } from "./SalonHeader";
 import { CARD, HEADING, onlineTheme, PAGE } from "./theme";
