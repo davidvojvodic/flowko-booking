@@ -308,7 +308,7 @@ export const useTabs = ({
       if (tab.href === "/settings/my-account") {
         return {
           ...tab,
-          // Flowko U27: Out of office (and Holidays, a tab of the same page) is the owner's; a WORKER or STAFF member has none
+          // Flowko U27, U40: Out of office (and Holidays, a tab of the same page) only while Cal's screens are open
           children: tab.children?.filter((child) => !(hidesCalScreens && child.name === "out_of_office")),
           name: user?.name || "my_account",
           icon: undefined,

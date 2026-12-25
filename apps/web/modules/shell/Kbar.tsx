@@ -8,7 +8,6 @@ import { isMac } from "@calcom/lib/isMac";
 import { UserPermissionRole } from "@calcom/prisma/enums";
 import { trpc } from "@calcom/trpc/react";
 import { guardedPush } from "@calcom/web/lib/flowko/leaveGuard"; // Flowko U29c
-import { useFlowkoBusiness } from "@calcom/web/lib/flowko/useFlowkoBusiness"; // Flowko U28
 import { useFlowkoHidesCalScreens } from "@calcom/web/lib/flowko/useFlowkoHidesCalScreens"; // Flowko U27
 import { Tooltip } from "@calcom/ui/components/tooltip";
 import { ArrowDownIcon, ArrowUpIcon, CommandIcon, CornerDownLeftIcon, SearchIcon } from "@coss/ui/icons";
@@ -187,7 +186,7 @@ const KBAR_ACTION_CONFIGS: ActionConfig[] = [
 
 // Flowko U27: Cal's Event types and Availability shortcuts moved out of the static list. KBarProvider reads its
 // actions once, and the Cal-screens flag arrives after the first render, so useCalScreenActions registers these
-// two unless the user is a non-owner business member
+// two only for a user whose Cal screens are open (U40)
 const CAL_SCREEN_KBAR_ACTION_CONFIGS: ActionConfig[] = [
   {
     id: "event-types",
@@ -250,10 +249,9 @@ function useGuardedPush(): (href: string) => void {
 
 function useEventTypesAction(): void {
   const push = useGuardedPush(); // Flowko U29c
-  // Flowko U28 (R16 f): the per-event-type shortcuts are Cal's Event types screen; only a user in no business or
-  // the business owner has it (loading counts as not yet: no query, no shortcuts).
-  const { status, me } = useFlowkoBusiness();
-  const enabled = status === "none" || (status === "member" && me.role === "OWNER");
+  // Flowko U28 (R16 f), U40: the per-event-type shortcuts are Cal's Event types screen, so they follow the same
+  // answer (loading counts as not yet: no query, no shortcuts).
+  const enabled = !useFlowkoHidesCalScreens();
   const { data } = trpc.viewer.eventTypes.getEventTypesFromGroup.useInfiniteQuery(
     {
       limit: 100,

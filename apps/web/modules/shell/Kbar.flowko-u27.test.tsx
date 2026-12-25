@@ -1,5 +1,5 @@
-// Flowko U28 (R16 f): the per-event-type shortcuts (and their query) exist only for a user in no business or the
-// business owner; a WORKER or STAFF member and a user whose membership is still loading get none.
+// Flowko U28 (R16 f): the per-event-type shortcuts (and their query) are part of Cal's Event types screen. U40: they
+// follow the same answer as the screens' own shortcuts (calScreens.flowko-u40.test.tsx has the answer per person).
 // Flowko U27: the palette offers Cal's Event types and Availability shortcuts unless the user is a non-owner
 // business member; the flag arrives after the first render, so a hidden member's shortcuts leave again.
 import { render, screen, waitFor } from "@testing-library/react";
@@ -14,10 +14,6 @@ vi.mock("@calcom/web/lib/flowko/useFlowkoHidesCalScreens", () => ({
   useFlowkoHidesCalScreens: () => mockHides(),
 }));
 
-const mockBusiness = vi.fn();
-vi.mock("@calcom/web/lib/flowko/useFlowkoBusiness", () => ({
-  useFlowkoBusiness: () => mockBusiness(),
-}));
 const mockEventTypesQuery = vi.fn();
 
 vi.mock("next-auth/react", () => ({
@@ -54,7 +50,6 @@ const ids = (): string[] => screen.getByTestId("action-ids").textContent?.split(
 describe("Kbar Cal-screen shortcuts (U27)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockBusiness.mockReturnValue({ status: "none", me: null });
     mockEventTypesQuery.mockReturnValue({ data: undefined });
   });
 
@@ -121,31 +116,14 @@ describe("Kbar per-event-type shortcuts (U28)", () => {
   const lastEnabled = (): unknown =>
     (mockEventTypesQuery.mock.calls.at(-1)?.[1] as { enabled?: boolean } | undefined)?.enabled;
 
-  it("registers them and queries for a user in no business", async () => {
-    mockBusiness.mockReturnValue({ status: "none", me: null });
+  it("registers them and queries while the Cal screens are open", async () => {
     render(openTree());
     await waitFor(() => expect(ids()).toContain("event-type-7"));
     expect(lastEnabled()).toBe(true);
   });
 
-  it("registers them and queries for the business owner", async () => {
-    mockBusiness.mockReturnValue({ status: "member", me: { role: "OWNER", hidesCalScreens: false } });
-    render(openTree());
-    await waitFor(() => expect(ids()).toContain("event-type-7"));
-    expect(lastEnabled()).toBe(true);
-  });
-
-  it.each(["WORKER", "STAFF"])("does neither for a %s member, even with cached data", async (role) => {
+  it("does neither while they are closed or the answer is loading, even with cached data", async () => {
     mockHides.mockReturnValue(true);
-    mockBusiness.mockReturnValue({ status: "member", me: { role, hidesCalScreens: true } });
-    render(openTree());
-    await waitFor(() => expect(mockEventTypesQuery).toHaveBeenCalled());
-    expect(lastEnabled()).toBe(false);
-    expect(ids().some((id) => id.startsWith("event-type-"))).toBe(false);
-  });
-
-  it("does neither while the membership is still loading", async () => {
-    mockBusiness.mockReturnValue({ status: "loading", me: null });
     render(openTree());
     await waitFor(() => expect(mockEventTypesQuery).toHaveBeenCalled());
     expect(lastEnabled()).toBe(false);

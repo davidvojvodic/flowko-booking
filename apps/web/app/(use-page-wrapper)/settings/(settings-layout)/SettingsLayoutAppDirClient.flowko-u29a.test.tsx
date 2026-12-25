@@ -64,12 +64,19 @@ describe("settings tabs (U29a)", () => {
       // Flowko U29c: the Delavci page (Task 7), deliberate
       { name: "flowko_workers_title", href: "/settings/podjetje/delavci" },
     ]);
-    // the owner keeps Out of office (U27)
+    // an owner who works alone keeps Out of office (U27, U40)
     expect(myAccountChildren(tabs)).toContain("out_of_office");
   });
 
+  // Flowko U40: Out of office waits for the answer too, so it never shows up and leaves again
+  it("has neither „Podjetje“ nor Out of office while the answer loads (U40)", () => {
+    mockBusinessMe.mockReturnValue({ data: undefined, error: null });
+    const tabs = render();
+    expect(names(tabs)).toEqual(BEFORE);
+    expect(myAccountChildren(tabs)).not.toContain("out_of_office");
+  });
+
   it.each([
-    ["while the answer loads", { data: undefined, error: null }],
     ["for a user in no business", { data: null, error: null }],
     ["on an error without data", { data: undefined, error: new Error("boom") }],
   ])("has no „Podjetje“ %s, and the menu is unchanged", (_name, answer) => {

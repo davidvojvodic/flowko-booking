@@ -1,7 +1,6 @@
 // Flowko U28: the tri-state view of viewer.flowko.business.me for the shell: "loading" until the answer arrives,
 // "member" for a business member (me = the row, kept while a background refetch fails), "none" for a user in no
-// business and on an error without data. Same query options as useFlowkoHidesCalScreens, so both share one cache
-// entry. Only tidies the client; the server guards are the security.
+// business and on an error without data. Only tidies the client; the server guards are the security.
 import { trpc } from "@calcom/trpc/react";
 
 export type FlowkoBusinessState =
