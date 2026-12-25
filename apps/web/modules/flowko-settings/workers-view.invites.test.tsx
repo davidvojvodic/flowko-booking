@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   invalidateList: vi.fn(),
   invalidateMembers: vi.fn(),
+  invalidateMe: vi.fn(),
   invalidateDeskServices: vi.fn(),
   lock: vi.fn(),
   unlock: vi.fn(),
@@ -75,6 +76,7 @@ vi.mock("@calcom/trpc/react", () => ({
         flowko: {
           workers: { list: { invalidate: mocks.invalidateList } },
           business: {
+            me: { invalidate: mocks.invalidateMe }, // Flowko U40
             members: { invalidate: mocks.invalidateMembers },
             services: { invalidate: mocks.invalidateDeskServices },
           },
@@ -164,6 +166,7 @@ beforeEach(() => {
   mocks.refetch.mockResolvedValue(undefined);
   for (const fn of [
     mocks.invalidateList,
+    mocks.invalidateMe,
     mocks.invalidateMembers,
     mocks.invalidateDeskServices,
     mocks.invalidateDay,
@@ -386,19 +389,22 @@ describe("Invites: the invite form (U2)", () => {
     expect(mocks.invite).not.toHaveBeenCalled();
   });
 
-  it.each(["hana", "hana@", "x@flowko.invalid", "x@sms.cal.com", ""])(
-    "a bad e-mail (%j): inline, no call",
-    async (email) => {
-      render(<WorkersView />);
-      fill("Hana", email);
-      await submit();
-      const text = "Vnesite veljaven e-poštni naslov.";
-      expect(form().getByText(text)).toBeInTheDocument();
-      expect(emailField()).toHaveAttribute("aria-invalid", "true");
-      expect(emailField()).toHaveAccessibleDescription(text);
-      expect(mocks.invite).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    "hana",
+    "hana@",
+    "x@flowko.invalid",
+    "x@sms.cal.com",
+    "",
+  ])("a bad e-mail (%j): inline, no call", async (email) => {
+    render(<WorkersView />);
+    fill("Hana", email);
+    await submit();
+    const text = "Vnesite veljaven e-poštni naslov.";
+    expect(form().getByText(text)).toBeInTheDocument();
+    expect(emailField()).toHaveAttribute("aria-invalid", "true");
+    expect(emailField()).toHaveAccessibleDescription(text);
+    expect(mocks.invite).not.toHaveBeenCalled();
+  });
 
   it.each([
     ["email_has_login", "Račun Flowko s tem e-poštnim naslovom že obstaja."],
@@ -407,22 +413,19 @@ describe("Invites: the invite form (U2)", () => {
       "Za ta e-poštni naslov povabilo že čaka. Uporabite „Pošlji znova“ ali „Nova povezava“.",
     ],
     ["invite_bad_email", "Vnesite veljaven e-poštni naslov."],
-  ])(
-    "%s: inline on the e-mail field, aria-invalid + description, values kept, no toast",
-    async (code, text) => {
-      mocks.invite.mockRejectedValue(trpcError(code));
-      render(<WorkersView />);
-      fill("Hana", "hana@example.si");
-      await submit();
-      expect(await form().findByText(text)).toBeInTheDocument();
-      expect(emailField()).toHaveAttribute("aria-invalid", "true");
-      expect(emailField()).toHaveAccessibleDescription(text);
-      expect(nameField().value).toBe("Hana");
-      expect(emailField().value).toBe("hana@example.si");
-      expect(mocks.toast).not.toHaveBeenCalled();
-      expect(screen.queryByTestId("flowko-invite-panel")).toBeNull();
-    }
-  );
+  ])("%s: inline on the e-mail field, aria-invalid + description, values kept, no toast", async (code, text) => {
+    mocks.invite.mockRejectedValue(trpcError(code));
+    render(<WorkersView />);
+    fill("Hana", "hana@example.si");
+    await submit();
+    expect(await form().findByText(text)).toBeInTheDocument();
+    expect(emailField()).toHaveAttribute("aria-invalid", "true");
+    expect(emailField()).toHaveAccessibleDescription(text);
+    expect(nameField().value).toBe("Hana");
+    expect(emailField().value).toBe("hana@example.si");
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("flowko-invite-panel")).toBeNull();
+  });
 
   it.each([
     ["member_name_taken", "V podjetju je že oseba s tem imenom."],

@@ -56,6 +56,7 @@ vi.mock("@calcom/trpc/react", () => {
     trpc: {
       useUtils: () => utils,
       viewer: {
+        flowko: { business: { me: { useQuery: () => ({ data: null }) } } }, // Flowko U40: a user in no business
         credentials: {
           delete: {
             useMutation: (options?: { onError?: (error: unknown) => void }) => {
@@ -142,7 +143,10 @@ describe("disconnect buttons show the refusal instead of the generic error", () 
     );
     const callback = vi.fn();
     mocks.removeAppProps?.handleRemoveApp({ credentialId: 7, callback });
-    const [, mutateOptions] = mocks.deleteMutate.mock.calls[0] as [unknown, { onError: (e: unknown) => void }];
+    const [, mutateOptions] = mocks.deleteMutate.mock.calls[0] as [
+      unknown,
+      { onError: (e: unknown) => void },
+    ];
 
     mutateOptions.onError(refusal);
     expect(mocks.showToast).toHaveBeenLastCalledWith(REFUSED_TOAST, "error");

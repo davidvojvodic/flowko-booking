@@ -57,7 +57,11 @@ describe("useNavigationItems (U27)", () => {
     mockBusiness.mockReturnValue(WORKER);
     const { result } = renderHook(() => useNavigationItems());
     expect(names(result.current.desktopNavigationItems)).toEqual(["flowko_desk_nav", "bookings", "apps"]);
-    expect(names(result.current.mobileNavigationBottomItems)).toEqual(["flowko_desk_nav", "bookings", "more"]);
+    expect(names(result.current.mobileNavigationBottomItems)).toEqual([
+      "flowko_desk_nav",
+      "bookings",
+      "more",
+    ]);
     expect(names(result.current.mobileNavigationMoreItems)).toEqual(["apps"]);
   });
 
@@ -76,7 +80,7 @@ describe("useNavigationItems (U27)", () => {
 describe("useNavigationItems (U28)", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("gives the owner the desk entry first, then today's list", () => {
+  it("gives an owner who works alone the desk entry first, then today's list", () => {
     mockHides.mockReturnValue(false);
     mockBusiness.mockReturnValue(OWNER);
     const { result } = renderHook(() => useNavigationItems());
@@ -102,7 +106,7 @@ describe("useNavigationItems (U28)", () => {
   });
 
   it("shows neither the desk entry nor Event types / Availability while the business query loads", () => {
-    mockHides.mockReturnValue(false);
+    mockHides.mockReturnValue(true); // Flowko U40: the hook itself hides them until the answer is there
     mockBusiness.mockReturnValue({ status: "loading", me: null });
     const { result } = renderHook(() => useNavigationItems());
     expect(names(result.current.desktopNavigationItems)).toEqual(["bookings", "apps"]);
@@ -122,10 +126,11 @@ describe("useNavigationItems (U28)", () => {
   });
 
   it("re-computes when the status arrives", () => {
-    mockHides.mockReturnValue(false);
+    mockHides.mockReturnValue(true);
     mockBusiness.mockReturnValue({ status: "loading", me: null });
     const { result, rerender } = renderHook(() => useNavigationItems());
     expect(names(result.current.desktopNavigationItems)).not.toContain("flowko_desk_nav");
+    mockHides.mockReturnValue(false);
     mockBusiness.mockReturnValue(OWNER);
     rerender();
     expect(names(result.current.desktopNavigationItems)[0]).toBe("flowko_desk_nav");

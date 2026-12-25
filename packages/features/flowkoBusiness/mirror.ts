@@ -7,7 +7,7 @@
 // Flowko U29a (S4): a new mirror takes the business's current name and reminder choice under a FOR SHARE row
 // lock, and updateBusinessMirrors carries a rename or a new reminder choice to every mirror of the business.
 import type { Prisma } from "@calcom/prisma/client";
-import { FlowkoBusinessRole } from "@calcom/prisma/enums";
+import { FlowkoBusinessRole, FlowkoMemberStatus } from "@calcom/prisma/enums";
 import type { FlowkoDb } from "./db";
 import { FlowkoBusinessError } from "./errors";
 
@@ -288,8 +288,8 @@ export async function mirrorIdsOfUser(
 
 /**
  * D2: the user's role and business slug when they are a WORKER or STAFF member of a business, in any status
- * (a LOCKED member counts); null for an OWNER and for a user in no business. Cal screens and public pages use
- * it to decide what such a user may see.
+ * (a LOCKED member counts); null for an OWNER and for a user in no business. Cal's public pages and booking
+ * service use it to decide what such a user may be booked for (Cal's own screens ask calScreensClosedFor).
  */
 export async function nonOwnerMemberOf(
   db: FlowkoDb,
@@ -304,4 +304,38 @@ export async function nonOwnerMemberOf(
     return { role: "WORKER", businessSlug: member.business.slug };
   if (member.role === FlowkoBusinessRole.STAFF) return { role: "STAFF", businessSlug: member.business.slug };
   return null;
+}
+
+/**
+ * Flowko U40: are Cal's own screens (event types, availability, out of office, holidays) closed for this user? The
+ * business's slug when they are, else null. Closed for a WORKER and STAFF member in any status, and for the OWNER of
+ * a team: a business where at least one more worker is ACTIVE, with or without a login (reception is nobody to choose
+ * from, a LOCKED colleague does not work there; the owner is always a worker and can never be locked). Nothing is
+ * stored: when only the owner is left, the answer is null again. The pages, the write routes and the menus ask
+ * this one rule.
+ */
+export async function calScreensClosedFor(
+  db: FlowkoDb,
+  userId: number
+): Promise<{ businessSlug: string } | null> {
+  const member = await db.flowkoBusinessMember.findUnique({
+    where: { userId },
+    select: {
+      role: true,
+      business: {
+        select: {
+          slug: true,
+          members: {
+            where: { role: FlowkoBusinessRole.WORKER, status: FlowkoMemberStatus.ACTIVE },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      },
+    },
+  });
+  if (!member) return null;
+  const isTeam = member.business.members.length > 0;
+  if (member.role === FlowkoBusinessRole.OWNER && !isTeam) return null;
+  return { businessSlug: member.business.slug };
 }

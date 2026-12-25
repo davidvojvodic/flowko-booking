@@ -9,6 +9,7 @@ import type { TrpcSessionUser } from "@calcom/trpc/server/types";
 
 import { TRPCError } from "@trpc/server";
 
+import { assertCalScreensOpen } from "../flowko/calScreensGuard"; // Flowko U40
 import type { TSetDestinationCalendarInputSchema } from "./setDestinationCalendar.schema";
 
 type SessionUser = NonNullable<TrpcSessionUser>;
@@ -57,6 +58,8 @@ export const getFirstConnectedCalendar = ({
 export const setDestinationCalendarHandler = async ({ ctx, input }: SetDestinationCalendarOptions) => {
   const { user } = ctx;
   const { integration, externalId, eventTypeId } = input;
+  // Flowko U40: one event type's calendar belongs to Cal's screens; the account's own calendar stays open to all
+  if (eventTypeId) await assertCalScreensOpen(user.id);
   const credentials = await getUsersCredentialsIncludeServiceAccountKey(user);
   const calendarCredentials = getCalendarCredentials(credentials);
   const { connectedCalendars } = await getConnectedCalendars(

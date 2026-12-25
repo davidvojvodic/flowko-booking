@@ -7,6 +7,7 @@ import { appStoreMetadata } from "@calcom/app-store/appStoreMetaData";
 import type { LocationObject } from "@calcom/app-store/locations";
 import { isConferencing as isConferencingApp } from "@calcom/app-store/utils";
 import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
+import { calScreensClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U40
 import { UserRepository } from "@calcom/features/users/repositories/UserRepository";
 import { AppOnboardingSteps } from "@calcom/lib/apps/appOnboardingSteps";
 import { CAL_URL } from "@calcom/lib/constants";
@@ -509,8 +510,10 @@ export const getServerSideProps = async (
   if (!user?.username || !appMetadata) return { redirect: { permanent: false, destination: "/apps" } };
   const appMetadataFinal = appMetadata;
 
+  // Flowko U40: this step picks event types, so it is there only while Cal's own screens are open
   const showEventTypesStep =
-    appMetadataFinal.extendsFeature === "EventType" || isConferencingApp(appMetadataFinal.categories);
+    (appMetadataFinal.extendsFeature === "EventType" || isConferencingApp(appMetadataFinal.categories)) &&
+    !(await calScreensClosedFor(prisma, user.id));
   const { userTeams, isOrg, redirect: teamRedirect } = await prepareUserTeams(user, parsedTeamIdParam);
   if (teamRedirect) return teamRedirect;
   const { step: initialStep, redirect: stepRedirect } = getInitialStep(

@@ -34,7 +34,7 @@ export const scheduleRouter = router({
   }),
 
   create: authedProcedure
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZCreateInputSchema)
     .mutation(async ({ input, ctx }) => {
       const { createHandler } = await import("./create.handler");
@@ -46,7 +46,7 @@ export const scheduleRouter = router({
     }),
 
   delete: authedProcedure
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZDeleteInputSchema)
     .mutation(async ({ input, ctx }) => {
       const { deleteHandler } = await import("./delete.handler");
@@ -58,7 +58,7 @@ export const scheduleRouter = router({
     }),
 
   update: authedProcedure
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZUpdateInputSchema)
     .mutation(async ({ input, ctx }) => {
       const { updateHandler } = await import("./update.handler");
@@ -70,7 +70,7 @@ export const scheduleRouter = router({
     }),
 
   duplicate: authedProcedure
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZScheduleDuplicateSchema)
     .mutation(async ({ input, ctx }) => {
       const { duplicateHandler } = await import("./duplicate.handler");
@@ -108,7 +108,7 @@ export const scheduleRouter = router({
     });
   }),
   bulkUpdateToDefaultAvailability: authedProcedure
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZBulkUpdateToDefaultAvailabilityInputSchema)
     .mutation(async ({ ctx, input }) => {
       const { bulkUpdateToDefaultAvailabilityHandler } = await import(

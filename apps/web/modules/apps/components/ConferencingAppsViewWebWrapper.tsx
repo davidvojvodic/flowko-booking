@@ -1,6 +1,10 @@
 "use client";
 
-import { getAppCategoryLabel, getCategoryAppsTitle, getNoCategoryAppsHeadline } from "@calcom/lib/appCategoryLabels";
+import {
+  getAppCategoryLabel,
+  getCategoryAppsTitle,
+  getNoCategoryAppsHeadline,
+} from "@calcom/lib/appCategoryLabels";
 import { AppList } from "@calcom/features/apps/components/AppList";
 import DisconnectIntegrationModal from "@calcom/features/apps/components/DisconnectIntegrationModal";
 import SettingsHeader from "@calcom/features/settings/appDir/SettingsHeader";
@@ -11,6 +15,7 @@ import { Button } from "@calcom/ui/components/button";
 import { EmptyScreen } from "@calcom/ui/components/empty-screen";
 import { SkeletonContainer, SkeletonText } from "@calcom/ui/components/skeleton";
 import { showToast } from "@calcom/ui/components/toast";
+import { useFlowkoHidesCalScreens } from "@calcom/web/lib/flowko/useFlowkoHidesCalScreens"; // Flowko U40
 import AppListCardWebWrapper from "@calcom/web/modules/apps/components/AppListCardWebWrapper";
 import { removeAppErrorMessage } from "@calcom/web/modules/apps/components/removeAppErrorMessage";
 import { useReducer } from "react";
@@ -60,6 +65,7 @@ export const InstalledConferencingApps = ({
 }) => {
   const { t } = useLocale();
   const utils = trpc.useUtils();
+  const hidesCalScreens = useFlowkoHidesCalScreens(); // Flowko U40
 
   const updateDefaultAppMutation = trpc.viewer.apps.updateUserDefaultConferencingApp.useMutation();
 
@@ -148,6 +154,7 @@ export const InstalledConferencingApps = ({
       handleConnectDisconnectIntegrationMenuToggle={handleConnectDisconnectIntegrationMenuToggle}
       handleBulkEditDialogToggle={handleBulkEditDialogToggle}
       AppListCardComponent={AppListCardWebWrapper}
+      offersEventTypes={!hidesCalScreens} // Flowko U40
     />
   );
 };

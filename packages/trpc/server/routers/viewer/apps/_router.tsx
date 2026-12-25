@@ -1,5 +1,6 @@
 import authedProcedure, { authedAdminProcedure } from "../../../procedures/authedProcedure";
 import { router } from "../../../trpc";
+import { flowkoCalScreensGuard } from "../flowko/calScreensGuard"; // Flowko U40
 import { ZAppByIdInputSchema } from "./appById.schema";
 import { ZAppCredentialsByTypeInputSchema } from "./appCredentialsByType.schema";
 import { checkGlobalKeysSchema } from "./checkGlobalKeys.schema";
@@ -90,6 +91,7 @@ export const appsRouter = router({
   }),
 
   setDefaultConferencingApp: authedProcedure
+    .use(flowkoCalScreensGuard) // Flowko U40: it also writes the location of every event type
     .input(ZSetDefaultConferencingAppSchema)
     .mutation(async ({ ctx, input }) => {
       const { setDefaultConferencingAppHandler } = await import("./setDefaultConferencingApp.handler");

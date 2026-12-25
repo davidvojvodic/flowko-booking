@@ -67,7 +67,9 @@ export function UserDropdown({ small }: UserDropdownProps) {
           <Avatar
             size={small ? "xs" : "xsm"}
             imageSrc={user?.avatarUrl ?? user?.avatar}
-            alt={user?.username ? t("user_avatar_alt", { username: user.username }) : t("nameless_user_avatar")}
+            alt={
+              user?.username ? t("user_avatar_alt", { username: user.username }) : t("nameless_user_avatar")
+            }
             className="overflow-hidden"
           />
           <span
@@ -110,7 +112,7 @@ export function UserDropdown({ small }: UserDropdownProps) {
               <SettingsIcon />
               {t("my_settings")}
             </MenuItem>
-            {/* Flowko U27: Out of office is the business owner's; a WORKER or STAFF member has none */}
+            {/* Flowko U27, U40: Out of office only for a user whose Cal screens are open */}
             {!hidesCalScreens && (
               <MenuItem render={<Link href="/settings/my-account/out-of-office" />}>
                 <MoonIcon />

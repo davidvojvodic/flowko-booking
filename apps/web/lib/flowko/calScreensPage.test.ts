@@ -1,8 +1,9 @@
 // Flowko U27: Cal's lists leave the worker mirrors out, and Cal's event-type, availability and out-of-office pages
-// redirect non-owner business members. Business A: Olga (OWNER) with a mirror, an ordinary event type and an
-// ordinary schedule; Ana (WORKER), Rok (STAFF), Dan (locked WORKER); a stranger in no business. Real handlers and
-// the real helper on prismock through the global client; everything else the handlers call is mocked. The six pages
-// are pinned by source assertions (each reads the session, then calls the helper), as teamsGuard.test.ts reads source.
+// redirect everybody for whom they are closed (U40: workers, reception and the owner of a team). Business A: Olga
+// (OWNER) with a mirror, an ordinary event type and an ordinary schedule; Ana (WORKER), Rok (STAFF), Dan (locked
+// WORKER); Sonja owns a business and works alone with reception; a stranger in no business. Real handlers and the
+// real helper on prismock through the global client; everything else the handlers call is mocked. The six pages are
+// pinned by source assertions (each reads the session, then calls the helper), as teamsGuard.test.ts reads source.
 import prismock from "@calcom/testing/lib/__mocks__/prisma";
 import "@calcom/prisma";
 import type { Prisma } from "@calcom/prisma/client";
@@ -51,6 +52,7 @@ type Fixture = {
   ana: { id: number };
   rok: { id: number };
   dan: { id: number };
+  sonja: { id: number };
   stranger: { id: number; username: string };
   olgaMirror: { eventTypeId: number; scheduleId: number };
   olgaOrdinary: { id: number };
@@ -71,6 +73,15 @@ async function setUp(): Promise<Fixture> {
   const ana = await makeUser("Ana");
   const rok = await makeUser("Rok");
   const dan = await makeUser("Dan");
+  const sonja = await makeUser("Sonja");
+  const alone = await createBusiness(db, {
+    ownerUserId: sonja.id,
+    name: "Salon Sonja",
+    slug: `salon-sonja-${seq}`,
+    templateId: "hair-salon",
+  });
+  const herReception = await makeUser("Recepcija");
+  await addLoginMember(db, alone.businessId, herReception.id, FlowkoBusinessRole.STAFF);
   const stranger = await makeUser("Stranger");
   await addLoginMember(db, created.businessId, ana.id, FlowkoBusinessRole.WORKER);
   await addLoginMember(db, created.businessId, rok.id, FlowkoBusinessRole.STAFF);
@@ -104,6 +115,7 @@ async function setUp(): Promise<Fixture> {
     ana,
     rok,
     dan,
+    sonja,
     stranger,
     olgaMirror: { eventTypeId: olgaMirror.eventTypeId, scheduleId: olgaMirror.scheduleId },
     olgaOrdinary,
@@ -257,6 +269,7 @@ describe("redirectIfCalScreensHidden", () => {
     ["Ana (WORKER)", () => f.ana.id],
     ["Rok (STAFF)", () => f.rok.id],
     ["Dan (locked WORKER)", () => f.dan.id],
+    ["Olga (OWNER of a team, U40)", () => f.olga.id],
   ])("%s goes to the desk", async (_name, id) => {
     // Flowko U28: was /bookings/upcoming; the desk sends a locked member on to the bookings list
     await expect(redirectIfCalScreensHidden(id())).rejects.toThrow("NEXT_REDIRECT /koledar");
@@ -264,11 +277,21 @@ describe("redirectIfCalScreensHidden", () => {
   });
 
   it.each([
-    ["Olga (OWNER)", () => f.olga.id],
+    ["Sonja (OWNER who works alone, U40)", () => f.sonja.id],
     ["a user in no business", () => f.stranger.id],
     ["an unknown user id", () => 987654],
   ])("%s is not redirected", async (_name, id) => {
     await expect(redirectIfCalScreensHidden(id())).resolves.toBeUndefined();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("Olga gets her pages back when her last active colleague is locked (U40)", async () => {
+    await prismock.flowkoBusinessMember.update({
+      where: { userId: f.ana.id },
+      data: { status: FlowkoMemberStatus.LOCKED, lockedAt: new Date() },
+    });
+
+    await expect(redirectIfCalScreensHidden(f.olga.id)).resolves.toBeUndefined();
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 });

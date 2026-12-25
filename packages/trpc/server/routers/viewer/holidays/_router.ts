@@ -20,7 +20,7 @@ export const holidaysRouter = router({
   }),
 
   updateSettings: authedProcedure
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZUpdateSettingsSchema)
     .mutation(async ({ ctx, input }) => {
       const { updateSettingsHandler } = await import("./updateSettings.handler");
@@ -29,7 +29,7 @@ export const holidaysRouter = router({
     }),
 
   toggleHoliday: authedProcedure
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZToggleHolidaySchema)
     .mutation(async ({ ctx, input }) => {
       const { toggleHolidayHandler } = await import("./toggleHoliday.handler");

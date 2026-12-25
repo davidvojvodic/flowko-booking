@@ -1,5 +1,5 @@
 // Flowko U28: the Cal-screen redirect above the loading boundary. The segment's loading.tsx shows its skeleton
-// before the page body runs, so a non-owner business member would see Cal's screen first; this layout runs
+// before the page body runs, so somebody whose Cal screens are closed would see them first; this layout runs
 // before it. The page keeps its own call.
 import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
 import { buildLegacyRequest } from "@lib/buildLegacyCtx";

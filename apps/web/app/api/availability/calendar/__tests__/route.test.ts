@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
   deleteSelectedCalendar: vi.fn(),
   eventTypeFindFirst: vi.fn(),
+  memberFindUnique: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -44,7 +45,10 @@ vi.mock("@calcom/features/selectedCalendar/repositories/SelectedCalendarReposito
 }));
 
 vi.mock("@calcom/prisma", () => {
-  const prisma = { eventType: { findFirst: mocks.eventTypeFindFirst } };
+  const prisma = {
+    eventType: { findFirst: mocks.eventTypeFindFirst },
+    flowkoBusinessMember: { findUnique: mocks.memberFindUnique },
+  };
   return { default: prisma, prisma };
 });
 
@@ -52,6 +56,10 @@ import { DELETE, POST } from "../route";
 
 const OWN_CREDENTIAL = { id: 11, type: "google_calendar", userId: 1 };
 const OWN_EVENT_TYPE_ID = 21;
+
+// Flowko U40: the caller as the owner of a team (another active worker) and as an owner who works alone
+const TEAM_OWNER = { role: "OWNER", business: { slug: "salon-test", members: [{ id: 5 }] } };
+const OWNER_ALONE = { role: "OWNER", business: { slug: "salon-test", members: [] } };
 
 const context = { params: Promise.resolve({}) };
 
@@ -77,6 +85,7 @@ describe("/api/availability/calendar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getServerSession.mockResolvedValue({ user: { id: 1 } });
+    mocks.memberFindUnique.mockResolvedValue(null);
     mocks.findUserWithCredentials.mockResolvedValue({
       id: 1,
       credentials: [OWN_CREDENTIAL],
@@ -132,6 +141,38 @@ describe("/api/availability/calendar", () => {
 
       expect(res.status).toBe(200);
       expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({ eventTypeId: OWN_EVENT_TYPE_ID }));
+    });
+
+    it("an owner who works alone saves an event-type calendar as before (U40)", async () => {
+      mocks.memberFindUnique.mockResolvedValue(OWNER_ALONE);
+
+      const res = await post({
+        integration: "google_calendar",
+        externalId: "owner@gmail.com",
+        credentialId: String(OWN_CREDENTIAL.id),
+        eventTypeId: String(OWN_EVENT_TYPE_ID),
+      });
+
+      expect(res.status).toBe(200);
+    });
+
+    it("the owner of a team changes the account's calendars, but none of an event type (U40)", async () => {
+      mocks.memberFindUnique.mockResolvedValue(TEAM_OWNER);
+      const calendar = {
+        integration: "google_calendar",
+        externalId: "owner@gmail.com",
+        credentialId: String(OWN_CREDENTIAL.id),
+      };
+
+      expect((await post({ ...calendar, eventTypeId: String(OWN_EVENT_TYPE_ID) })).status).toBe(403);
+      expect((await del({ ...calendar, eventTypeId: String(OWN_EVENT_TYPE_ID) })).status).toBe(403);
+      expect(mocks.upsert).not.toHaveBeenCalled();
+      expect(mocks.deleteSelectedCalendar).not.toHaveBeenCalled();
+
+      expect((await post(calendar)).status).toBe(200);
+      expect((await del(calendar)).status).toBe(200);
+      expect(mocks.upsert).toHaveBeenCalledTimes(1);
+      expect(mocks.deleteSelectedCalendar).toHaveBeenCalledTimes(1);
     });
 
     it("refuses another tenant's calendar id that the credential does not list", async () => {
