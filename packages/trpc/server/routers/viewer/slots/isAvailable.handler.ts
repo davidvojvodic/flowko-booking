@@ -1,6 +1,7 @@
 import type { NextApiRequest } from "next";
 
 import { EventTypeRepository } from "@calcom/features/eventtypes/repositories/eventTypeRepository";
+import { calBookingClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U40
 import { HttpError } from "@calcom/lib/http-error";
 import { getPastTimeAndMinimumBookingNoticeBoundsStatus } from "@calcom/lib/isOutOfBounds";
 import type { PrismaClient } from "@calcom/prisma";
@@ -31,7 +32,8 @@ export const isAvailableHandler = async ({
   const eventTypeRepo = new EventTypeRepository(ctx.prisma);
   const eventType = await eventTypeRepo.findByIdMinimal({ id: eventTypeId });
 
-  if (!eventType) {
+  // Flowko U40: booked only through the business: as if it did not exist (see AvailableSlotsService)
+  if (!eventType || (await calBookingClosedFor(ctx.prisma, eventType))) {
     throw new HttpError({ statusCode: 404, message: "Event type not found" });
   }
 

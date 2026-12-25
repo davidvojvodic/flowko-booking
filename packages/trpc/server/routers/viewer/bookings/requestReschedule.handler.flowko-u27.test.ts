@@ -1,5 +1,7 @@
 // Flowko U27 (G2): requestReschedule refuses a business booking (TRPCError FORBIDDEN flowko_business_booking)
 // before it cancels it; an ordinary booking takes the same path as before (its first write is reached).
+// Flowko U40: refused the same way for a visit the owner of a team has from before (calMovingClosedFor; the rule itself
+// runs on Postgres in viewer/flowko/oldPublicPage.integration-test.ts).
 import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
 import { BookingStatus } from "@calcom/prisma/enums";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,12 +11,9 @@ import { requestRescheduleHandler } from "./requestReschedule.handler";
 vi.mock("@calcom/prisma", () => ({ default: {}, prisma: {} }));
 vi.mock("@calcom/features/bookings/repositories/BookingRepository");
 vi.mock("@calcom/features/flowkoBusiness/mirror", () => ({
-  businessBookingById: vi.fn(async (_db: unknown, id: number) => (id === 41 ? { bookingId: 41 } : null)),
-  businessBookingByUid: vi.fn(async (_db: unknown, uid: string) =>
-    uid === "business-uid" ? { bookingId: 41 } : null
+  calMovingClosedFor: vi.fn(async (_db: unknown, uid: string) =>
+    uid === "business-uid" || uid === "old-visit-uid" ? { businessSlug: "salon-a" } : null
   ),
-  mirrorOfEventType: vi.fn(),
-  nonOwnerMemberOf: vi.fn(),
 }));
 
 const STOP = new Error("first write reached");
@@ -57,8 +56,11 @@ describe("requestReschedule and business bookings (Flowko U27 G2)", () => {
     });
   });
 
-  it("refuses a business booking with FORBIDDEN flowko_business_booking before any write", async () => {
-    await expect(requestReschedule("business-uid")).rejects.toMatchObject({
+  it.each([
+    ["a business booking", "business-uid"],
+    ["a team owner's visit from before the team", "old-visit-uid"],
+  ])("refuses %s with FORBIDDEN flowko_business_booking before any write", async (_name, uid) => {
+    await expect(requestReschedule(uid)).rejects.toMatchObject({
       code: "FORBIDDEN",
       message: "flowko_business_booking",
     });

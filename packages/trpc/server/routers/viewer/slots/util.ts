@@ -38,6 +38,7 @@ import type { BusyTimesService } from "@calcom/features/busyTimes/services/getBu
 import type { getBusyTimesService } from "@calcom/features/di/containers/BusyTimes";
 import { getDefaultEvent } from "@calcom/features/eventtypes/lib/defaultEvents";
 import type { EventTypeRepository } from "@calcom/features/eventtypes/repositories/eventTypeRepository";
+import { calBookingClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U40
 import type { PrismaOOORepository } from "@calcom/features/ooo/repositories/PrismaOOORepository";
 import type { IRedisService } from "@calcom/features/redis/IRedisService";
 import { buildDateRanges } from "@calcom/features/schedules/lib/date-ranges";
@@ -66,6 +67,7 @@ import {
 import logger from "@calcom/lib/logger";
 import { safeStringify } from "@calcom/lib/safeStringify";
 import { withReporting } from "@calcom/lib/sentryWrapper";
+import { prisma } from "@calcom/prisma"; // Flowko U40
 import { PeriodType } from "@calcom/prisma/enums";
 import type { CalendarFetchMode, EventBusyDate, EventBusyDetails } from "@calcom/types/Calendar";
 import type { CredentialForCalendarService } from "@calcom/types/Credential";
@@ -906,7 +908,9 @@ export class AvailableSlotsService {
 
     const eventType = await this.getRegularOrDynamicEventType(input, orgDetails);
 
-    if (!eventType) {
+    // Flowko U40: an event type that is booked only through the business (a worker's, that of the owner of a team, a
+    // worker mirror) has no free times here: the same answer as for one that does not exist.
+    if (!eventType || (await calBookingClosedFor(prisma, eventType))) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
 

@@ -9,7 +9,7 @@ import { isOrganizerEmailHidden } from "@calcom/features/bookings/lib/bookingPag
 import { getCalEventResponses } from "@calcom/features/bookings/lib/getCalEventResponses";
 import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
 // Flowko U27: Cal's booking actions refuse business bookings (G2)
-import { assertNotBusinessBookingTrpc } from "@calcom/features/flowkoBusiness/calGuards";
+import { assertOpenForCalMovingTrpc } from "@calcom/features/flowkoBusiness/calGuards";
 import { deleteMeeting } from "@calcom/features/conferencing/lib/videoClient";
 import getWebhooks from "@calcom/features/webhooks/lib/getWebhooks";
 import {
@@ -79,8 +79,9 @@ export const requestRescheduleHandler = async ({ ctx, input, source }: RequestRe
     throw new TRPCError({ code: "FORBIDDEN", message: "not_booking_owner" });
   }
 
-  // Flowko U27 (G2): a business booking is moved only by the Flowko services; before any write.
-  await assertNotBusinessBookingTrpc({ id: bookingToReschedule.id });
+  // Flowko U27 (G2): a business booking is moved only by the Flowko services. Flowko U40: and a visit from before the
+  // team is not moved any more: the mail's link would end at the phone number. Before any write, so the visit stays.
+  await assertOpenForCalMovingTrpc(bookingToReschedule.uid);
 
   const event: Partial<EventType> = bookingToReschedule.eventType ?? {};
   await bookingRepository.updateBookingStatus({
