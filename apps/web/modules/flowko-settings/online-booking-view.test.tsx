@@ -160,6 +160,8 @@ describe("OnlineBookingView (U41)", () => {
             { memberId: 12, online: true },
           ],
           privacyNotice: null,
+          noticeMinutes: 120,
+          horizonDays: 60,
           expectedUpdatedAt: UPDATED_AT,
         },
       ],
@@ -169,6 +171,30 @@ describe("OnlineBookingView (U41)", () => {
     // the profile shows the page to call only while this page is off
     expect(mocks.invalidateProfile).toHaveBeenCalledTimes(1);
     expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("how late and how far ahead customers may book, each one of four values", async () => {
+    render(<OnlineBookingView />);
+    const late = screen.getByRole("combobox", { name: "Rezervacija najkasneje" });
+    const ahead = screen.getByRole("combobox", { name: "Rezervacija vnaprej" });
+    const options = (list: HTMLElement) =>
+      within(list)
+        .getAllByRole("option")
+        .map((option) => option.textContent);
+    expect(options(late)).toEqual([
+      "1 uro pred terminom",
+      "2 uri pred terminom",
+      "4 ure pred terminom",
+      "24 ur pred terminom",
+    ]);
+    expect(options(ahead)).toEqual(["največ 14 dni", "največ 30 dni", "največ 60 dni", "največ 90 dni"]);
+    expect([late, ahead].map((list) => (list as HTMLSelectElement).value)).toEqual(["120", "60"]);
+    for (const list of [late, ahead]) expect(list).toHaveClass("h-11");
+
+    fireEvent.change(late, { target: { value: "1440" } });
+    fireEvent.change(ahead, { target: { value: "14" } });
+    await save();
+    expect(mocks.update.mock.calls[0][0]).toMatchObject({ noticeMinutes: 1440, horizonDays: 14 });
   });
 
   it("everything can be prepared and saved while the page is off", async () => {
@@ -325,6 +351,8 @@ describe("OnlineBookingView (U41)", () => {
     mocks.lang = "en";
     render(<OnlineBookingView />);
     expect(toggle("Customers can book online")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "1 hour before the appointment" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "up to 90 days" })).toBeInTheDocument();
     for (const name of ["Services online", "Staff online"]) {
       const group = screen.getByRole("group", { name });
       for (const row of within(group).getAllByRole("listitem")) {

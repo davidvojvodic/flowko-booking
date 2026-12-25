@@ -10,6 +10,7 @@ import { createBusinessBooking } from "./bookingWriter";
 import { addLoginMember, addStaffWithoutLogin, createBusiness } from "./business";
 import { FlowkoBusinessError } from "./errors";
 import { lockMember } from "./lock";
+import { readOnlineOffer } from "./onlineOffer";
 import { readOnlinePage } from "./onlinePage";
 import { getOnlineSettings, type UpdateOnlineSettingsInput, updateOnlineSettings } from "./onlineSettings";
 import { setUsualWeek } from "./roster";
@@ -94,6 +95,8 @@ async function form(over: Partial<UpdateOnlineSettingsInput> = {}): Promise<Upda
     services: s.services.map(({ id, open }) => ({ id, open })),
     workers: s.workers.map(({ memberId, online }) => ({ memberId, online })),
     privacyNotice: s.privacyNotice,
+    noticeMinutes: s.noticeMinutes,
+    horizonDays: s.horizonDays,
     expectedUpdatedAt: s.updatedAt,
     ...over,
   };
@@ -122,6 +125,8 @@ describe("getOnlineSettings (U41)", () => {
         { memberId: ana, displayName: "Ana", online: true },
       ],
       privacyNotice: null,
+      noticeMinutes: 120,
+      horizonDays: 60,
       updatedAt: expect.any(Date),
     });
   });
@@ -147,6 +152,8 @@ describe("getOnlineSettings (U41)", () => {
       services: [],
       workers: [],
       privacyNotice: LINK,
+      noticeMinutes: 120,
+      horizonDays: 60,
       expectedUpdatedAt: new Date(),
     };
     expect(await codeOf(updateOnlineSettings(prisma, olga, input))).toBe("forbidden");
@@ -245,6 +252,33 @@ describe("updateOnlineSettings (U41)", () => {
     expect(await stored()).toMatchObject({ kind: "text" });
     await save({ privacyNotice: null });
     expect(await stored()).toBeNull();
+  });
+
+  it("how late and how far ahead customers may book: one of the offered values, and it counts at once", async () => {
+    await save({ on: true, services: [{ id: cut, open: true }], privacyNotice: LINK });
+    const limits = async () => {
+      const offer = await readOnlineOffer(prisma, slug, [cut]);
+      return typeof offer === "string" ? offer : offer.limits;
+    };
+    expect(await limits()).toEqual({ noticeMinutes: 120, horizonDays: 60 });
+
+    for (const [noticeMinutes, horizonDays] of [
+      [60, 14],
+      [240, 30],
+      [1440, 90],
+    ]) {
+      expect(await save({ noticeMinutes, horizonDays })).toEqual({ status: "saved" });
+      expect(await limits()).toEqual({ noticeMinutes, horizonDays });
+    }
+    for (const other of [
+      { noticeMinutes: 0 },
+      { noticeMinutes: 90 },
+      { horizonDays: 7 },
+      { horizonDays: 365 },
+    ]) {
+      expect(await codeOf(save(other))).toBe("bad_profile");
+    }
+    expect(await getOnlineSettings(prisma, olga)).toMatchObject({ noticeMinutes: 1440, horizonDays: 90 });
   });
 
   it("while the page is on, the notice and the phone can be changed but not emptied", async () => {

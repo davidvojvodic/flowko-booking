@@ -60,6 +60,8 @@ export const ONLINE_SETTINGS: OnlineSettingsView = {
     { memberId: 12, displayName: "Petra", online: false },
   ],
   privacyNotice: null,
+  noticeMinutes: 120,
+  horizonDays: 60,
   updatedAt: UPDATED_AT,
 };
 

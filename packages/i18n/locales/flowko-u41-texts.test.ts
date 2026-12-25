@@ -60,6 +60,13 @@ const SL: Record<string, string> = {
   flowko_online_settings_privacy_text: "Besedilo",
   flowko_online_settings_privacy_note: "Stranke ga vidijo, ko vpisujejo podatke.",
   flowko_online_settings_privacy_https: "Povezava se mora začeti s https://.",
+  flowko_online_settings_notice: "Rezervacija najkasneje",
+  flowko_online_settings_notice_option_one: "{{count}} uro pred terminom",
+  flowko_online_settings_notice_option_two: "{{count}} uri pred terminom",
+  flowko_online_settings_notice_option_few: "{{count}} ure pred terminom",
+  flowko_online_settings_notice_option_other: "{{count}} ur pred terminom",
+  flowko_online_settings_horizon: "Rezervacija vnaprej",
+  flowko_online_settings_horizon_option: "največ {{days}} dni",
 };
 
 const slovene: Record<string, string> = sl;
@@ -76,12 +83,17 @@ describe("the texts of online booking", () => {
 
   it("no text beside the approved ones, and each one in English too", () => {
     expect(onlineKeys(slovene)).toEqual(Object.keys(SL).sort());
-    expect(onlineKeys(english)).toEqual(Object.keys(SL).sort());
+    // English has one and other where Slovene has four forms
+    expect(onlineKeys(english)).toEqual(
+      Object.keys(SL)
+        .filter((key) => !/_(two|few)$/.test(key))
+        .sort()
+    );
   });
 
   it("the English text takes the same values", () => {
     const values = (text: string) => [...text.matchAll(/{{(\w+)}}/g)].map((m) => m[1]).sort();
-    for (const [key, text] of Object.entries(SL)) expect(values(english[key])).toEqual(values(text));
+    for (const key of onlineKeys(english)) expect(values(english[key])).toEqual(values(SL[key]));
   });
 
   it("no word the app never uses", () => {

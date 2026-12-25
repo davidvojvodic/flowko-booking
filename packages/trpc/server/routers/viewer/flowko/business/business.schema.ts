@@ -3,6 +3,7 @@
 // slot grid) live in businessSettingsSchema, which settings.ts applies, so a refused value answers bad_profile
 // rather than a zod message. Slug and time zone are not editable, so they are not keys here. The actor is always
 // ctx.user.id.
+import { ONLINE_HORIZON_DAYS, ONLINE_NOTICE_MINUTES } from "@calcom/lib/flowkoBusiness/online";
 import { isReminderChoice } from "@calcom/lib/flowkoBusiness";
 import { z } from "zod";
 
@@ -59,6 +60,8 @@ export const ZUpdateOnlineSettingsInput = z
         z.object({ kind: z.literal("text"), text: z.string().max(30_000) }).strict(),
       ])
       .nullable(),
+    noticeMinutes: z.number().refine((minutes) => ONLINE_NOTICE_MINUTES.includes(minutes)),
+    horizonDays: z.number().refine((days) => ONLINE_HORIZON_DAYS.includes(days)),
     expectedUpdatedAt: z.date(),
   })
   .strict();

@@ -1,9 +1,10 @@
 // Flowko U41: the owner's settings of the booking page („Spletne rezervacije“): the page's switch, which services are
-// open on it, which workers a customer can choose there and the salon's privacy notice. For the owner of a team and as long as the page is on
-// (bookedByTheBusiness), else forbidden. Everything can be prepared while the page is off. A save is one transaction
+// open on it, which workers a customer can choose there, how late and how far ahead customers may book, and the salon's
+// privacy notice. For the owner of a team and as long as the page is on (bookedByTheBusiness), else forbidden. Everything can be prepared while the page is off. A save is one transaction
 // under the business row lock and writes all of it or nothing: with the page on it needs a phone number, one open
 // service that an online worker does and a privacy notice, otherwise the answer names what is missing (the page would
 // send people to no number, show an empty list or not say who gets their details). Staff see and book everybody regardless of these choices. Server only.
+import { ONLINE_HORIZON_DAYS, ONLINE_NOTICE_MINUTES } from "@calcom/lib/flowkoBusiness/online";
 import { storedPriceCents } from "@calcom/lib/flowkoBusiness/price";
 import { type PrivacyNotice, privacyNoticeSchema } from "@calcom/lib/flowkoBusiness/privacyNotice";
 import { serviceStepsSchema } from "@calcom/lib/flowkoBusiness/schemas";
@@ -32,6 +33,8 @@ export type OnlineSettingsView = {
   /** The ACTIVE owner and workers, with and without a login. */
   workers: OnlineSettingsWorker[];
   privacyNotice: PrivacyNotice | null;
+  noticeMinutes: number;
+  horizonDays: number;
   /** The form sends it back as expectedUpdatedAt. */
   updatedAt: Date;
 };
@@ -43,6 +46,9 @@ export type UpdateOnlineSettingsInput = {
   workers: { memberId: number; online: boolean }[];
   /** null = none; a link and a text are never kept beside each other. */
   privacyNotice: PrivacyNotice | null;
+  /** One of ONLINE_NOTICE_MINUTES and one of ONLINE_HORIZON_DAYS; the next question for free times uses them. */
+  noticeMinutes: number;
+  horizonDays: number;
   /** updatedAt of the settings the form loaded; another value stored = settings_changed. */
   expectedUpdatedAt: Date;
 };
@@ -58,6 +64,8 @@ const businessSelect = {
   phone: true,
   privacyNoticeUrl: true,
   privacyNoticeText: true,
+  onlineNoticeMinutes: true,
+  onlineHorizonDays: true,
   updatedAt: true,
   ...bookedByTheBusinessSelect,
 } satisfies Prisma.FlowkoBusinessSelect;
@@ -148,6 +156,8 @@ export async function getOnlineSettings(db: FlowkoDb, userId: number): Promise<O
     services: services.map(({ workerIds: _workerIds, ...service }) => service),
     workers,
     privacyNotice: noticeFrom(business),
+    noticeMinutes: business.onlineNoticeMinutes,
+    horizonDays: business.onlineHorizonDays,
     updatedAt: business.updatedAt,
   };
 }
@@ -170,6 +180,12 @@ export async function updateOnlineSettings(
 ): Promise<UpdateOnlineSettingsResult> {
   const { id: businessId } = await requireOnlineBusiness(db, actorUserId);
   const notice = noticeColumns(input.privacyNotice);
+  if (
+    !ONLINE_NOTICE_MINUTES.includes(input.noticeMinutes) ||
+    !ONLINE_HORIZON_DAYS.includes(input.horizonDays)
+  ) {
+    throw new FlowkoBusinessError("bad_profile");
+  }
 
   return withFlowkoTx(db, async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "FlowkoBusiness" WHERE "id" = ${businessId} FOR UPDATE`;
@@ -212,6 +228,8 @@ export async function updateOnlineSettings(
       data: {
         onlinePageOn: input.on,
         ...notice,
+        onlineNoticeMinutes: input.noticeMinutes,
+        onlineHorizonDays: input.horizonDays,
         // Always after the stored value, so a form that holds the old stamp is told that the settings changed.
         updatedAt: new Date(Math.max(Date.now(), stored.updatedAt.getTime() + 1)),
       },

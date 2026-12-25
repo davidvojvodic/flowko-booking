@@ -5496,5 +5496,10 @@
   "flowko_online_settings_privacy_link": "Link",
   "flowko_online_settings_privacy_text": "Text",
   "flowko_online_settings_privacy_note": "Customers see it when they enter their details.",
+  "flowko_online_settings_notice": "Latest booking",
+  "flowko_online_settings_notice_option_one": "{{count}} hour before the appointment",
+  "flowko_online_settings_notice_option_other": "{{count}} hours before the appointment",
+  "flowko_online_settings_horizon": "Booking ahead",
+  "flowko_online_settings_horizon_option": "up to {{days}} days",
   "flowko_online_settings_privacy_https": "The link must start with https://."
 }
