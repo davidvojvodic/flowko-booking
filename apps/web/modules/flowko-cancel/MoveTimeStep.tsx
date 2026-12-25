@@ -13,21 +13,21 @@ import { LoadFailed, Loading } from "../flowko-online/LoadFailed";
 import { HEADING } from "../flowko-online/theme";
 import { Attention } from "./Attention";
 import { CallToMove } from "./CallToMove";
-import { useVisitTexts } from "./VisitCard";
+import { servicesOf, VisitWhen } from "./VisitCard";
 
 export type FreeDays = Extract<MoveOverviewAnswer, { code: "ok" }>;
 
 /** Stands in the sentence where the day and time go, so they can be written in bold. */
 const WHEN_MARK = "\u0001";
 
-function Present({ when, note }: { when: string; note: string }) {
+function Present({ visit, note }: { visit: VisitPage; note: string }) {
   const { t } = useLocale();
-  const [before, after] = t("flowko_online_move_present", { when: WHEN_MARK, ...RAW }).split(WHEN_MARK);
+  const [before, behind] = t("flowko_online_move_present", { when: WHEN_MARK, ...RAW }).split(WHEN_MARK);
   return (
     <p>
       {before}
-      <span className="text-emphasis font-semibold">{when}</span>
-      {after} <span className="inline-block">{note}</span>
+      <VisitWhen visit={visit} behind={behind} className="text-emphasis font-semibold" />{" "}
+      <span className="inline-block">{note}</span>
     </p>
   );
 }
@@ -52,7 +52,6 @@ export function MoveTimeStep(props: {
 }) {
   const { t } = useLocale();
   const { visit, offer, date } = props;
-  const { when, services } = useVisitTexts(visit);
   const nothingFree = offer !== null && date === null;
   const title = t(nothingFree ? "flowko_online_none_free" : "flowko_online_move_choose");
   return (
@@ -62,9 +61,12 @@ export function MoveTimeStep(props: {
         <h2 key={title} tabIndex={-1} className={HEADING}>
           {title}
         </h2>
-        <p className="text-subtle mt-1 [overflow-wrap:anywhere]">{`${services} · ${visit.worker}`}</p>
+        <p className="text-subtle mt-1 [overflow-wrap:anywhere]">{`${servicesOf(visit)} · ${visit.worker}`}</p>
       </div>
-      <Present when={when} note={t(nothingFree ? "flowko_online_move_still" : "flowko_online_move_holds")} />
+      <Present
+        visit={visit}
+        note={t(nothingFree ? "flowko_online_move_still" : "flowko_online_move_holds")}
+      />
       {props.taken !== null && (
         <Attention news="alert" icon={<TriangleAlertIcon aria-hidden className="size-[18px]" />}>
           {t("flowko_online_taken", { time: props.taken, ...RAW })}

@@ -22,6 +22,8 @@ export type MoveSteps = Steps<MoveStep, MoveState> & {
   date: string | null;
   /** The visit is not as the customer sees it: back to „Vaš termin“, which is read again. */
   readAgain: () => void;
+  /** It was, after the page was opened. */
+  wasReadAgain: boolean;
   /** It was read again and stands at another time than the customer saw. */
   changed: boolean;
 };
@@ -65,6 +67,7 @@ export function useMoveSteps(visit: VisitPage, uid: string): MoveSteps {
     offer,
     date,
     readAgain: () => setStale(true),
+    wasReadAgain: seen !== null,
     changed: seen !== null && seen !== whereItStands(visit),
   };
 }

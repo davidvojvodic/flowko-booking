@@ -3,14 +3,19 @@
 // here is lost.
 "use client";
 
-import { durationText, type OnlineVisitChoice, priceText } from "@calcom/lib/flowkoBusiness/online";
+import {
+  askInTime,
+  durationText,
+  type OnlineVisitChoice,
+  priceText,
+} from "@calcom/lib/flowkoBusiness/online";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { CalendarIcon, UserIcon } from "@coss/ui/icons";
 import type { ReactNode } from "react";
 import { dateText, localTime } from "./onlineDates";
 import { PrivacyLink } from "./PrivacyLink";
 import { HEADING } from "./theme";
-import { useWhen } from "./useWhen";
+import { When } from "./When";
 
 const LINE = "flex justify-between gap-4";
 const price = (cents: number | null) => (cents === null ? "" : priceText(cents));
@@ -36,7 +41,6 @@ export function DetailsSummary(props: {
 }) {
   const { t, i18n } = useLocale();
   const { visit } = props;
-  const when = useWhen();
   const { date, time } = localTime(props.start, props.timeZone);
   return (
     <dl
@@ -49,7 +53,7 @@ export function DetailsSummary(props: {
         </div>
       ))}
       <Fact icon={<CalendarIcon aria-hidden className="size-[18px]" />} name={t("flowko_online_step_time")}>
-        <span className="text-emphasis font-semibold">{when(dateText(date, i18n?.language), time)}</span>
+        <When date={dateText(date, i18n?.language)} time={time} className="text-emphasis font-semibold" />
       </Fact>
       <Fact icon={<UserIcon aria-hidden className="size-[18px]" />} name={t("flowko_online_step_worker")}>
         {props.worker ?? t("flowko_online_anyone_note")}
@@ -76,10 +80,9 @@ export function BeforeBooking({
   privacyHref: string | null;
 }) {
   const { t } = useLocale();
-  const inTime = t(canMove ? "flowko_mail_online_move" : "flowko_mail_online_cancel", { count: cancelHours });
   return (
     <div className="text-subtle text-sm">
-      <p>{`${t("flowko_mail_online_free")} ${inTime}`}</p>
+      <p>{`${t("flowko_mail_online_free")} ${askInTime(canMove, cancelHours, t)}`}</p>
       {privacyHref !== null && <PrivacyLink href={privacyHref} />}
     </div>
   );

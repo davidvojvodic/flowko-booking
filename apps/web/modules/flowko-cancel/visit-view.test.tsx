@@ -4,6 +4,7 @@
 import type { VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { daysWithTimes } from "../flowko-online/booking.fixture";
 import { localeT } from "../flowko-settings/settings.fixture";
 import VisitView from "./visit-view";
 
@@ -134,7 +135,7 @@ describe("„Vaš termin“ (U41)", () => {
 
     const heading = screen.getByRole("heading", { level: 2, name: "Termin je odpovedan" });
     expect(heading).toHaveFocus();
-    expect(screen.getByText("petek, 15. januar, ob 13:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["petek, 15. januar, ob 13:00"]);
     expect(screen.getByText("Striženje, Barvanje & nega")).toBeVisible();
     expect(screen.getByRole("link", { name: "Rezerviraj nov termin" })).toHaveAttribute(
       "href",
@@ -190,6 +191,9 @@ describe("„Vaš termin“ (U41)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     rerender(<VisitView visit={{ ...VISIT, state: { is: "started" } }} uid={UID} />);
     expect(screen.getByText("Tega termina ni več mogoče odpovedati.")).toBeVisible();
+    rerender(<VisitView visit={{ ...VISIT, state: { is: "cancelled" } }} uid={UID} />);
+    // The button that was tapped is gone: the result is read out.
+    expect(screen.getByRole("heading", { level: 2, name: "Termin je odpovedan" })).toHaveFocus();
   });
 
   it("cancelled already: the result, the salon's number, and a new visit only while the page is on", () => {
@@ -204,7 +208,7 @@ describe("„Vaš termin“ (U41)", () => {
 
   it("started already: which visit, and that it cannot be cancelled any more", () => {
     show({ state: { is: "started" } });
-    expect(screen.getByText("petek, 15. januar, ob 13:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["petek, 15. januar, ob 13:00"]);
     expect(screen.getByText("Tega termina ni več mogoče odpovedati.")).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -230,7 +234,7 @@ describe("„Vaš termin“ (U41)", () => {
     mocks.lang = "en";
     show({ state: { is: "late", hours: 2 } });
     expect(screen.getByRole("heading", { level: 2, name: "Your appointment" })).toBeVisible();
-    expect(screen.getByText("Friday 15 January at 13:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["Friday 15 January at 13:00"]);
     expect(plain(screen.getByText(/less than/))).toBe(
       "Your appointment is less than 2 hours away. To move it, call 040 000 123. You can cancel it here."
     );

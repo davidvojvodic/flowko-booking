@@ -18,6 +18,7 @@ import {
   bar,
   button,
   choose,
+  daysWithTimes,
   goBack,
   heading,
   ok,
@@ -139,7 +140,7 @@ describe("choosing a time (U41)", () => {
     await tap("torek, 19. januar");
     expect(times()).toEqual(["09:00", "11:45", "13:00"]);
     await tap("13:00");
-    expect(plain(screen.getByText(/, ob 13:00$/))).toBe("torek, 19. januar, ob 13:00");
+    expect(daysWithTimes()).toEqual(["torek, 19. januar, ob 13:00"]);
   });
 
   it("the time leads to the details: services, price, day, person, and the salon's privacy notice", async () => {
@@ -304,7 +305,7 @@ describe("back and forward (U41)", () => {
       await goBack(() => window.history.forward());
       expect(plain(heading())).toBe(title);
     }
-    expect(plain(screen.getByText(/, ob 13:00$/))).toBe("torek, 19. januar, ob 13:00");
+    expect(daysWithTimes()).toEqual(["torek, 19. januar, ob 13:00"]);
   });
 
   it("back from the first step leaves the page as usual: it adds nothing to the history", async () => {
@@ -508,7 +509,7 @@ describe("keyboard, screen reader and a small phone (U41)", () => {
     expect(screen.getByRole("grid", { name: "January 2027" })).toBeInTheDocument();
     await tap("Tuesday 19 January");
     await tap("13:00");
-    expect(screen.getByText("Tuesday 19 January at 13:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["Tuesday 19 January at 13:00"]);
     expect(screen.getByText("Anyone, the name will be in the confirmation")).toBeVisible();
   });
 });

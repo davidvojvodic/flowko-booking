@@ -8,19 +8,18 @@ import { visitDate } from "@calcom/lib/flowkoBusiness/visitDate";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { CalendarIcon, CheckIcon, MapPinIcon, UserIcon } from "@coss/ui/icons";
 import type { ReactNode } from "react";
-import { useWhen } from "../flowko-online/useWhen";
+import { When } from "../flowko-online/When";
 
 export const VISIT_CARD = "border-subtle bg-default flex w-full flex-col gap-3 rounded-xl border p-4";
 const ICON = { "aria-hidden": true, className: "size-[18px]" } as const;
 
-export function useVisitTexts(visit: VisitPage): { when: string; services: string } {
+/** When the visit is; what else stands there is of `When`. */
+export function VisitWhen({ visit, ...rest }: { visit: VisitPage; behind?: string; className?: string }) {
   const { i18n } = useLocale();
-  const when = useWhen();
-  return {
-    when: when(visitDate(visit.date, i18n.language === "en" ? "en" : "sl"), visit.time),
-    services: visit.services.join(", "),
-  };
+  const date = visitDate(visit.date, i18n.language === "en" ? "en" : "sl");
+  return <When date={date} time={visit.time} {...rest} />;
 }
+export const servicesOf = (visit: VisitPage) => visit.services.join(", ");
 
 function Row(props: { icon: ReactNode; name: string; children: ReactNode }) {
   return (
@@ -37,11 +36,10 @@ function Row(props: { icon: ReactNode; name: string; children: ReactNode }) {
 /** The services with length and price, and the person: what stays the same when a visit is moved. */
 export function VisitFacts({ visit }: { visit: VisitPage }) {
   const { t } = useLocale();
-  const { services } = useVisitTexts(visit);
   return (
     <>
       <Row icon={<CheckIcon {...ICON} />} name={t("flowko_online_step_services")}>
-        {services}{" "}
+        {servicesOf(visit)}{" "}
         <span className="text-subtle block text-sm tabular-nums">
           {durationText(visit.minutes)}
           {visit.priceCents !== null && ` · ${priceText(visit.priceCents)}`}
@@ -57,11 +55,10 @@ export function VisitFacts({ visit }: { visit: VisitPage }) {
 /** `address` = where to come, on the last screen. */
 export function VisitCard({ visit, address = null }: { visit: VisitPage; address?: string | null }) {
   const { t } = useLocale();
-  const { when } = useVisitTexts(visit);
   return (
     <dl className={VISIT_CARD}>
       <Row icon={<CalendarIcon {...ICON} />} name={t("flowko_online_step_time")}>
-        <span className="text-emphasis font-semibold">{when}</span>
+        <VisitWhen visit={visit} className="text-emphasis font-semibold" />
       </Row>
       <VisitFacts visit={visit} />
       {address !== null && (

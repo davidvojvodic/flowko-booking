@@ -3,10 +3,17 @@
 
 import type { VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
+import { type MouseEvent, useEffect, useRef } from "react";
 import { dateText, localTime } from "../flowko-online/onlineDates";
 import { HEADING, MAIN_BUTTON } from "../flowko-online/theme";
-import { useWhen } from "../flowko-online/useWhen";
-import { useVisitTexts, VISIT_CARD, VisitFacts } from "./VisitCard";
+import { When } from "../flowko-online/When";
+import { VISIT_CARD, VisitFacts, VisitWhen } from "./VisitCard";
+
+/**
+ * The button appears where a time was a moment ago, so the second tap of a double tap would move the visit before anything
+ * here was read. A key press (`detail` 0) starts from the heading and cannot land here by itself.
+ */
+const TOO_SOON_MS = 400;
 
 export function MoveConfirmStep(props: {
   visit: VisitPage;
@@ -21,9 +28,14 @@ export function MoveConfirmStep(props: {
 }) {
   const { t, i18n } = useLocale();
   const { visit, busy, problem } = props;
-  const { when: present } = useVisitTexts(visit);
-  const when = useWhen();
   const { date, time } = localTime(props.start, props.timeZone);
+  const shownAt = useRef(0);
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, []);
+  const confirm = ({ detail }: MouseEvent) => {
+    if (detail === 0 || performance.now() - shownAt.current >= TOO_SOON_MS) props.onConfirm();
+  };
   return (
     <div className="flex w-full flex-col gap-5">
       <h2 tabIndex={-1} className={HEADING}>
@@ -32,12 +44,14 @@ export function MoveConfirmStep(props: {
       <dl className={VISIT_CARD}>
         <div>
           <dt className="text-subtle text-sm">{t("flowko_online_move_from")}</dt>
-          <dd>{present}</dd>
+          <dd>
+            <VisitWhen visit={visit} />
+          </dd>
         </div>
         <div className="border-subtle border-b pb-3">
           <dt className="text-subtle text-sm">{t("flowko_online_move_to")}</dt>
           <dd className="text-emphasis text-lg font-semibold">
-            {when(dateText(date, i18n?.language), time)}
+            <When date={dateText(date, i18n?.language)} time={time} />
           </dd>
         </div>
         <VisitFacts visit={visit} />
@@ -50,7 +64,7 @@ export function MoveConfirmStep(props: {
       <button
         type="button"
         aria-disabled={busy || undefined}
-        onClick={props.onConfirm}
+        onClick={confirm}
         className={`${MAIN_BUTTON} w-full aria-disabled:cursor-default aria-disabled:opacity-70 sm:w-auto sm:self-start`}>
         {t(busy ? "flowko_online_move_moving" : "flowko_online_move_confirm")}
       </button>

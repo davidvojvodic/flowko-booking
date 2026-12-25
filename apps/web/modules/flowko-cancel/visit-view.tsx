@@ -19,12 +19,11 @@ import { forget, openTimes, pickDay, pickTime, withoutTime } from "./moveSteps";
 import { BUTTON, SalonPage } from "./SalonPage";
 import { useMoveSteps } from "./useMoveSteps";
 import { useSaveMove } from "./useSaveMove";
-import { useVisitTexts, VisitCard } from "./VisitCard";
+import { servicesOf, VisitCard, VisitWhen } from "./VisitCard";
 import { VisitStep } from "./VisitStep";
 
 function Cancelled({ visit, justNow }: { visit: VisitPage; justNow: boolean }) {
   const { t } = useLocale();
-  const { when, services } = useVisitTexts(visit);
   const heading = useRef<HTMLHeadingElement>(null);
   // The button that was tapped is gone: the result takes the focus, so it is read out.
   useEffect(() => {
@@ -37,8 +36,10 @@ function Cancelled({ visit, justNow }: { visit: VisitPage; justNow: boolean }) {
         {t("flowko_online_cancelled")}
       </h2>
       <div className="[overflow-wrap:anywhere]">
-        <p>{when}</p>
-        <p>{services}</p>
+        <p>
+          <VisitWhen visit={visit} />
+        </p>
+        <p>{servicesOf(visit)}</p>
       </div>
       {visit.bookAgain !== null && (
         <a href={`/${visit.bookAgain}`} className={`${BUTTON} text-emphasis`}>
@@ -84,8 +85,14 @@ export default function VisitView({ visit: opened, uid }: { visit: VisitPage; ui
   const [taken, setTaken] = useState<string | null>(null);
   useEffect(() => {
     if (step !== "time") setTaken(null);
-    if (step !== "confirm") setProblem(null);
   }, [step]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: readAgain only marks the visit to be read again
+  useEffect(() => {
+    if (step === "confirm" || problem === null) return;
+    setProblem(null);
+    // The other screens show the time the visit had, which may be over.
+    if (problem.is === "unknown") move.readAgain();
+  }, [step, problem]);
 
   async function confirm(to: string, timeZone: string) {
     if (state.from === null) return;
@@ -109,7 +116,7 @@ export default function VisitView({ visit: opened, uid }: { visit: VisitPage; ui
   if (justCancelled || visit.state.is === "cancelled") {
     return (
       <SalonPage salon={salon}>
-        <Cancelled visit={visit} justNow={justCancelled} />
+        <Cancelled visit={visit} justNow={justCancelled || move.wasReadAgain} />
       </SalonPage>
     );
   }

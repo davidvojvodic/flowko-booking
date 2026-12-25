@@ -4,7 +4,16 @@
 import { act, screen, within } from "@testing-library/react";
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { button, goBack, heading, ok, plain, tap, times } from "../flowko-online/booking.fixture";
+import {
+  button,
+  daysWithTimes,
+  goBack,
+  heading,
+  ok,
+  plain,
+  tap,
+  times,
+} from "../flowko-online/booking.fixture";
 import { localeStrings, localeT } from "../flowko-settings/settings.fixture";
 import {
   answers,
@@ -204,7 +213,7 @@ describe("the visit has changed meanwhile (U42)", () => {
       rerender(page({ date: "2027-01-18", time: "10:00", moveFrom: "2027-01-18T09:00:00.000Z" }))
     );
     expect(screen.getByRole("status")).toHaveTextContent(NOTICE);
-    expect(screen.getByText("ponedeljek, 18. januar, ob 10:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["ponedeljek, 18. januar, ob 10:00"]);
 
     // From here on it is moved from its new time.
     asked.length = 0;

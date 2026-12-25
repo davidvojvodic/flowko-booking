@@ -19,18 +19,21 @@ export function useSaveMove(): {
 } {
   const [busy, setBusy] = useState(false);
   const onItsWay = useRef(false);
-  /** A request went out whose answer never came, and the save has not spoken since. */
+  /** A request went out whose answer never came, and no answer since has said where the visit stands. */
   const lost = useRef(false);
 
   async function askTwice(body: string): Promise<MoveOutcome> {
     for (let attempt = 1; attempt <= 2; attempt++) {
       const reply = await postOnline("prestavitev/termin", body, PATIENCE_MS);
-      if (reply?.status === 200) {
+      const answer = reply?.status === 200 ? (reply.answer as MoveSaveAnswer) : null;
+      if (answer !== null && answer.code !== "failed") {
         lost.current = false;
-        return reply.answer as MoveSaveAnswer;
+        return answer;
       }
-      // Too many requests: this one was turned away, so nothing was moved, unless an earlier one got through.
-      if (reply?.status === 429 && !lost.current) return { code: "failed" };
+      // It did not work, or there were too many requests. That is true of this request only: an earlier one whose answer
+      // was lost may still get through.
+      const refused = answer !== null || reply?.status === 429;
+      if (refused && !lost.current) return { code: "failed" };
       lost.current = true;
     }
     return { code: "unknown" };

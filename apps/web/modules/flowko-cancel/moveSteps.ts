@@ -37,9 +37,9 @@ export const pickTime = (state: MoveState, date: string, start: string): MoveSta
   start,
 });
 
-/** Somebody else got this time: back to the times, unless the customer has chosen another one since. */
+/** Somebody else got this time: back to the times, unless the customer has chosen another one or gone further back since. */
 export const withoutTime = (state: MoveState, start: string): MoveState =>
-  state.start === start ? { ...state, step: "time", start: null } : state;
+  state.start === start ? moveTo({ ...state, start: null }, state.step) : state;
 
 /** The visit was moved, or read again: nothing chosen before counts. */
 export const forget = (): MoveState => START;

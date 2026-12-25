@@ -2,6 +2,7 @@
 // the one that was typed in, so a mistake in it can be seen; the server does not repeat it.
 "use client";
 
+import { askInTime } from "@calcom/lib/flowkoBusiness/online";
 import type { OnlineSaved } from "@calcom/lib/flowkoBusiness/onlineRequests";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
@@ -9,7 +10,7 @@ import { CalendarIcon, CheckIcon, CircleCheckIcon, MapPinIcon, UserIcon } from "
 import { Fact } from "./DetailsStep";
 import { dateText, localTime } from "./onlineDates";
 import { HEADING, PLAIN_BUTTON } from "./theme";
-import { useWhen } from "./useWhen";
+import { When } from "./When";
 
 const ICON = "size-[18px]";
 
@@ -26,11 +27,7 @@ export function DoneStep(props: {
 }) {
   const { t, i18n } = useLocale();
   const { visit, canMove } = props;
-  const when = useWhen();
   const { date, time } = localTime(visit.start, visit.timeZone);
-  const inTime = t(canMove ? "flowko_mail_online_move" : "flowko_mail_online_cancel", {
-    count: props.cancelHours,
-  });
   const link = t(canMove ? "flowko_online_move_booked_link" : "flowko_online_booked_link");
   return (
     <div className="flex flex-col gap-6">
@@ -47,7 +44,7 @@ export function DoneStep(props: {
         data-testid="flowko-online-booked"
         className="border-subtle flex flex-col gap-3 rounded-xl border p-4">
         <Fact icon={<CalendarIcon aria-hidden className={ICON} />} name={t("flowko_online_step_time")}>
-          <span className="text-emphasis font-semibold">{when(dateText(date, i18n?.language), time)}</span>
+          <When date={dateText(date, i18n?.language)} time={time} className="text-emphasis font-semibold" />
         </Fact>
         <Fact icon={<CheckIcon aria-hidden className={ICON} />} name={t("flowko_online_step_services")}>
           {visit.services.join(", ")} <span className="text-subtle block tabular-nums">{props.meta}</span>
@@ -61,7 +58,7 @@ export function DoneStep(props: {
           </Fact>
         )}
       </dl>
-      <p>{`${inTime} ${link}`}</p>
+      <p>{`${askInTime(canMove, props.cancelHours, t)} ${link}`}</p>
       <button type="button" onClick={props.onAnother} className={`${PLAIN_BUTTON} self-start`}>
         {t("flowko_online_another")}
       </button>

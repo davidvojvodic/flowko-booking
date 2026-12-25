@@ -116,6 +116,8 @@ export function openSalon(): void {
 
 export const plain = (element: Element | null | undefined) =>
   element?.textContent?.replaceAll("\u00a0", " ").replaceAll("\u202f", " ");
+/** Every day with its time on the screen, „petek, 15. januar, ob 13:00“. */
+export const daysWithTimes = () => screen.getAllByTestId("flowko-when").map(plain);
 export const show = (page: OnlinePage = PAGE) => render(<OnlinePageView page={page} slug="salon-lina" />);
 export const heading = () => screen.getByRole("heading", { level: 2 });
 export const button = (name: string | RegExp) => screen.getByRole("button", { name });

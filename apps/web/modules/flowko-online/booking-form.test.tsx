@@ -12,6 +12,7 @@ import {
   bar,
   button,
   choose,
+  daysWithTimes,
   goBack,
   heading,
   MAJA,
@@ -565,7 +566,7 @@ describe("the last screens on a phone and in English (U41)", () => {
     await bookAndMove("Book appointment");
     expect(plain(heading())).toBe("Your appointment is booked");
     expect(screen.getByText("We will send the confirmation to kate@example.com.")).toBeVisible();
-    expect(screen.getByText("Tuesday 19 January at 13:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["Tuesday 19 January at 13:00"]);
     expect(screen.getByText(`${inTime} The link for this is in the confirmation.`)).toBeVisible();
   });
 });

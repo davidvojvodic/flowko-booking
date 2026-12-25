@@ -1,11 +1,12 @@
 // Flowko U42: „Potrdi prestavitev“ on whole screens, with the server's answers supplied: one tap moves the visit, and every
 // other answer leads to the screen that says what is true. Without a clear answer the page asks once more by itself and
 // never claims that the visit was not moved. Choosing the time is in move-steps.test.tsx.
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type Answer,
   button,
+  daysWithTimes,
   goBack,
   heading,
   ok,
@@ -107,6 +108,20 @@ describe("one tap moves the visit (U42)", () => {
   });
 });
 
+describe("the second tap of a double tap on a time (U42)", () => {
+  it("lands where „Potrdi prestavitev“ has just appeared and moves nothing", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    await toConfirm();
+    const finger = () => act(async () => void fireEvent.click(button("Potrdi prestavitev"), { detail: 1 }));
+    vi.advanceTimersByTime(300);
+    await finger();
+    expect(saves()).toEqual([]);
+    vi.advanceTimersByTime(200);
+    await finger();
+    expect(saves()).toHaveLength(1);
+  });
+});
+
 describe("somebody was faster (U42)", () => {
   const TAKEN = "Termin ob 13:30 je bil pravkar zaseden. Izberite drug čas.";
   beforeEach(async () => {
@@ -156,7 +171,7 @@ describe("the visit has changed until the tap (U42)", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Termin se je medtem spremenil. Veljajo spodnji podatki."
     );
-    expect(screen.getByText("ponedeljek, 18. januar, ob 10:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["ponedeljek, 18. januar, ob 10:00"]);
   });
 
   it("cancelled meanwhile: that and nothing else", async () => {
@@ -165,6 +180,7 @@ describe("the visit has changed until the tap (U42)", () => {
     await confirmAndGoBack();
     await act(async () => rerender(page({ state: { is: "cancelled" }, moveFrom: null })));
     expect(heading()).toHaveTextContent("Termin je odpovedan");
+    expect(heading()).toHaveFocus();
   });
 });
 
@@ -219,17 +235,21 @@ describe("no clear answer (U42)", () => {
     expect(asked).toEqual([MOVE, MOVE, MOVE]);
   });
 
-  it("too many requests at the next tap say nothing about the one that got lost, until the server has answered", async () => {
-    const many: Answer = { status: 429, body: { code: "too_many" } };
+  it("after a lost answer neither „it did not work“ nor too many requests say anything about that one, until the visit's own answer", async () => {
+    const [many, failed]: Answer[] = [{ status: 429, body: { code: "too_many" } }, ok({ code: "failed" })];
     await toConfirm();
-    answers.save = () => LOST[0][1];
+    answerInTurn(LOST[0][1], failed);
     await tap("Potrdi prestavitev");
-    answers.save = () => many;
-    await tap("Potrdi prestavitev");
+    for (const next of [many, failed]) {
+      expect(screen.getByRole("alert")).toHaveTextContent(UNKNOWN);
+      answers.save = () => next;
+      await tap("Potrdi prestavitev");
+    }
     expect(screen.getByRole("alert")).toHaveTextContent(UNKNOWN);
-    answerInTurn(ok({ code: "failed" }), many);
-    await tap("Potrdi prestavitev");
-    expect(screen.getByRole("alert")).toHaveTextContent(FAILED);
+    answers.save = () => ok({ code: "taken" });
+    await confirmAndGoBack();
+    await tap("09:00");
+    answers.save = () => failed;
     await tap("Potrdi prestavitev");
     expect(screen.getByRole("alert")).toHaveTextContent(FAILED);
   });
@@ -277,6 +297,27 @@ describe("back while it is on its way (U42)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("somebody was faster: the customer who has gone on to „Vaš termin“ is not taken away from there", async () => {
+    await toConfirm();
+    const arrive = onItsWay();
+    await tap("Potrdi prestavitev");
+    await goBack(() => button("Nazaj").click());
+    await goBack(() => button("Nazaj").click());
+    await arrive(ok({ code: "taken" }));
+    expect(heading()).toHaveTextContent("Vaš termin");
+  });
+
+  it("nobody knows: the visit is read again, so no screen goes on showing a time that may be over", async () => {
+    await toConfirm();
+    answerInTurn(LOST[0][1], LOST[0][1]);
+    await tap("Potrdi prestavitev");
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    await goBack(() => button("Nazaj").click());
+    await goBack(() => undefined);
+    expect(heading()).toHaveTextContent("Vaš termin");
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("cancelled meanwhile: the page says cancelled, with the time the visit had last", async () => {
     await toConfirm();
     const arrive = onItsWay();
@@ -286,6 +327,6 @@ describe("back while it is on its way (U42)", () => {
     await tap("Odpovej termin");
     await arrive(ok(SAVED));
     expect(heading()).toHaveTextContent("Termin je odpovedan");
-    expect(screen.getByText("petek, 15. januar, ob 13:30")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["petek, 15. januar, ob 13:30"]);
   });
 });
