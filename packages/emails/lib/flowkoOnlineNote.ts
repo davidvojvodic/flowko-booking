@@ -1,3 +1,4 @@
+import { askInTime } from "@calcom/lib/flowkoBusiness/online";
 import type { CalendarEvent } from "@calcom/types/Calendar";
 import type { TFunction } from "i18next";
 
@@ -10,6 +11,5 @@ export function flowkoOnlineNote(calEvent: CalendarEvent, t: TFunction): string 
   const count = calEvent.flowkoOnlineCancelHours;
   if (count === undefined) return null;
   const canMove = calEvent.flowkoBusiness?.moveHours !== undefined;
-  const inTime = t(canMove ? "flowko_mail_online_move" : "flowko_mail_online_cancel", { count });
-  return `${t("flowko_mail_online_free")} ${inTime}`;
+  return `${t("flowko_mail_online_free")} ${askInTime(canMove, count, t)}`;
 }

@@ -5,7 +5,7 @@ import type { CalendarEvent, Person } from "@calcom/types/Calendar";
 import type { TFunction } from "i18next";
 import { default as cloneDeep } from "lodash/cloneDeep";
 import generateIcsFile, { GenerateIcsRole } from "../lib/generateIcsFile";
-import { getFormattedDate } from "../lib/utils/date-formatting"; // Flowko U42
+import { flowkoPreviousTimeLine } from "../lib/flowkoPreviousTime"; // Flowko U42
 import renderEmail from "../src/renderEmail";
 import BaseEmail from "./_base-email";
 // Flowko U27: the sender name of attendee mails; Flowko U29a: + the business Reply-To (S6)
@@ -86,19 +86,11 @@ ${this.t(
 )}
 ${this.t(subtitle)}
 
-${this.t("when")}: ${this.getFormattedDate()}${this.flowkoPreviousTime()}
+${this.t("when")}: ${this.getFormattedDate()}${flowkoPreviousTimeLine(this.calEvent, this.attendee)}
 ${getRichDescription(this.calEvent, this.t, false, { bookingCancelled: this.flowkoBookingCancelled })}
 
 ${flowkoOnlineNote(this.calEvent, this.t) ?? ""}
 `.trim();
-  }
-
-  // Flowko U42: the time before a move by the customer, in a line of its own under the new one
-  private flowkoPreviousTime(): string {
-    const previous = this.calEvent.flowkoPreviousTime;
-    if (!previous) return "";
-    const before = { ...this.calEvent, startTime: previous.start, endTime: previous.end };
-    return `\n${this.t("flowko_mail_move_from")}: ${getFormattedDate(before, this.attendee)}`;
   }
 
   protected getTimezone(): string {

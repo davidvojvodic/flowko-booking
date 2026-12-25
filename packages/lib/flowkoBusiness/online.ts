@@ -1,6 +1,7 @@
 // Flowko U41: what the booking page of a team (/<business>) knows about the business, and the rules of choosing services
 // for one visit. The types are the whole answer a visitor gets (packages/features/flowkoBusiness/onlinePage.ts builds it
 // field by field). Pure and client-safe: no `node:` import, no server code.
+import type { TFunction } from "i18next";
 import { formatPriceCents, priceTotal } from "./price";
 
 /** The most services in one visit, on the booking page and at the save. */
@@ -85,6 +86,10 @@ export function groupServices(services: OnlineService[]): OnlineServiceGroup[] {
 export function isLateCancel(start: number, now: number, hours: number): boolean {
   return start - now < hours * HOUR_MS;
 }
+
+/** „… da termin prestavite ali odpoveste vsaj 24 ur prej.“; only „odpoveste“ for a visit that the link cannot move. */
+export const askInTime = (canMove: boolean, hours: number, t: TFunction): string =>
+  t(canMove ? "flowko_mail_online_move" : "flowko_mail_online_cancel", { count: hours });
 
 /** „45 min“, „1 h“, „1 h 45 min“; the same in every language. */
 export function durationText(minutes: number): string {

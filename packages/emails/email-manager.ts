@@ -53,8 +53,8 @@ import FlowkoInviteEmail, {
   type FlowkoInviteLocale,
   type FlowkoInviteMail,
 } from "./templates/flowko-invite-email";
-// Flowko U41: the mail to the salon for a visit booked on the page
 import FlowkoMoveNoticeEmail, { type FlowkoMoveNoticeMail } from "./templates/flowko-move-notice-email"; // Flowko U42
+// Flowko U41: the mail to the salon for a visit booked on the page
 import FlowkoOnlineNoticeEmail, { type FlowkoOnlineNoticeMail } from "./templates/flowko-online-notice-email";
 import OrganizerAddGuestsEmail from "./templates/organizer-add-guests-email";
 import OrganizerAttendeeCancelledSeatEmail from "./templates/organizer-attendee-cancelled-seat-email";
