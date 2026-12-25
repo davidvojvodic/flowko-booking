@@ -162,6 +162,8 @@ export default function WorkersView() {
   // Flowko U29e (E9): `extra` = more views to invalidate alongside (a rename changes names everywhere).
   async function refresh(extra: Array<() => Promise<unknown>> = []): Promise<boolean> {
     const ok = await refreshAfterSave(probeList, [
+      // Flowko U40: the number of active workers decides about Cal's own screens, so the menu asks again
+      () => utils.viewer.flowko.business.me.invalidate(),
       () => utils.viewer.flowko.business.members.invalidate(),
       () => utils.viewer.flowko.business.services.invalidate(),
       ...extra,

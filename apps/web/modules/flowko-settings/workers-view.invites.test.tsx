@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   invalidateList: vi.fn(),
   invalidateMembers: vi.fn(),
+  invalidateMe: vi.fn(),
   invalidateDeskServices: vi.fn(),
   lock: vi.fn(),
   unlock: vi.fn(),
@@ -75,6 +76,7 @@ vi.mock("@calcom/trpc/react", () => ({
         flowko: {
           workers: { list: { invalidate: mocks.invalidateList } },
           business: {
+            me: { invalidate: mocks.invalidateMe }, // Flowko U40
             members: { invalidate: mocks.invalidateMembers },
             services: { invalidate: mocks.invalidateDeskServices },
           },
@@ -164,6 +166,7 @@ beforeEach(() => {
   mocks.refetch.mockResolvedValue(undefined);
   for (const fn of [
     mocks.invalidateList,
+    mocks.invalidateMe,
     mocks.invalidateMembers,
     mocks.invalidateDeskServices,
     mocks.invalidateDay,
