@@ -111,9 +111,9 @@ describe("the details (U41)", () => {
       `Rezervacija je brezplačna in vas ne zavezuje. Storitev plačate ob obisku. Če ne morete priti, vas prosimo, da termin odpoveste ${text}.`
     );
     const order = [field("E-pošta"), sentences, screen.getByRole("link", { name: "Obvestilo o zasebnosti" })];
-    for (const [index, element] of [...order, button("Rezerviraj termin")].slice(1).entries()) {
+    [...order.slice(1), button("Rezerviraj termin")].forEach((element, index) => {
       expect(order[index].compareDocumentPosition(element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    }
+    });
   });
 
   it("each mistake is named at its field, the first one has the focus, and nothing is sent", async () => {

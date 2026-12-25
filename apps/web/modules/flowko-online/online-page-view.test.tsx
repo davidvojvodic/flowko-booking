@@ -244,7 +244,10 @@ describe("the code of the booking page (U41)", () => {
     // the types of the requests are free, their rules would bring the schema library to the visitor
     const types = /import type \{[^}]*\} from "@calcom\/lib\/flowkoBusiness\/onlineRequests"/g;
     const imports = sources.flatMap((source) =>
-      [...source.replace(types, "").matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)].map((match) => match[1])
+      Array.from(
+        source.replace(types, "").matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g),
+        (match) => match[1]
+      )
     );
     expect(imports.length).toBeGreaterThan(5);
     expect(imports.filter((path) => !allowed.some((rule) => rule.test(path)))).toEqual([]);
