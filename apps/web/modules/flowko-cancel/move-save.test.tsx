@@ -318,6 +318,25 @@ describe("back while it is on its way (U42)", () => {
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("nobody knows and there is still no connection: „Vaš termin“ says so and is read again once there is one", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const { rerender } = await toConfirm();
+    answerInTurn(LOST[0][1], LOST[0][1]);
+    await tap("Potrdi prestavitev");
+    await goBack(() => button("Nazaj").click());
+    await goBack(() => undefined);
+    expect(heading()).toHaveTextContent("Vaš termin");
+    expect(screen.getByRole("status")).toHaveTextContent(UNKNOWN);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    online.mockReturnValue(true);
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    await act(async () => rerender(page({ time: "13:30", moveFrom: "2027-01-15T12:30:00.000Z" })));
+    expect(screen.getByRole("status")).toHaveTextContent("Termin se je medtem spremenil.");
+    online.mockRestore();
+  });
+
   it("cancelled meanwhile: the page says cancelled, with the time the visit had last", async () => {
     await toConfirm();
     const arrive = onItsWay();

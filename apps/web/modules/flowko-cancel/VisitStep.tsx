@@ -54,8 +54,8 @@ function Late({ hours, phone }: { hours: number; phone: string | null }) {
 export function VisitStep(props: {
   visit: VisitPage;
   uid: string;
-  /** It stands at another time than the customer saw. */
-  changed: boolean;
+  /** changed = it stands at another time than the customer saw; unknown = nobody knows whether it was moved. */
+  news: "changed" | "unknown" | null;
   onMove: (from: string) => void;
   onCancelled: () => void;
   /** It cannot be cancelled any more. */
@@ -83,9 +83,9 @@ export function VisitStep(props: {
       <h2 tabIndex={-1} className={HEADING}>
         {t("flowko_online_visit")}
       </h2>
-      {props.changed && (
+      {props.news !== null && (
         <Attention news="status" icon={<TriangleAlertIcon aria-hidden className="size-[18px]" />}>
-          {t("flowko_online_move_changed")}
+          {t(props.news === "changed" ? "flowko_online_move_changed" : "flowko_online_move_unknown")}
         </Attention>
       )}
       <VisitCard visit={visit} />

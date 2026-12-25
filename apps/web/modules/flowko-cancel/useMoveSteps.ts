@@ -24,8 +24,8 @@ export type MoveSteps = Steps<MoveStep, MoveState> & {
   readAgain: () => void;
   /** It was, after the page was opened. */
   wasReadAgain: boolean;
-  /** It was read again and stands at another time than the customer saw. */
-  changed: boolean;
+  /** changed = it was read again and stands at another time than the customer saw; unknown = it waits for that. */
+  news: "changed" | "unknown" | null;
 };
 
 export function useMoveSteps(visit: VisitPage, uid: string): MoveSteps {
@@ -54,12 +54,20 @@ export function useMoveSteps(visit: VisitPage, uid: string): MoveSteps {
   useEffect(() => {
     if (!stale) return;
     if (step !== "visit") return backTo("visit");
-    setStale(false);
-    setSeen(whereItStands(visit));
-    update(forget);
-    router.refresh();
+    const read = () => {
+      setStale(false);
+      setSeen(whereItStands(visit));
+      update(forget);
+      router.refresh();
+    };
+    if (navigator.onLine) return read();
+    // Without a connection the browser would put its own error page in the place of this one.
+    window.addEventListener("online", read, { once: true });
+    return () => window.removeEventListener("online", read);
   }, [step, stale]);
 
+  const changed = seen !== null && seen !== whereItStands(visit) ? "changed" : null;
+  const news = stale && step === "visit" && !navigator.onLine ? "unknown" : changed;
   return {
     ...steps,
     overview,
@@ -68,6 +76,6 @@ export function useMoveSteps(visit: VisitPage, uid: string): MoveSteps {
     date,
     readAgain: () => setStale(true),
     wasReadAgain: seen !== null,
-    changed: seen !== null && seen !== whereItStands(visit),
+    news,
   };
 }

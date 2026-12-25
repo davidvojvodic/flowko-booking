@@ -146,7 +146,7 @@ export default function VisitView({ visit: opened, uid }: { visit: VisitPage; ui
           <VisitStep
             visit={visit}
             uid={uid}
-            changed={move.changed}
+            news={move.news}
             onMove={(from) => update((current) => openTimes(current, from))}
             onCancelled={() => {
               setJustCancelled(true);
