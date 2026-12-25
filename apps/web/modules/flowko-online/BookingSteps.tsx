@@ -1,23 +1,31 @@
 // Flowko U41: from the services to the details, one question per screen. What is chosen lives in useVisitSteps, what is
 // free in the two answers of useOnlineAnswer.ts; what stands on the screen is always both together, so a choice that
-// no longer fits is not shown as chosen and does not lead on.
+// no longer fits is not shown as chosen and does not lead on. A booked visit takes the place of the steps: the choice is
+// empty again and the history is back at the page's first entry, so nothing leads into the sent form.
 "use client";
 
 import { type OnlinePage, visitOf } from "@calcom/lib/flowkoBusiness/online";
+import type { OnlineSaved } from "@calcom/lib/flowkoBusiness/onlineRequests";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
+import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { ArrowLeftIcon, TriangleAlertIcon } from "@coss/ui/icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { DetailsStep } from "./DetailsStep";
+import type { Details } from "./checkDetails";
+import { DetailsForm, type FormRefusal } from "./DetailsForm";
+import { BeforeBooking, DetailsStep, DetailsSummary } from "./DetailsStep";
+import { DoneStep } from "./DoneStep";
 import { LoadFailed, Loading } from "./LoadFailed";
 import { OnlineSteps } from "./OnlineSteps";
-import { isUnsure, peopleOf } from "./people";
+import { localTime } from "./onlineDates";
+import { peopleOf } from "./people";
 import { ServicesStep } from "./ServicesStep";
 import { TimeStep } from "./TimeStep";
 import { CARD, FOCUS, HEADING, MAIN_BUTTON } from "./theme";
 import { useDay, useOverview } from "./useOnlineAnswer";
+import { useSaveVisit } from "./useSaveVisit";
 import { useVisitSteps } from "./useVisitSteps";
-import { VisitBar } from "./VisitBar";
+import { VisitBar, visitMeta } from "./VisitBar";
 import {
   fitTo,
   indexOf,
@@ -26,12 +34,25 @@ import {
   pickDay,
   pickTime,
   pickWorker,
+  START,
   toggleService,
   type VisitState,
+  withoutTime,
   withoutWorker,
-  workersOfAll,
 } from "./visitSteps";
 import { WorkerStep } from "./WorkerStep";
+
+/** What happened meanwhile, above the step it led back to. */
+function Notice({ children }: { children: string }) {
+  return (
+    <p
+      role="alert"
+      className="border-subtle bg-subtle text-emphasis mb-4 flex items-start gap-2.5 rounded-[10px] border px-3.5 py-3">
+      <TriangleAlertIcon aria-hidden className="mt-0.5 size-[18px] shrink-0" />
+      {children}
+    </p>
+  );
+}
 
 /** The history can lead past the people, before it is known again who has time. */
 function Waiting(props: { title: string; failed: boolean; onAgain: () => void }) {
@@ -60,11 +81,8 @@ export function BookingSteps(props: {
   const choice = { slug, serviceIds: visit.services.map((service) => service.id) };
 
   const overview = useOverview(step === "services" ? null : choice);
-  const unsure =
-    overview.answer?.code === "ok" &&
-    isUnsure(overview.answer, workersOfAll(page.services, choice.serviceIds));
-  const offer = overview.answer?.code === "ok" && !unsure ? overview.answer : null;
-  const failed = overview.answer?.code === "failed" || unsure;
+  const offer = overview.answer?.code === "ok" ? overview.answer : null;
+  const failed = overview.answer?.code === "failed";
   const people = offer === null ? [] : peopleOf(offer);
   const person = people.find((p) => p.choice === state.worker) ?? null;
   const date = person?.dates.find((free) => free === state.date) ?? person?.dates[0] ?? null;
@@ -106,17 +124,63 @@ export function BookingSteps(props: {
     if (personGone) update(withoutWorker);
   }, [personGone]);
 
-  // A new step starts at its top, with the focus on its heading, which a screen reader then reads.
-  const content = useRef<HTMLDivElement>(null);
-  const shownStep = useRef(step);
-  const toHeading = () => content.current?.querySelector("h2")?.focus({ preventScroll: true });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the step changes
+  // The last step: the details stay in memory while the visitor goes back and forth, and for another visit.
+  const [details, setDetails] = useState<Details>({ name: "", phone: "", email: "" });
+  const { busy, save } = useSaveVisit();
+  const [formRefusal, setFormRefusal] = useState<FormRefusal | null>(null);
+  /** The clock time that somebody else got first. */
+  const [taken, setTaken] = useState<string | null>(null);
+  const [booked, setBooked] = useState<{ visit: OnlineSaved; meta: string; email: string } | null>(null);
   useEffect(() => {
-    if (shownStep.current === step) return;
-    shownStep.current = step;
+    if (step !== "time") setTaken(null);
+    if (step !== "details") setFormRefusal(null);
+  }, [step]);
+
+  async function book(typed: Details, website: string) {
+    const { start: chosen } = state;
+    if (person === null || offer === null || chosen === null) return;
+    setFormRefusal(null);
+    const answer = await save({
+      ...choice,
+      workerId: person.choice === "anyone" ? null : person.choice,
+      start: chosen,
+      minutes: visit.minutes,
+      priceCents: visit.priceCents,
+      ...typed,
+      website,
+    });
+    if (answer === null) return;
+    if (answer.code === "saved") {
+      setBooked({ visit: answer, meta: visitMeta(visit), email: typed.email });
+      update(() => START);
+    } else if (answer.code === "taken") {
+      setTaken(localTime(chosen, offer.timeZone).time);
+      overview.again();
+      update((current) => withoutTime(current, chosen));
+    } else if (answer.code === "changed" || answer.code === "off") {
+      setRefused(answer.code);
+    } else {
+      setFormRefusal(answer.code);
+    }
+  }
+
+  // A new screen starts at its top, with the focus on its heading, which a screen reader then reads.
+  const content = useRef<HTMLDivElement>(null);
+  const screen = booked === null ? step : "booked";
+  const shownScreen = useRef<string>(screen);
+  const toHeading = () => content.current?.querySelector("h2")?.focus({ preventScroll: true });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the screen changes
+  useEffect(() => {
+    if (shownScreen.current === screen) return;
+    shownScreen.current = screen;
     window.scrollTo(0, 0);
     toHeading();
-  }, [step]);
+  }, [screen]);
+  // The heading that stood there while the times were on their way is another one than the step's own.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the times have arrived
+  useEffect(() => {
+    if (offer !== null && document.activeElement === document.body) toHeading();
+  }, [offer === null]);
 
   /** The button that asks again goes away while the answer is on its way: the focus waits at the heading. */
   const askAgain = (again: () => void) => () => {
@@ -131,6 +195,19 @@ export function BookingSteps(props: {
     time: date === null || start === null ? null : (current: VisitState) => pickTime(current, date, start),
     details: null,
   }[step];
+
+  if (booked !== null) {
+    return (
+      <div ref={content} className={CARD}>
+        <DoneStep
+          {...booked}
+          address={page.salon.address}
+          cancelHours={page.cancelHours}
+          onAnother={() => setBooked(null)}
+        />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -151,13 +228,9 @@ export function BookingSteps(props: {
           key={step}
           ref={content}
           className="motion-safe:animate-fade-in-up [animation-duration:200ms]! pb-6 sm:pb-0">
-          {step === "services" && offerChanged && (
-            <p
-              role="alert"
-              className="border-subtle bg-subtle text-emphasis mb-4 flex items-start gap-2.5 rounded-[10px] border px-3.5 py-3">
-              <TriangleAlertIcon aria-hidden className="mt-0.5 size-[18px] shrink-0" />
-              {t("flowko_online_changed")}
-            </p>
+          {step === "services" && offerChanged && <Notice>{t("flowko_online_changed")}</Notice>}
+          {step === "time" && taken !== null && (
+            <Notice>{t("flowko_online_taken", { time: taken, ...RAW })}</Notice>
           )}
           {step === "services" && (
             <ServicesStep
@@ -194,7 +267,10 @@ export function BookingSteps(props: {
               onAnother={() => backTo("worker")}
               phone={page.salon.phone}
               date={date}
-              onPickDay={(picked) => update((current) => pickDay(current, picked))}
+              onPickDay={(picked) => {
+                setTaken(null);
+                update((current) => pickDay(current, picked));
+              }}
               starts={starts}
               failed={day.answer?.code === "failed"}
               onAgain={askAgain(day.again)}
@@ -203,13 +279,23 @@ export function BookingSteps(props: {
             />
           )}
           {step === "details" && person !== null && offer !== null && state.start !== null && (
-            <DetailsStep
-              visit={visit}
-              start={state.start}
-              timeZone={offer.timeZone}
-              worker={person.name}
-              privacyHref={page.privacyHref}
-            />
+            <DetailsStep>
+              <DetailsSummary
+                visit={visit}
+                start={state.start}
+                timeZone={offer.timeZone}
+                worker={person.name}
+              />
+              <DetailsForm
+                details={details}
+                onChange={(change) => setDetails((current) => ({ ...current, ...change }))}
+                busy={busy}
+                onBook={(typed, website) => void book(typed, website)}
+                refusal={formRefusal}
+                phone={page.salon.phone}>
+                <BeforeBooking cancelHours={page.cancelHours} privacyHref={page.privacyHref} />
+              </DetailsForm>
+            </DetailsStep>
           )}
         </div>
         {step !== "details" && (

@@ -21,7 +21,6 @@ export function useVisitSteps(): {
 } {
   const [state, setState] = useState(START);
   const latest = useRef(state);
-  latest.current = state;
   const opened = useRef(false);
   /** A step back is on its way: a second tap must not go one further, out of the page. */
   const leaving = useRef(false);
@@ -36,6 +35,7 @@ export function useVisitSteps(): {
       leaving.current = false;
       const asked = stepIn(event.state);
       const next = moveTo(latest.current, asked);
+      latest.current = next;
       // Forward to a step that needs a choice first: back to the entry of the step that is shown.
       if (next.step !== asked) window.history.go(indexOf(next.step) - indexOf(asked));
       setState(next);
@@ -44,22 +44,27 @@ export function useVisitSteps(): {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  /** Back in the history, once: while a step back is on its way, onPopState goes the rest of it. */
+  function goBack(steps: number) {
+    if (steps <= 0 || leaving.current) return;
+    leaving.current = true;
+    window.history.go(-steps);
+  }
+
+  // Both start from the latest state, not from the one that was drawn: an answer can arrive much later.
   function update(change: (state: VisitState) => VisitState) {
-    const next = change(state);
-    const [from, to] = [indexOf(state.step), indexOf(next.step)];
+    const from = indexOf(latest.current.step);
+    const next = change(latest.current);
+    const to = indexOf(next.step);
+    latest.current = next;
     setState(next);
-    if (to < from) window.history.go(to - from);
+    goBack(from - to);
     for (const step of ONLINE_STEPS.slice(from + 1, to + 1)) {
       window.history.pushState({ flowkoStep: step }, "");
     }
   }
 
-  function backTo(step: OnlineStep) {
-    const steps = indexOf(step) - indexOf(state.step);
-    if (steps >= 0 || leaving.current) return;
-    leaving.current = true;
-    window.history.go(steps);
-  }
+  const backTo = (step: OnlineStep) => goBack(indexOf(latest.current.step) - indexOf(step));
 
   return { state, update, backTo };
 }

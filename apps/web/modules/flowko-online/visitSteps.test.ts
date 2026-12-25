@@ -12,6 +12,7 @@ import {
   START,
   toggleService,
   type VisitState,
+  withoutTime,
   withoutWorker,
 } from "./visitSteps";
 
@@ -109,6 +110,12 @@ describe("the steps of a booking (U41)", () => {
       worker: null,
       start: null,
     });
+  });
+
+  it("a time that was taken goes, the day and the person stay; one chosen meanwhile is kept", () => {
+    expect(withoutTime(at(1), NINE)).toMatchObject({ step: "time", worker: 1, date: DAY, start: null });
+    const other = pickTime(at(1), DAY, "2027-01-19T09:00:00.000Z");
+    expect(withoutTime(other, NINE)).toBe(other);
   });
 
   it("services that left the salon's list, or that nobody does together any more, leave the choice", () => {

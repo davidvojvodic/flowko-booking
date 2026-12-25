@@ -263,10 +263,10 @@ describe("OnlineBookingView (U41)", () => {
       render(<OnlineBookingView />);
       type("salon-lina.si/zasebnost");
       await save();
-      expect(screen.getByRole("alert")).toHaveTextContent("Povezava se mora začeti s https://.");
+      expect(screen.getByRole("alert")).toHaveTextContent("Vpišite povezavo, ki se začne s https://");
       expect(field()).toBeInvalid();
       expect(field()).toHaveFocus(); // „Shrani“ is far below it
-      expect(field()).toHaveAccessibleDescription("Povezava se mora začeti s https://.");
+      expect(field()).toHaveAccessibleDescription("Vpišite povezavo, ki se začne s https://");
       choose("Besedilo");
       expect(screen.queryByRole("alert")).toBeNull();
       type("a".repeat(20_001));

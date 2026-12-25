@@ -34,6 +34,7 @@ const PAGE: OnlinePage = {
   on: true,
   salon,
   privacyHref: "https://salon-lina.si/zasebnost",
+  cancelHours: 24,
   services,
   closedServices: ["Podaljševanje las", "Trajna"],
 };
@@ -207,8 +208,12 @@ describe("reading and tapping on a small phone (U41)", () => {
 });
 
 describe("the code of the booking page (U41)", () => {
-  const files = readdirSync(__dirname).filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."));
-  const sources = files.map((file) => readFileSync(`${__dirname}/${file}`, "utf8"));
+  const read = (file: string) => readFileSync(`${__dirname}/${file}`, "utf8");
+  // The rules for the details come on the last step only (the test below), so they are not part of what everybody loads.
+  const files = readdirSync(__dirname).filter(
+    (file) => /\.tsx?$/.test(file) && !/\.(test|fixture)\./.test(file) && file !== "checkDetails.ts"
+  );
+  const sources = files.map(read);
 
   it("loads nothing of the calendar, of the signed-in app or a database", () => {
     const allowed = [
@@ -219,6 +224,7 @@ describe("the code of the booking page (U41)", () => {
       /^@calcom\/ui\/classNames$/,
       /^@coss\/ui\/icons$/,
       /^@calcom\/web\/lib\/flowko\/i18nRaw$/,
+      /^uuid$/,
     ];
     // the types of the requests are free, their rules would bring the schema library to the visitor
     const types = /import type \{[^}]*\} from "@calcom\/lib\/flowkoBusiness\/onlineRequests"/g;
@@ -229,14 +235,25 @@ describe("the code of the booking page (U41)", () => {
     expect(imports.filter((path) => !allowed.some((rule) => rule.test(path)))).toEqual([]);
   });
 
+  it("the rules for the details, with every country's phone numbers, are fetched only by the form", () => {
+    const mentions = files.flatMap((file) =>
+      [...read(file).matchAll(/^.*"\.\/checkDetails".*$/gm)].map(([line]) => [file, line.trim()])
+    );
+    expect(mentions.filter(([, line]) => !line.startsWith("import type "))).toEqual([
+      ["DetailsForm.tsx", expect.stringContaining('import("./checkDetails")')],
+    ]);
+  });
+
   it("uses only texts the page is given", () => {
     const keys = sources.flatMap((source) =>
       [...source.matchAll(/"(flowko_\w+)"/g)].map((match) => match[1])
     );
     expect(keys.length).toBeGreaterThan(5);
     for (const key of keys) {
-      expect(key === "flowko_call_body_no_phone" || key.startsWith("flowko_online_"), key).toBe(true);
-      expect(localeStrings.sl[key], key).toBeDefined();
+      expect(key === "flowko_call_body_no_phone" || /^flowko_(online|mail_online)_/.test(key), key).toBe(
+        true
+      );
+      expect(localeStrings.sl[key] ?? localeStrings.sl[`${key}_other`], key).toBeDefined();
     }
   });
 });

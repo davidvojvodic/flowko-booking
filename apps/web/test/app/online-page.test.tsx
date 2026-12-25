@@ -41,6 +41,7 @@ const PAGE: OnlinePage = {
   on: true,
   salon: { name: "Salon Lina & Maja", address: null, phone: "040 000 123" },
   privacyHref: null,
+  cancelHours: 24,
   services: [{ id: 1, name: "Striženje", category: null, minutes: 45, priceCents: 2500, workerIds: [1] }],
   closedServices: [],
 };
@@ -115,6 +116,49 @@ describe("/<business> (U41)", () => {
     expect(screen.getByText(/^V naslednjih/).textContent).toBe(
       "V naslednjih 60 dneh ni prostih terminov. Pokličite 040 000 123."
     );
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [
+      "sl",
+      ["Naprej", "torek, 19. januar, ob 13:00", "Rezerviraj termin"],
+      "Rezervacija je brezplačna in vas ne zavezuje. Storitev plačate ob obisku. Če ne morete priti, vas prosimo, da termin odpoveste vsaj 24 ur prej.",
+      "Termina ni bilo mogoče rezervirati. Poskusite znova.",
+    ],
+    [
+      "en",
+      ["Next", "Tuesday 19 January at 13:00", "Book the appointment"],
+      "The booking is free and does not bind you. You pay for the service at your visit. If you cannot come, please cancel at least 24 hours before.",
+      "The appointment could not be booked. Try again.",
+    ],
+  ])("has every text of the last step (%s)", async (language, [next, when, book], sentences, failed) => {
+    mocks.language = language;
+    const zone = "Europe/Ljubljana";
+    const start = "2027-01-19T12:00:00.000Z";
+    vi.stubGlobal("scrollTo", vi.fn());
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/dan")) return Response.json({ code: "ok", timeZone: zone, starts: [start] });
+      if (url.endsWith("/termin")) return Response.json({ code: "failed" });
+      const maja = { id: 1, name: "Maja", firstStart: start, dates: ["2027-01-19"] };
+      const days = { horizonDays: 60, firstDate: "2027-01-14", lastDate: "2027-03-15" };
+      return Response.json({ code: "ok", timeZone: zone, ...days, workers: [maja] });
+    });
+    const { container } = await open("salon-lina");
+    const text = () => container.textContent?.replaceAll("\u00a0", " ");
+    fireEvent.click(screen.getByRole("button", { name: /^Striženje/ }));
+    fireEvent.click(screen.getByRole("button", { name: next }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Maja/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "13:00" }));
+    expect(text()).toContain(when);
+    expect(text()).toContain(sentences);
+    const [name, phone, email] = screen.getAllByRole("textbox");
+    fireEvent.change(name, { target: { value: "Katja Novak" } });
+    fireEvent.change(phone, { target: { value: "041 123 456" } });
+    fireEvent.change(email, { target: { value: "katja@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: book }));
+    expect((await screen.findByRole("alert")).textContent).toBe(failed);
+    expect(text()).not.toMatch(/flowko_/);
     vi.unstubAllGlobals();
   });
 
