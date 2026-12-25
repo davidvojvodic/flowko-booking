@@ -140,9 +140,8 @@ export type BusinessMailKind = "created" | "moved" | "cancelled" | "cancel_notic
  * try/catch: a failure is logged (kind, booking id, error class) and never rejects the writer's call, whose
  * booking is already committed.
  */
-export async function sendMailAfterCommit(kind: BusinessMailKind, bookingId: number): Promise<void> {
-  try {
-    const mail = await import("./bookingMail");
+export function sendMailAfterCommit(kind: BusinessMailKind, bookingId: number): Promise<void> {
+  return mailAfterCommit(kind, bookingId, (mail) => {
     const senders: Record<BusinessMailKind, (id: number) => Promise<void>> = {
       created: mail.sendBusinessBookingCreated,
       moved: mail.sendBusinessBookingMoved,
@@ -150,7 +149,21 @@ export async function sendMailAfterCommit(kind: BusinessMailKind, bookingId: num
       cancel_notice: mail.sendBusinessCancelNotice, // Flowko U29e: E7
       online: mail.sendOnlineVisitMails, // Flowko U41
     };
-    await senders[kind](bookingId);
+    return senders[kind](bookingId);
+  });
+}
+
+/** Flowko U42: the same for a move by the customer, whose mails name the times of this one move. */
+export const sendMoveMailsAfterCommit = (bookingId: number, move: { from: Date; to: Date }): Promise<void> =>
+  mailAfterCommit("moved", bookingId, (mail) => mail.sendCustomerMoveMails(bookingId, move));
+
+async function mailAfterCommit(
+  kind: BusinessMailKind,
+  bookingId: number,
+  send: (mail: typeof import("./bookingMail")) => Promise<void>
+): Promise<void> {
+  try {
+    await send(await import("./bookingMail"));
   } catch (error) {
     log.error("business booking mail not sent", {
       kind,

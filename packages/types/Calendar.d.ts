@@ -235,6 +235,8 @@ export interface CalendarEvent {
   // Flowko U41: only in the confirmation of a visit the customer booked on the page: how many hours before the start
   // the salon asks to be told
   flowkoOnlineCancelHours?: number;
+  // Flowko U42: only in the customer's mail about her own move: the time the visit had before it (ISO)
+  flowkoPreviousTime?: { start: string; end: string };
   organizationId?: number | null;
   hasOrganizerChanged?: boolean;
   assignmentReason?: {

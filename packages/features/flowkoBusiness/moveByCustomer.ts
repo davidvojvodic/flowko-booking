@@ -23,7 +23,7 @@ import {
 import {
   isIdempotencyKeyConflict,
   isServiceForeignKeyRace,
-  sendMailAfterCommit,
+  sendMoveMailsAfterCommit,
   syncGoogleAfterCommit,
 } from "./bookingWriter";
 import type { FlowkoDb } from "./db";
@@ -166,10 +166,8 @@ export async function saveCustomerMove(
  * a failure is logged by class only and the visit stays where it was moved. The booking page may offer the old time as
  * soon as Google knows of the move, so what was kept about that calendar is dropped then.
  */
-export async function afterCustomerMove(
-  db: FlowkoDb,
-  { bookingId, workerUserId }: CustomerMove
-): Promise<void> {
+export async function afterCustomerMove(db: FlowkoDb, move: CustomerMove): Promise<void> {
+  const { bookingId, workerUserId } = move;
   const google = syncGoogleAfterCommit(db, bookingId).then(() => keptGoogleBusyFor.forget(workerUserId));
-  await Promise.all([sendMailAfterCommit("moved", bookingId), google]);
+  await Promise.all([sendMoveMailsAfterCommit(bookingId, move), google]);
 }
