@@ -23,6 +23,8 @@ export type VisitToMove = {
   worker: { memberId: number; userId: number };
   /** Where it stands now. */
   start: Ms;
+  /** The owner's deadline: it can be moved until so many hours before its start. */
+  deadlineHours: number;
   /** Its own steps, which it keeps. */
   rows: StepCopyRow[];
 };
@@ -53,8 +55,9 @@ export async function visitToMove(db: FlowkoDb, uid: string, now: Date): Promise
   const mirror = visit?.eventType?.flowkoWorkerMirror;
   if (!visit || !mirror || visit.status !== BookingStatus.ACCEPTED) return null;
   const start = visit.startTime.getTime();
+  const { slug, selfCancelHours } = mirror.business;
   // Past the deadline is also: it has started.
-  if (isLateCancel(start, now.getTime(), mirror.business.selfCancelHours)) return null;
+  if (isLateCancel(start, now.getTime(), selfCancelHours)) return null;
 
   // A step without its service: the salon has removed that service since.
   const serviceIds = new Set<number>();
@@ -62,7 +65,6 @@ export async function visitToMove(db: FlowkoDb, uid: string, now: Date): Promise
     if (serviceId === null) return null;
     serviceIds.add(serviceId);
   }
-  const { slug } = mirror.business;
   const offer = await readOnlineOffer(db, {
     slug,
     serviceIds: Array.from(serviceIds),
@@ -87,6 +89,7 @@ export async function visitToMove(db: FlowkoDb, uid: string, now: Date): Promise
     limits: offer.limits,
     worker: { memberId, userId },
     start,
+    deadlineHours: selfCancelHours,
     rows: visit.flowkoBookingSteps.map(({ index, kind, startTime, endTime }) => ({
       index,
       kind,

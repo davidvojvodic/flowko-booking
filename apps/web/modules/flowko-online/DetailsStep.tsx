@@ -1,5 +1,5 @@
 // Flowko U41: the last step: the whole choice once more, and what a customer should know before they book (free, not
-// binding, please cancel in time, the salon's own privacy notice). The notice opens in a new tab, so nothing typed
+// binding, please move or cancel in time, the salon's own privacy notice). The notice opens in a new tab, so nothing typed
 // here is lost.
 "use client";
 
@@ -67,15 +67,19 @@ export function DetailsSummary(props: {
 
 export function BeforeBooking({
   cancelHours,
+  canMove,
   privacyHref,
 }: {
   cancelHours: number;
+  /** Flowko U42: the link in the confirmation will move this visit too. */
+  canMove: boolean;
   privacyHref: string | null;
 }) {
   const { t } = useLocale();
+  const inTime = t(canMove ? "flowko_mail_online_move" : "flowko_mail_online_cancel", { count: cancelHours });
   return (
     <div className="text-subtle text-sm">
-      <p>{`${t("flowko_mail_online_free")} ${t("flowko_mail_online_cancel", { count: cancelHours })}`}</p>
+      <p>{`${t("flowko_mail_online_free")} ${inTime}`}</p>
       {privacyHref !== null && <PrivacyLink href={privacyHref} />}
     </div>
   );

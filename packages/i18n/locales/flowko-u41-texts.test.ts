@@ -12,9 +12,10 @@ const SL: Record<string, string> = {
   flowko_online_late_free: "Termin je v koledarju že prost.",
   flowko_online_receipt:
     "Prejeli smo odpoved termina oziroma odstop od pogodbe: {{services}}, {{date}}, ob {{time}}. Oddano {{sentDate}} ob {{sentTime}}.",
-  flowko_online_settings_deadline: "Rok za odpoved",
+  // since U42 the deadline counts for moving too
+  flowko_online_settings_deadline: "Rok za odpoved in prestavitev",
   flowko_online_settings_deadline_note:
-    "Po tem roku lahko stranka termin še vedno odpove, vi pa vidite oznako „Pozna odpoved“.",
+    "Po tem roku stranka termina ne more več sama prestaviti. Še vedno ga lahko odpove, vi pa vidite oznako „Pozna odpoved“.",
   flowko_online_visit: "Vaš termin",
   flowko_online_visit_started: "Tega termina ni več mogoče odpovedati.",
   flowko_online_cancel: "Odpovej termin",

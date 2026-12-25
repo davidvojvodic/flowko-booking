@@ -20,7 +20,7 @@ import {
 import { getTestEmails, resetTestEmails } from "@calcom/lib/testEmails";
 import prisma from "@calcom/prisma";
 import { dueCandidatesWhere } from "@lib/flowko/attendeeReminders";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const logs = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }));
 vi.mock("@calcom/lib/logger", () => ({ default: { getSubLogger: () => logs, ...logs } }));
@@ -35,13 +35,18 @@ vi.mock("@calcom/emails/email-manager", async (original) => {
 const NOW = new Date("2027-02-10T05:00:00Z"); // Wed 06:00 in Ljubljana
 const THU = "2027-02-11";
 const FREE = "Rezervacija je brezplačna in vas ne zavezuje. Storitev plačate ob obisku.";
-const cancelAsk = (time: string) => `Če ne morete priti, vas prosimo, da termin odpoveste vsaj ${time} prej.`;
+/** Flowko U42: „odpoveste“ alone once the visit is past the deadline. */
+const ask = (time: string, what = "prestavite ali odpoveste") =>
+  `Če ne morete priti, vas prosimo, da termin ${what} vsaj ${time} prej.`;
 
 let count = 0;
 let salon: Salon;
 let ana: Person;
 
 beforeEach(async () => {
+  // Flowko U42: what a mail offers depends on the moment it is sent
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
   count += 1;
   salon = await makeSalon(`Potem${count}`);
   ana = await addWorker(salon, "Ana", [{ from: "08:00", to: "16:00" }]);
@@ -49,6 +54,9 @@ beforeEach(async () => {
   resetTestEmails();
   logs.error.mockReset();
   logs.warn.mockReset();
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const bookOnline = async (time: string, workerId: number | null = null): Promise<number> => {
@@ -163,7 +171,7 @@ describe("the salon's mail for a visit booked on the page", () => {
 });
 
 describe("after a visit booked on the page", () => {
-  it("the customer gets today's confirmation with the two sentences and the cancel link", async () => {
+  it("the customer gets the confirmation with the two sentences, which speak of moving too (U42), and the link", async () => {
     const bookingId = await bookOnline("09:00");
     expect(mails()).toHaveLength(0);
     await afterOnlineVisit(prisma, bookingId);
@@ -172,7 +180,7 @@ describe("after a visit booked on the page", () => {
       select: { uid: true },
     });
     const { html, text } = mailTo("marija@example.com");
-    const sentences = `${FREE} ${cancelAsk("24 ur")}`;
+    const sentences = `${FREE} ${ask("24 ur")}`;
     expect(plain(html)).toContain("Termin je rezerviran");
     expect(plain(html)).toContain(sentences);
     expect(plain(html).split(FREE)).toHaveLength(2);
@@ -184,16 +192,16 @@ describe("after a visit booked on the page", () => {
   });
 
   it.each([
-    [2, "2 uri"],
-    [12, "12 ur"],
-    [48, "48 ur"],
-  ])("the hours are the salon's own: %i", async (selfCancelHours, words) => {
+    [2, ask("2 uri")],
+    [12, ask("12 ur")],
+    [48, ask("48 ur", "odpoveste")], // the visit is 27 hours away
+  ])("the hours are the salon's own: %i", async (selfCancelHours, sentence) => {
     await prisma.flowkoBusiness.update({ where: { id: salon.id }, data: { selfCancelHours } });
     await afterOnlineVisit(prisma, await bookOnline("09:00"));
-    expect(plain(mailTo("marija@example.com").html)).toContain(cancelAsk(words));
+    expect(plain(mailTo("marija@example.com").html)).toContain(sentence);
   });
 
-  it("a visit made by staff and the mail of a moved visit stay as they are", async () => {
+  it("a visit made by staff and the mail of a moved visit do not have the two sentences", async () => {
     const online = await bookOnline("09:00");
     await sendBusinessBookingMoved(online);
     const staff = await createBusinessBooking(

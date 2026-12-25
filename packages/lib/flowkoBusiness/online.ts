@@ -10,6 +10,7 @@ export const ONLINE_SERVICES_MAX = 5;
 export const ONLINE_NOTICE_MINUTES: readonly number[] = [60, 120, 240, 1440];
 export const ONLINE_HORIZON_DAYS: readonly number[] = [14, 30, 60, 90];
 
+const HOUR_MS = 3_600_000;
 const NBSP = String.fromCharCode(0xa0);
 
 export type OnlineSalon = { name: string; address: string | null; phone: string | null };
@@ -31,7 +32,7 @@ export type OnlinePage =
       salon: OnlineSalon;
       /** Where the salon's privacy notice is: its own link, or the page with its text; null = it has none. */
       privacyHref: string | null;
-      /** How many hours before a visit customers are asked to cancel at the latest. */
+      /** The owner's deadline: how many hours before a visit customers are asked to move or cancel it at the latest. */
       cancelHours: number;
       services: OnlineService[];
       closedServices: string[];
@@ -75,6 +76,14 @@ export function groupServices(services: OnlineService[]): OnlineServiceGroup[] {
     else groups.push({ category: service.category, services: [service] });
   }
   return groups;
+}
+
+/**
+ * Is less than `hours`, the owner's deadline, left until `start`? Then a visit is not moved by the link any more and a
+ * cancellation is a late one. The booking page, „Vaš termin“, the mails and the save all ask this.
+ */
+export function isLateCancel(start: number, now: number, hours: number): boolean {
+  return start - now < hours * HOUR_MS;
 }
 
 /** „45 min“, „1 h“, „1 h 45 min“; the same in every language. */

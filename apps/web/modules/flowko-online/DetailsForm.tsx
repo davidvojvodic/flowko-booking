@@ -57,11 +57,14 @@ export function DetailsForm(props: {
   refusal: FormRefusal | null;
   /** The salon's number. */
   phone: string | null;
+  /** Flowko U42: the link in the confirmation will move this visit too. */
+  canMove: boolean;
   /** What stands between the fields and the button. */
   children: ReactNode;
 }) {
   const { t } = useLocale();
   const { details, busy, refusal } = props;
+  const emailNote = t(props.canMove ? "flowko_online_move_email_note" : "flowko_online_email_note");
   const [problems, setProblems] = useState<DetailsProblems>({});
   const form = useRef<HTMLFormElement>(null);
   const toFirstProblem = useRef(false);
@@ -94,7 +97,7 @@ export function DetailsForm(props: {
       {FIELDS.map((field) => {
         const id = `flowko-online-${field.name}`;
         const problem = problems[field.name];
-        const note = field.name === "email" ? t("flowko_online_email_note") : null;
+        const note = field.name === "email" ? emailNote : null;
         const describedBy = [problem && `${id}-problem`, note && `${id}-note`].filter(Boolean).join(" ");
         return (
           <div key={field.name}>

@@ -20,12 +20,18 @@ export function DoneStep(props: {
   email: string;
   address: string | null;
   cancelHours: number;
+  /** Flowko U42: the link in the confirmation moves this visit too. */
+  canMove: boolean;
   onAnother: () => void;
 }) {
   const { t, i18n } = useLocale();
-  const { visit } = props;
+  const { visit, canMove } = props;
   const when = useWhen();
   const { date, time } = localTime(visit.start, visit.timeZone);
+  const inTime = t(canMove ? "flowko_mail_online_move" : "flowko_mail_online_cancel", {
+    count: props.cancelHours,
+  });
+  const link = t(canMove ? "flowko_online_move_booked_link" : "flowko_online_booked_link");
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -55,7 +61,7 @@ export function DoneStep(props: {
           </Fact>
         )}
       </dl>
-      <p>{`${t("flowko_mail_online_cancel", { count: props.cancelHours })} ${t("flowko_online_booked_link")}`}</p>
+      <p>{`${inTime} ${link}`}</p>
       <button type="button" onClick={props.onAnother} className={`${PLAIN_BUTTON} self-start`}>
         {t("flowko_online_another")}
       </button>
