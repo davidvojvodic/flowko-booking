@@ -257,7 +257,7 @@ describe("updateOnlineSettings (U41)", () => {
   it("how late and how far ahead customers may book: one of the offered values, and it counts at once", async () => {
     await save({ on: true, services: [{ id: cut, open: true }], privacyNotice: LINK });
     const limits = async () => {
-      const offer = await readOnlineOffer(prisma, slug, [cut]);
+      const offer = await readOnlineOffer(prisma, { slug, serviceIds: [cut], workerId: null });
       return typeof offer === "string" ? offer : offer.limits;
     };
     expect(await limits()).toEqual({ noticeMinutes: 120, horizonDays: 60 });
