@@ -477,15 +477,25 @@ describe("EventRepository.getPublicEvent", () => {
     fromRedirectOfNonOrgLink: false,
   });
 
-  it("returns null for a worker mirror and the event for an ordinary event type", async () => {
-    mocks.getPublicEvent.mockResolvedValueOnce({ id: f.olgaMirror.eventTypeId, title: "Salon Call" });
-    expect(await EventRepository.getPublicEvent(input(f.olga.username, f.olgaMirror.slug))).toBeNull();
-    mocks.getPublicEvent.mockResolvedValueOnce({ id: f.olgaOrdinary.id, title: "Olga ordinary" });
-    expect(await EventRepository.getPublicEvent(input(f.olga.username, f.olgaOrdinary.slug))).toEqual({
-      id: f.olgaOrdinary.id,
-      title: "Olga ordinary",
-    });
+  const ask = (person: { id: number; username: string }, type: { id: number; slug: string }) => {
+    mocks.getPublicEvent.mockResolvedValueOnce({ id: type.id, title: type.slug, owner: { id: person.id } });
+    return EventRepository.getPublicEvent(input(person.username, type.slug));
+  };
+
+  it("returns null, as for a missing one, for a mirror and for an event type of a worker or the owner of a team", async () => {
     mocks.getPublicEvent.mockResolvedValueOnce(null);
-    expect(await EventRepository.getPublicEvent(input(f.olga.username, "none"))).toBeNull();
+    expect(await EventRepository.getPublicEvent(input(f.sonja.username, "none"))).toBeNull();
+    const { eventTypeId: id, slug } = f.sonjaMirror;
+    expect(await ask(f.sonja, { id, slug })).toBeNull();
+    expect(await ask(f.ana, f.anaOrdinary)).toBeNull();
+    expect(await ask(f.olga, f.olgaOrdinary)).toBeNull();
+  });
+
+  it("returns the event type of an owner who works alone", async () => {
+    expect(await ask(f.sonja, f.sonjaOrdinary)).toEqual({
+      id: f.sonjaOrdinary.id,
+      title: f.sonjaOrdinary.slug,
+      owner: { id: f.sonja.id },
+    });
   });
 });
