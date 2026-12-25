@@ -27,6 +27,7 @@ export const BaseScheduledEmail = (
     timeFormat: TimeFormat | undefined;
     isOrganizer?: boolean;
     reassigned?: { name: string | null; email: string; reason?: string; byUser?: string };
+    flowkoNote?: string | null; // Flowko U41: a paragraph under the details, above the links
   } & Partial<React.ComponentProps<typeof BaseEmailHtml>>
 ) => {
   const { t, timeZone, locale, timeFormat: timeFormat_ } = props;
@@ -152,6 +153,11 @@ export const BaseScheduledEmail = (
           )}
           withSpacer
         />
+      )}
+      {props.flowkoNote && (
+        <p style={{ color: "#101010", fontWeight: 400, lineHeight: "24px", marginTop: 24 }}>
+          {props.flowkoNote}
+        </p>
       )}
     </BaseEmailHtml>
   );

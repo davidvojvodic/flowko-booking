@@ -51,6 +51,7 @@ export function booking(
     mayNoShow: false,
     mayReenter: true,
     mayCorrect: true, // Flowko U32d
+    online: false, // Flowko U41
     actions: [],
     cancelled: null, // Flowko U29e: E6
     cancelReason: null, // Flowko U29e: E6

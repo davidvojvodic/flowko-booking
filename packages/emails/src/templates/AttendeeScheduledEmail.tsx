@@ -1,5 +1,5 @@
 import type { CalendarEvent, Person } from "@calcom/types/Calendar";
-
+import { flowkoOnlineNote } from "../../lib/flowkoOnlineNote"; // Flowko U41
 import { BaseScheduledEmail } from "./BaseScheduledEmail";
 
 export const AttendeeScheduledEmail = (
@@ -14,6 +14,7 @@ export const AttendeeScheduledEmail = (
       timeZone={props.attendee.timeZone}
       t={props.attendee.language.translate}
       timeFormat={props.attendee?.timeFormat}
+      flowkoNote={flowkoOnlineNote(props.calEvent, props.attendee.language.translate)}
       {...props}
     />
   );
