@@ -215,7 +215,11 @@ describe("Kbar leave guard (U29c P5)", () => {
     release = undefined;
     registeredActions = {};
     if (!hadAnimate) {
-      Object.defineProperty(Element.prototype, "animate", { value: vi.fn(), configurable: true, writable: true });
+      Object.defineProperty(Element.prototype, "animate", {
+        value: vi.fn(),
+        configurable: true,
+        writable: true,
+      });
     }
     if (typeof globalThis.ResizeObserver === "undefined") {
       vi.stubGlobal(
@@ -272,7 +276,9 @@ describe("Kbar leave guard (U29c P5)", () => {
     const off = registerLeaveGuard(guard);
     render(probedTree(false));
     act(() => kbarQuery?.toggle()); // both register inside the palette's portal
-    await waitFor(() => expect(Object.keys(registeredActions)).toEqual(expect.arrayContaining(["event-type-7"])));
+    await waitFor(() =>
+      expect(Object.keys(registeredActions)).toEqual(expect.arrayContaining(["event-type-7"]))
+    );
     expect(Object.keys(registeredActions)).toContain("booking-abc");
 
     vi.useFakeTimers();
@@ -307,7 +313,9 @@ describe("Kbar leave guard (U29c P5)", () => {
     act(() => kbarQuery?.toggle());
     const input = await screen.findByPlaceholderText("kbar_search_placeholder");
     fireEvent.change(input, { target: { value: "api_keys" } });
-    await waitFor(() => expect(document.querySelector('[role="option"][aria-selected="true"]')).not.toBeNull());
+    await waitFor(() =>
+      expect(document.querySelector('[role="option"][aria-selected="true"]')).not.toBeNull()
+    );
 
     vi.useFakeTimers();
     fireEvent.keyDown(window, { key: "Enter" });
@@ -330,7 +338,9 @@ describe("Kbar leave guard (U29c P5)", () => {
     expect(guardSource).not.toMatch(/from "kbar"/);
     const kbarSource = readFileSync(resolve(__dirname, "Kbar.tsx"), "utf8");
     expect(kbarSource.match(/useKBar\(/g)).toHaveLength(2); // KBarTrigger and RenderResults, both upstream
-    expect(kbarSource).not.toMatch(/router\.push\(|configToAction\(config, router\.push\)|buildKbarActions\(router\.push\)/);
+    expect(kbarSource).not.toMatch(
+      /router\.push\(|configToAction\(config, router\.push\)|buildKbarActions\(router\.push\)/
+    );
     expect(kbarSource.match(/const push = useGuardedPush\(\)/g)).toHaveLength(5); // KBarRoot + the four action hooks
   });
 });

@@ -67,7 +67,9 @@ export function UserDropdown({ small }: UserDropdownProps) {
           <Avatar
             size={small ? "xs" : "xsm"}
             imageSrc={user?.avatarUrl ?? user?.avatar}
-            alt={user?.username ? t("user_avatar_alt", { username: user.username }) : t("nameless_user_avatar")}
+            alt={
+              user?.username ? t("user_avatar_alt", { username: user.username }) : t("nameless_user_avatar")
+            }
             className="overflow-hidden"
           />
           <span

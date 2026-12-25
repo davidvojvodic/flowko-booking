@@ -92,7 +92,11 @@ describe("viewer.flowko.business.me (Flowko U27)", () => {
 
   it("sharedDevice is false when the switch is off (and when a row lacks it)", async () => {
     m.getBusinessAccess.mockResolvedValue({ businessId: 5, memberId: 12, userId: 7, role: "STAFF" });
-    m.prisma.flowkoBusiness.findUnique.mockResolvedValue({ name: "Salon Lila", slug: "salon-lila", sharedDevice: false });
+    m.prisma.flowkoBusiness.findUnique.mockResolvedValue({
+      name: "Salon Lila",
+      slug: "salon-lila",
+      sharedDevice: false,
+    });
     expect(((await meHandler({ ctx })) as { sharedDevice: boolean }).sharedDevice).toBe(false);
     m.prisma.flowkoBusiness.findUnique.mockResolvedValue({ name: "Salon Lila", slug: "salon-lila" });
     expect(((await meHandler({ ctx })) as { sharedDevice: boolean }).sharedDevice).toBe(false);
@@ -271,16 +275,16 @@ describe("viewer.flowko.business settings procedures (Flowko U29a)", () => {
     await expect(c.run()).rejects.toBe(boom);
   });
 
-  it.each(["settings_changed", "bad_profile"] as const)(
-    "updateSettings maps %s to BAD_REQUEST with the code as message",
-    async (code) => {
-      m.updateBusinessSettings.mockRejectedValue(new FlowkoBusinessError(code));
-      const err = await updateSettingsHandler({ ctx, input: settingsInput }).catch((e) => e);
-      expect(err).toBeInstanceOf(TRPCError);
-      expect(err.code).toBe("BAD_REQUEST");
-      expect(err.message).toBe(code);
-    }
-  );
+  it.each([
+    "settings_changed",
+    "bad_profile",
+  ] as const)("updateSettings maps %s to BAD_REQUEST with the code as message", async (code) => {
+    m.updateBusinessSettings.mockRejectedValue(new FlowkoBusinessError(code));
+    const err = await updateSettingsHandler({ ctx, input: settingsInput }).catch((e) => e);
+    expect(err).toBeInstanceOf(TRPCError);
+    expect(err.code).toBe("BAD_REQUEST");
+    expect(err.message).toBe(code);
+  });
 
   it("updateSettings returns needs_confirm as data, not as an error", async () => {
     const answer = { status: "needs_confirm", outside: { shifts: 2, bookings: 1 } };
@@ -304,8 +308,10 @@ describe("ZUpdateSettingsInput (Flowko U29a, strict)", () => {
     expect(parse({ ...settingsInput, timeZone: "UTC" }).success).toBe(false);
     expect(parse({ ...settingsInput, openingHours: { ...openingHours, hol: [] } }).success).toBe(false);
     expect(
-      parse({ ...settingsInput, openingHours: { ...openingHours, mon: [{ from: "08:00", to: "20:00", x: 1 }] } })
-        .success
+      parse({
+        ...settingsInput,
+        openingHours: { ...openingHours, mon: [{ from: "08:00", to: "20:00", x: 1 }] },
+      }).success
     ).toBe(false);
   });
 

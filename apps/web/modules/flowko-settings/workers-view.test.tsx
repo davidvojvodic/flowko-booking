@@ -486,7 +486,9 @@ describe("WorkersView: lock (W7)", () => {
     await click(retry);
     await waitFor(() => expect(lockCount()).toBe(2));
     expect(mocks.lock).toHaveBeenLastCalledWith({ memberId: EVA });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Prekini povezavo z Googlom" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Prekini povezavo z Googlom" })).toBeNull()
+    );
   });
 
   it.each([

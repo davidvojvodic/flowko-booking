@@ -1,6 +1,10 @@
 "use client";
 
-import { getAppCategoryLabel, getCategoryAppsTitle, getNoCategoryAppsHeadline } from "@calcom/lib/appCategoryLabels";
+import {
+  getAppCategoryLabel,
+  getCategoryAppsTitle,
+  getNoCategoryAppsHeadline,
+} from "@calcom/lib/appCategoryLabels";
 import { AppList, type HandleDisconnect } from "@calcom/features/apps/components/AppList";
 import type { UpdateUsersDefaultConferencingAppParams } from "@calcom/features/apps/components/AppSetDefaultLinkDialog";
 import type { RemoveAppParams } from "@calcom/features/apps/components/DisconnectIntegrationModal";

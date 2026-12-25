@@ -143,7 +143,10 @@ describe("disconnect buttons show the refusal instead of the generic error", () 
     );
     const callback = vi.fn();
     mocks.removeAppProps?.handleRemoveApp({ credentialId: 7, callback });
-    const [, mutateOptions] = mocks.deleteMutate.mock.calls[0] as [unknown, { onError: (e: unknown) => void }];
+    const [, mutateOptions] = mocks.deleteMutate.mock.calls[0] as [
+      unknown,
+      { onError: (e: unknown) => void },
+    ];
 
     mutateOptions.onError(refusal);
     expect(mocks.showToast).toHaveBeenLastCalledWith(REFUSED_TOAST, "error");

@@ -1,6 +1,10 @@
 "use client";
 
-import { getAppCategoryLabel, getCategoryAppsTitle, getNoCategoryAppsHeadline } from "@calcom/lib/appCategoryLabels";
+import {
+  getAppCategoryLabel,
+  getCategoryAppsTitle,
+  getNoCategoryAppsHeadline,
+} from "@calcom/lib/appCategoryLabels";
 import { AppList } from "@calcom/features/apps/components/AppList";
 import DisconnectIntegrationModal from "@calcom/features/apps/components/DisconnectIntegrationModal";
 import SettingsHeader from "@calcom/features/settings/appDir/SettingsHeader";

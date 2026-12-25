@@ -57,7 +57,11 @@ describe("useNavigationItems (U27)", () => {
     mockBusiness.mockReturnValue(WORKER);
     const { result } = renderHook(() => useNavigationItems());
     expect(names(result.current.desktopNavigationItems)).toEqual(["flowko_desk_nav", "bookings", "apps"]);
-    expect(names(result.current.mobileNavigationBottomItems)).toEqual(["flowko_desk_nav", "bookings", "more"]);
+    expect(names(result.current.mobileNavigationBottomItems)).toEqual([
+      "flowko_desk_nav",
+      "bookings",
+      "more",
+    ]);
     expect(names(result.current.mobileNavigationMoreItems)).toEqual(["apps"]);
   });
 

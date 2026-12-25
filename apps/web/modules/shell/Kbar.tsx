@@ -268,17 +268,17 @@ function useEventTypesAction(): void {
   // Flowko U28: cached pages of an earlier query must not register either
   const eventTypeActions: Action[] = !enabled
     ? []
-    : data?.pages?.flatMap((page) => {
-      return (
-        page?.eventTypes?.map((item) => ({
-          id: `event-type-${item.id}`,
-          name: item.title,
-          section: "event_types_page_title",
-          keywords: "event types",
-          perform: () => push(`/event-types/${item.id}`), // Flowko U29c: guarded
-        })) ?? []
-      );
-    }) ?? [];
+    : (data?.pages?.flatMap((page) => {
+        return (
+          page?.eventTypes?.map((item) => ({
+            id: `event-type-${item.id}`,
+            name: item.title,
+            section: "event_types_page_title",
+            keywords: "event types",
+            perform: () => push(`/event-types/${item.id}`), // Flowko U29c: guarded
+          })) ?? []
+        );
+      }) ?? []);
 
   let actions: Action[] = [];
   if (eventTypeActions.length > 0) {
@@ -315,8 +315,18 @@ function useUpcomingBookingsAction(): void {
 
     return data.bookings.map((booking) => {
       const startTime = dayjs(booking.startTime);
-      const formattedDate = formatLocalizedDay(startTime, i18n.language, { day: "numeric", month: "short" }, null);
-      const formattedTime = formatLocalizedDay(startTime, i18n.language, { hour: "numeric", minute: "2-digit" }, null);
+      const formattedDate = formatLocalizedDay(
+        startTime,
+        i18n.language,
+        { day: "numeric", month: "short" },
+        null
+      );
+      const formattedTime = formatLocalizedDay(
+        startTime,
+        i18n.language,
+        { hour: "numeric", minute: "2-digit" },
+        null
+      );
       const attendeeNames = (booking.attendees ?? []).map((a) => a.name).join(" ");
 
       return {

@@ -7,7 +7,9 @@ import { useFlowkoHidesCalScreens } from "./useFlowkoHidesCalScreens";
 
 const mockUseQuery = vi.fn();
 vi.mock("@calcom/trpc/react", () => ({
-  trpc: { viewer: { flowko: { business: { me: { useQuery: (...args: unknown[]) => mockUseQuery(...args) } } } } },
+  trpc: {
+    viewer: { flowko: { business: { me: { useQuery: (...args: unknown[]) => mockUseQuery(...args) } } } },
+  },
 }));
 
 describe("useFlowkoHidesCalScreens (U27)", () => {
