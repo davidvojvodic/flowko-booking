@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   invalidateList: vi.fn(),
   invalidateMembers: vi.fn(),
+  invalidateMe: vi.fn(),
   invalidateDeskServices: vi.fn(),
   lock: vi.fn(),
   unlock: vi.fn(),
@@ -75,6 +76,7 @@ vi.mock("@calcom/trpc/react", () => ({
         flowko: {
           workers: { list: { invalidate: mocks.invalidateList } },
           business: {
+            me: { invalidate: mocks.invalidateMe }, // Flowko U40
             members: { invalidate: mocks.invalidateMembers },
             services: { invalidate: mocks.invalidateDeskServices },
           },
@@ -155,6 +157,7 @@ beforeEach(() => {
   mocks.refetch.mockResolvedValue(undefined);
   for (const fn of [
     mocks.invalidateList,
+    mocks.invalidateMe,
     mocks.invalidateMembers,
     mocks.invalidateDeskServices,
     mocks.invalidateDay,
@@ -483,7 +486,9 @@ describe("WorkersView: lock (W7)", () => {
     await click(retry);
     await waitFor(() => expect(lockCount()).toBe(2));
     expect(mocks.lock).toHaveBeenLastCalledWith({ memberId: EVA });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Prekini povezavo z Googlom" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Prekini povezavo z Googlom" })).toBeNull()
+    );
   });
 
   it.each([
@@ -515,6 +520,33 @@ describe("WorkersView: lock (W7)", () => {
         "error"
       )
     );
+  });
+});
+
+// Flowko U40: the number of active workers decides whether Cal's own screens are open, and the menu asks business.me
+describe("WorkersView: the menu follows the number of workers (U40)", () => {
+  it.each([
+    [
+      "adding a worker",
+      async () => {
+        const form = within(screen.getByTestId("flowko-worker-add-form"));
+        fireEvent.change(form.getByLabelText("Ime"), { target: { value: "Gaj" } });
+        await click(form.getByRole("button", { name: "Dodaj" }));
+      },
+    ],
+    [
+      "locking one",
+      async () => {
+        await click(inRow(EVA).getByRole("button", { name: "Zakleni" }));
+        await click(within(dialog()).getByRole("button", { name: "Zakleni" }));
+      },
+    ],
+    ["unlocking one", async () => click(inRow(DAN).getByRole("button", { name: "Odkleni" }))],
+  ])("%s asks for the business's answer again", async (_name, change) => {
+    render(<WorkersView />);
+    expect(mocks.invalidateMe).not.toHaveBeenCalled();
+    await change();
+    await waitFor(() => expect(mocks.invalidateMe).toHaveBeenCalled());
   });
 });
 

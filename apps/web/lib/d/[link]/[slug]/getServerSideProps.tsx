@@ -51,8 +51,8 @@ async function getUserPageProps(context: GetServerSidePropsContext) {
     return notFound;
   }
 
-  // Flowko U27: a private link on a worker mirror or on a worker's or receptionist's own event type goes to the
-  // business's call page (a team event type has no owner user).
+  // Flowko U27: a private link on a worker mirror or on an own event type of a worker, a receptionist or (U40) the owner
+  // of a team goes to the business's call page (a team event type has no owner user).
   const businessSlug =
     (await callPageForEventType(hashedLink.eventTypeId)) ??
     (hashedLink.eventType.userId !== null ? await callPageForUser(hashedLink.eventType.userId) : null);

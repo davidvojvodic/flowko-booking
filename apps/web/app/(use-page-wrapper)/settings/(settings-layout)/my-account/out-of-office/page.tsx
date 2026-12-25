@@ -17,12 +17,12 @@ export const generateMetadata = async () =>
   );
 
 const Page = async () => {
-  // Flowko U27: this page had no session read; it needs one for the non-owner member redirect.
+  // Flowko U27: this page had no session read; it needs one for the redirect below.
   const session = await getServerSession({ req: buildLegacyRequest(await headers(), await cookies()) });
   if (!session?.user?.id) {
     return redirect("/auth/login");
   }
-  // Flowko U27: a non-owner business member has no Cal screens, only the bookings list.
+  // Flowko U27, U40: workers, reception and the owner of a team go to the desk; Cal's screens are closed for them.
   await redirectIfCalScreensHidden(session.user.id);
 
   return <OutOfOfficeView />;

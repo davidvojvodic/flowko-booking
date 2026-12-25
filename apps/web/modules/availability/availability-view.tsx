@@ -156,7 +156,7 @@ export function AvailabilityList({ availabilities }: AvailabilityListProps) {
               ))}
             </ul>
           </div>
-          {/* Flowko U27: out of office is the business owner's; a WORKER or STAFF member has no such screen */}
+          {/* Flowko U27, U40: out of office only for a user whose Cal screens are open */}
           {!hidesCalScreens && (
             <div className="text-default mb-16 mt-4 block text-center text-sm">
               {t("temporarily_out_of_office")}{" "}

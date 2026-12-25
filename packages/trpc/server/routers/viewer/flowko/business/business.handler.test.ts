@@ -1,5 +1,6 @@
 // Flowko U27: viewer.flowko.business.me. getBusinessAccess is mocked (it has its own tests); this pins the shape,
 // the null for a non-member, hidesCalScreens and that no rate limit applies.
+// Flowko U40: hidesCalScreens is the answer of the one rule for Cal's screens (calScreensClosedFor, real here).
 // Flowko U29a: me gains sharedDevice (S7; the pin below changes deliberately); the owner settings procedures
 // (settings, updateSettings) and their strict input are pinned at the end of the file.
 import { TRPCError } from "@trpc/server";
@@ -12,7 +13,7 @@ const m = vi.hoisted(() => ({
   getBusinessSettings: vi.fn(),
   updateBusinessSettings: vi.fn(),
   checkRateLimitAndThrowError: vi.fn(),
-  prisma: { flowkoBusiness: { findUnique: vi.fn() } },
+  prisma: { flowkoBusiness: { findUnique: vi.fn() }, flowkoBusinessMember: { findUnique: vi.fn() } },
 }));
 
 vi.mock("@calcom/prisma", () => ({ prisma: m.prisma, default: m.prisma }));
@@ -42,10 +43,19 @@ import { ZUpdateSettingsInput } from "./business.schema";
 
 const ctx = { user: { id: 7 } } as never;
 
+/** Flowko U40: the caller's member row as the rule reads it: the role and the active workers besides the owner. */
+function memberRow(role: string, activeWorkers: { id: number }[] = []) {
+  m.prisma.flowkoBusinessMember.findUnique.mockResolvedValue({
+    role,
+    business: { slug: "salon-lila", members: activeWorkers },
+  });
+}
+
 describe("viewer.flowko.business.me (Flowko U27)", () => {
   beforeEach(() => {
     m.getBusinessAccess.mockReset();
     m.prisma.flowkoBusiness.findUnique.mockReset();
+    m.prisma.flowkoBusinessMember.findUnique.mockReset();
     m.checkRateLimitAndThrowError.mockReset();
   });
 
@@ -57,8 +67,9 @@ describe("viewer.flowko.business.me (Flowko U27)", () => {
   });
 
   // Flowko U29a (S7): sharedDevice joined the result and the select (deliberate pin change).
-  it("an owner gets the business, member, role and the shared-device switch; Cal screens stay visible", async () => {
+  it("an owner who works alone gets the business, member, role and the shared-device switch; Cal screens stay visible", async () => {
     m.getBusinessAccess.mockResolvedValue({ businessId: 5, memberId: 11, userId: 7, role: "OWNER" });
+    memberRow("OWNER");
     m.prisma.flowkoBusiness.findUnique.mockResolvedValue({
       name: "Salon Lila",
       slug: "salon-lila",
@@ -81,14 +92,28 @@ describe("viewer.flowko.business.me (Flowko U27)", () => {
 
   it("sharedDevice is false when the switch is off (and when a row lacks it)", async () => {
     m.getBusinessAccess.mockResolvedValue({ businessId: 5, memberId: 12, userId: 7, role: "STAFF" });
-    m.prisma.flowkoBusiness.findUnique.mockResolvedValue({ name: "Salon Lila", slug: "salon-lila", sharedDevice: false });
+    m.prisma.flowkoBusiness.findUnique.mockResolvedValue({
+      name: "Salon Lila",
+      slug: "salon-lila",
+      sharedDevice: false,
+    });
     expect(((await meHandler({ ctx })) as { sharedDevice: boolean }).sharedDevice).toBe(false);
     m.prisma.flowkoBusiness.findUnique.mockResolvedValue({ name: "Salon Lila", slug: "salon-lila" });
     expect(((await meHandler({ ctx })) as { sharedDevice: boolean }).sharedDevice).toBe(false);
   });
 
+  it("the owner of a team has the role OWNER and no Cal screens (U40)", async () => {
+    m.getBusinessAccess.mockResolvedValue({ businessId: 5, memberId: 11, userId: 7, role: "OWNER" });
+    memberRow("OWNER", [{ id: 12 }]);
+    m.prisma.flowkoBusiness.findUnique.mockResolvedValue({ name: "Salon Lila", slug: "salon-lila" });
+    const me = (await meHandler({ ctx })) as { role: string; hidesCalScreens: boolean };
+    expect(me.role).toBe("OWNER");
+    expect(me.hidesCalScreens).toBe(true);
+  });
+
   it.each(["WORKER", "STAFF"])("a %s hides the Cal screens", async (role) => {
     m.getBusinessAccess.mockResolvedValue({ businessId: 5, memberId: 12, userId: 7, role });
+    memberRow(role);
     m.prisma.flowkoBusiness.findUnique.mockResolvedValue({ name: "Salon Lila", slug: "salon-lila" });
     const me = (await meHandler({ ctx })) as { role: string; hidesCalScreens: boolean };
     expect(me.role).toBe(role);
@@ -250,16 +275,16 @@ describe("viewer.flowko.business settings procedures (Flowko U29a)", () => {
     await expect(c.run()).rejects.toBe(boom);
   });
 
-  it.each(["settings_changed", "bad_profile"] as const)(
-    "updateSettings maps %s to BAD_REQUEST with the code as message",
-    async (code) => {
-      m.updateBusinessSettings.mockRejectedValue(new FlowkoBusinessError(code));
-      const err = await updateSettingsHandler({ ctx, input: settingsInput }).catch((e) => e);
-      expect(err).toBeInstanceOf(TRPCError);
-      expect(err.code).toBe("BAD_REQUEST");
-      expect(err.message).toBe(code);
-    }
-  );
+  it.each([
+    "settings_changed",
+    "bad_profile",
+  ] as const)("updateSettings maps %s to BAD_REQUEST with the code as message", async (code) => {
+    m.updateBusinessSettings.mockRejectedValue(new FlowkoBusinessError(code));
+    const err = await updateSettingsHandler({ ctx, input: settingsInput }).catch((e) => e);
+    expect(err).toBeInstanceOf(TRPCError);
+    expect(err.code).toBe("BAD_REQUEST");
+    expect(err.message).toBe(code);
+  });
 
   it("updateSettings returns needs_confirm as data, not as an error", async () => {
     const answer = { status: "needs_confirm", outside: { shifts: 2, bookings: 1 } };
@@ -283,8 +308,10 @@ describe("ZUpdateSettingsInput (Flowko U29a, strict)", () => {
     expect(parse({ ...settingsInput, timeZone: "UTC" }).success).toBe(false);
     expect(parse({ ...settingsInput, openingHours: { ...openingHours, hol: [] } }).success).toBe(false);
     expect(
-      parse({ ...settingsInput, openingHours: { ...openingHours, mon: [{ from: "08:00", to: "20:00", x: 1 }] } })
-        .success
+      parse({
+        ...settingsInput,
+        openingHours: { ...openingHours, mon: [{ from: "08:00", to: "20:00", x: 1 }] },
+      }).success
     ).toBe(false);
   });
 

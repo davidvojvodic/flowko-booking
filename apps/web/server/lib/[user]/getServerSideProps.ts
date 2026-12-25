@@ -142,8 +142,8 @@ export const getServerSideProps: GetServerSideProps<UserPageProps> = async (cont
 
   const [user] = usersInOrgContext; //to be used when dealing with single user, not dynamic group
 
-  // Flowko U27: a column worker or receptionist of a business is booked by the business, never on Cal's page; the
-  // embed wrapper adds /embed to this destination.
+  // Flowko U27: a column worker or receptionist of a business, and since U40 the owner of a team, is booked by the
+  // business, never on Cal's page; the embed wrapper adds /embed to this destination.
   const businessSlug = await callPageForUser(user.id);
   if (businessSlug) {
     return { redirect: { permanent: false, destination: callPagePath(businessSlug, false) } } as const;

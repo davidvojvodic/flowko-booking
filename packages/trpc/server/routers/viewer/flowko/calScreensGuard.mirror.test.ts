@@ -139,9 +139,10 @@ describe("Cal's write routes and the worker mirror", () => {
     mocks.bulkUpdateEventsToDefaultLocation.mockReset();
     mocks.updateSchedule.mockResolvedValue({ schedule: { id: ORDINARY_SCHEDULE } });
     mocks.bulkUpdateEventsToDefaultLocation.mockResolvedValue({ count: 1 });
+    // Flowko U40: Olga works alone (no other active worker), so Cal's routes are open to her
     prismaMock.flowkoBusinessMember.findUnique.mockResolvedValue({
       role: "OWNER",
-      business: { slug: "salon-test" },
+      business: { slug: "salon-test", members: [] },
     } as never);
     prismaMock.flowkoWorkerMirror.findUnique.mockImplementation((({
       where,

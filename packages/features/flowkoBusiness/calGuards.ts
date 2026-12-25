@@ -1,11 +1,12 @@
 // Flowko U27: Cal's own booking paths refuse business bookings (G1, G2). A business booking is written, moved and
 // cancelled only by the Flowko services (step-aware, under the business lock); Cal's booking service, its cancel
-// and its booking actions would bypass them. Uses the global client (P1 exception: the callers in Cal code have
-// no `db`). The message is the code only, never an id or a slug. Server only.
+// and its booking actions would bypass them. Flowko U40: Cal books and moves nothing for the owner of a team either.
+// Uses the global client (P1 exception: the callers in Cal code have no `db`). The message is the code only, never an
+// id or a slug. Server only.
 import { HttpError } from "@calcom/lib/http-error";
 import { prisma } from "@calcom/prisma";
 import { TRPCError } from "@trpc/server";
-import { businessBookingById, businessBookingByUid, mirrorOfEventType, nonOwnerMemberOf } from "./mirror";
+import { businessBookingById, businessBookingByUid, calBookingClosedFor, calMovingClosedFor } from "./mirror";
 
 type BookingRef = { id?: number; uid?: string };
 
@@ -22,23 +23,30 @@ async function isBusinessBooking(ref: BookingRef): Promise<boolean> {
 
 export const FLOWKO_BUSINESS_BOOKING = "flowko_business_booking";
 
-/** G1: Cal's booking service never books a worker mirror (only the business writer does). */
-export async function assertNotMirrorEventType(eventTypeId: number | null | undefined): Promise<void> {
-  if (await mirrorOfEventType(prisma, eventTypeId)) throw refusal();
-}
-
 /**
- * G1 (D2 carried over to the API): Cal's booking service never books an event type owned by a WORKER or STAFF
- * member of a business, in any status. A business owner's own event types stay bookable.
+ * G1: Cal's booking service never books a worker mirror (only the business writer does), nor any other event type of a
+ * person whose Cal screens are closed (calScreensClosedFor): a worker, reception and, since U40, the owner of a team.
+ * The event types of an owner who works alone stay bookable.
  */
-export async function assertNotNonOwnerMemberEventType(
-  ownerUserId: number | null | undefined
-): Promise<void> {
-  if (ownerUserId === null || ownerUserId === undefined) return;
-  if (await nonOwnerMemberOf(prisma, ownerUserId)) throw refusal();
+export async function assertOpenForCalBooking(eventType: {
+  id: number;
+  userId: number | null;
+}): Promise<void> {
+  if (await calBookingClosedFor(prisma, eventType)) throw refusal();
 }
 
-/** G1 and W8: Cal's booking service (reschedule) and Cal's cancel refuse a business booking. */
+/** G1: Cal's booking service never moves a business booking nor, since U40, any other visit of such a person. */
+export async function assertOpenForCalMoving(uid: string): Promise<void> {
+  if (await calMovingClosedFor(prisma, uid)) throw refusal();
+}
+
+/** The same for „ask for a new time“, a booking action (tRPC): it would cancel the visit and mail a link to move it. */
+export async function assertOpenForCalMovingTrpc(uid: string): Promise<void> {
+  if (await calMovingClosedFor(prisma, uid))
+    throw new TRPCError({ code: "FORBIDDEN", message: FLOWKO_BUSINESS_BOOKING });
+}
+
+/** W8: Cal's cancel refuses a business booking. */
 export async function assertNotBusinessBooking(ref: BookingRef): Promise<void> {
   if (await isBusinessBooking(ref)) throw refusal();
 }

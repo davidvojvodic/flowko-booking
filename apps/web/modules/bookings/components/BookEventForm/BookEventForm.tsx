@@ -286,12 +286,16 @@ export const getError = ({
 
   // Flowko: the rate limiter answers in English ("Rate limit exceeded. Try again in N seconds."), which is no
   // i18n key, so t() showed it as is; say it in the booker's language
+  // Flowko U40: flowko_business_booking (calGuards.ts) is a code only. A page opened before the owner had a team gets
+  // it: the sentence asks to refresh, and the fresh page leads to the salon's phone number.
   const messageKey =
     error.message === ErrorCode.BookerLimitExceeded
       ? "booker_upcoming_limit_reached"
       : isRateLimitError(error)
         ? "rate_limit_exceeded"
-        : error.message;
+        : error.message === "flowko_business_booking"
+          ? "error_booking_event"
+          : error.message;
 
   return error?.message ? (
     <>

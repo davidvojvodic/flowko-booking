@@ -13,6 +13,9 @@ vi.mock("@calcom/features/eventtypes/repositories/eventTypeRepository", () => ({
   }),
 }));
 
+// Flowko U40: an ordinary event type; the closed ones are in closedPerson.flowko-u40.test.ts
+vi.mock("@calcom/features/flowkoBusiness/mirror", () => ({ calBookingClosedFor: vi.fn(async () => null) }));
+
 vi.mock("@calcom/features/selectedSlots/repositories/PrismaSelectedSlotRepository", () => ({
   PrismaSelectedSlotRepository: vi.fn().mockImplementation(function () {
     return { findManyReservedByOthers: mocks.findManyReservedByOthers };

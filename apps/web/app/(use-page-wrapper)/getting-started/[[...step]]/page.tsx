@@ -11,6 +11,7 @@ import prisma from "@calcom/prisma";
 import { meRouter } from "@calcom/trpc/server/routers/viewer/me/_router";
 
 import { buildLegacyRequest } from "@lib/buildLegacyCtx";
+import { redirectIfCalScreensHidden } from "@lib/flowko/calScreensPage"; // Flowko U40
 
 import Page from "~/getting-started/[[...step]]/onboarding-view";
 
@@ -46,6 +47,10 @@ const ServerPage = async ({ params, searchParams }: ServerPageProps) => {
   if (!userTeams || !user) {
     return redirect("/auth/login");
   }
+
+  // Flowko U40: the set-up also has the working hours, so it is closed with Cal's screens once it is done. Before that
+  // everybody stays: the shell sends a user with an unfinished set-up here.
+  if (user.completedOnboarding) await redirectIfCalScreensHidden(session.user.id);
 
   return <Page user={user} hasPendingInvites={!!userTeams.teams.find((team) => team.accepted === false)} />;
 };

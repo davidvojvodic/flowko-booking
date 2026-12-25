@@ -72,21 +72,18 @@ const getNavigationItems = (): NavigationItemType[] => [
   },
 ];
 
-// Flowko U27: Cal's Event types and Availability screens are the business owner's; a WORKER or STAFF member gets
-// the bookings list (exported for the test)
+// Flowko U27, U40: Cal's Event types and Availability, closed for workers, reception and the owner of a team
 const CAL_SCREEN_NAVIGATION_ITEMS = ["event_types_page_title", "availability"];
 
 export const useNavigationItems = () => {
-  const hidesCalScreens = useFlowkoHidesCalScreens(); // Flowko U27
+  const hidesCalScreens = useFlowkoHidesCalScreens(); // Flowko U27; U40: true while the membership is loading
   // Flowko U28 (R16): while the membership is loading neither the desk entry nor Cal's Event types and
-  // Availability show (no flash of screens a worker must not see); a member gets the desk entry, a user in no
-  // business (or an error) today's list.
+  // Availability show (no flash of closed screens); a member gets the desk entry, a user in no business (or an
+  // error) today's list.
   const { status } = useFlowkoBusiness();
   return useMemo(() => {
     const calItems = getNavigationItems().filter(
-      (item) =>
-        !(hidesCalScreens && CAL_SCREEN_NAVIGATION_ITEMS.includes(item.name)) && // Flowko U27
-        !(status === "loading" && CAL_SCREEN_NAVIGATION_ITEMS.includes(item.name)) // Flowko U28
+      (item) => !(hidesCalScreens && CAL_SCREEN_NAVIGATION_ITEMS.includes(item.name)) // Flowko U27
     );
     const items = status === "member" ? [FLOWKO_DESK_NAVIGATION_ITEM, ...calItems] : calItems; // Flowko U28
 

@@ -16,7 +16,7 @@ const ME = { businessId: 1, memberId: 3, role: "WORKER", hidesCalScreens: true }
 describe("useFlowkoBusiness (U28)", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("asks with the same options as useFlowkoHidesCalScreens, so the cache is shared", () => {
+  it("asks once per five minutes and not on every window focus", () => {
     mockUseQuery.mockReturnValue({ data: undefined });
     renderHook(() => useFlowkoBusiness());
     expect(mockUseQuery).toHaveBeenCalledWith(undefined, {

@@ -1,5 +1,5 @@
 import { getPublicEvent } from "@calcom/features/eventtypes/lib/getPublicEvent";
-import { mirrorOfEventType } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U27
+import { calBookingClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U27, U40
 import prisma from "@calcom/prisma";
 
 export type GetPublicEventInput = {
@@ -22,7 +22,9 @@ export class EventRepository {
       userId
     );
     // Flowko U27: a worker mirror is no public event; every public page treats it as not found (or redirects first).
-    if (event && (await mirrorOfEventType(prisma, event.id))) return null;
+    // Flowko U40: nor is any other event type that is booked only through the business.
+    if (event && (await calBookingClosedFor(prisma, { id: event.id, userId: event.owner?.id ?? null })))
+      return null;
     return event;
   }
 }

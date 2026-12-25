@@ -14,7 +14,6 @@ vi.mock("@calcom/features/flowkoBusiness/mirror", () => ({
   businessBookingById: vi.fn(async (_db: unknown, id: number) => (id === 41 ? { bookingId: 41 } : null)),
   businessBookingByUid: vi.fn(async () => null),
   mirrorOfEventType: vi.fn(),
-  nonOwnerMemberOf: vi.fn(),
 }));
 
 import { addGuestsHandler } from "./addGuests.handler";

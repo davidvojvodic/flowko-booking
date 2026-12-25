@@ -49,6 +49,8 @@ interface AppListProps {
   handleConnectDisconnectIntegrationMenuToggle: () => void;
   handleBulkEditDialogToggle: () => void;
   AppListCardComponent: ComponentType<AppListCardProps & { children?: ReactNode }>;
+  /** Flowko U40: false while Cal's own screens are closed: a new default app is not offered to the event types. */
+  offersEventTypes?: boolean;
 }
 
 export const AppList = ({
@@ -67,6 +69,7 @@ export const AppList = ({
   handleConnectDisconnectIntegrationMenuToggle,
   handleBulkEditDialogToggle,
   AppListCardComponent,
+  offersEventTypes = true, // Flowko U40
 }: AppListProps) => {
   const { t } = useLocale();
   const [bulkUpdateModal, setBulkUpdateModal] = useState(false);
@@ -197,7 +200,7 @@ export const AppList = ({
         />
       )}
 
-      {bulkUpdateModal && (
+      {bulkUpdateModal && offersEventTypes && (
         <BulkEditDefaultForEventsModal
           bulkUpdateFunction={handleBulkUpdateDefaultLocation}
           open={bulkUpdateModal}

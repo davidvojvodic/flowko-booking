@@ -1,26 +1,34 @@
 // Flowko U27: Cal's own write routes for event types, schedules, out-of-office and holidays are refused for a WORKER
 // or STAFF member of a business (D2): the business owner configures the business, and a salon worker's Cal is only
-// the bookings list. A worker mirror (hidden event type + its empty schedule) is refused for EVERYONE, the owner
-// included: editing the schedule would give the mirror live slots, and deleting the schedule cascades the mirror row
-// and leaves an orphan hidden event type with live slots. The message is a code only, never an id or a slug.
-// Uses the global client (the Cal handlers have no `db`). Server only.
+// the bookings list. Flowko U40: and for the owner of a team, whose settings are the salon's own (one rule for the
+// screens and these routes, calScreensClosedFor). A worker mirror (hidden event type + its empty schedule) is refused
+// for EVERYONE, the owner included: editing the schedule would give the mirror live slots, and deleting the schedule
+// cascades the mirror row and leaves an orphan hidden event type with live slots. The message is a code only, never an
+// id or a slug. Uses the global client (the Cal handlers have no `db`). Server only.
 import {
+  calScreensClosedFor,
   mirrorOfEventType,
   mirrorOfSchedule,
-  nonOwnerMemberOf,
 } from "@calcom/features/flowkoBusiness/mirror";
 import { prisma } from "@calcom/prisma";
 import { TRPCError } from "@trpc/server";
 
-/** The code a non-owner member gets from a guarded Cal screen route. */
+/** The code a person gets from a guarded Cal route when the Cal screens are closed for them. */
 export const FLOWKO_CAL_SCREEN = "flowko_cal_screen";
 /** The code anyone gets when a Cal write route names a worker mirror (its event type or its schedule). */
 export const FLOWKO_MIRROR_WRITE = "flowko_mirror_write";
 
+/** Flowko U40: for a route that writes to an event type only sometimes (setDestinationCalendar). */
+export async function assertCalScreensOpen(userId: number): Promise<void> {
+  if (await calScreensClosedFor(prisma, userId)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: FLOWKO_CAL_SCREEN });
+  }
+}
+
 /**
  * D2: tRPC middleware for the listed Cal write procedures (`.use(flowkoCalScreensGuard)` after the authed
- * procedure); the owner and a user in no business pass through. A plain function, not a `middleware()` builder:
- * the builder's context type would not accept the authed procedure's extended context.
+ * procedure); an owner who works alone and a user in no business pass through. A plain function, not a
+ * `middleware()` builder: the builder's context type would not accept the authed procedure's extended context.
  */
 export async function flowkoCalScreensGuard<TResult>({
   ctx,
@@ -29,9 +37,7 @@ export async function flowkoCalScreensGuard<TResult>({
   ctx: { user: { id: number } };
   next: () => Promise<TResult>;
 }): Promise<TResult> {
-  if (await nonOwnerMemberOf(prisma, ctx.user.id)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: FLOWKO_CAL_SCREEN });
-  }
+  await assertCalScreensOpen(ctx.user.id);
   return next();
 }
 

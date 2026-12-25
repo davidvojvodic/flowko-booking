@@ -12,6 +12,7 @@ import {
 import getBookingInfo from "@calcom/features/bookings/lib/getBookingInfo";
 import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
 import { getDefaultEvent } from "@calcom/features/eventtypes/lib/defaultEvents";
+import { calMovingClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U40
 import { getBrandingForEventType } from "@calcom/features/profile/lib/getBranding";
 import { shouldHideBrandingForEvent } from "@calcom/features/profile/lib/hideBranding";
 import { parseRecurringEvent } from "@calcom/lib/isRecurringEvent";
@@ -157,6 +158,9 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
     recurringEvent: parseRecurringEvent(eventTypeRaw.recurringEvent),
     customInputs: customInputSchema.array().parse(eventTypeRaw.customInputs),
     hideOrganizerEmail: eventTypeRaw.hideOrganizerEmail,
+    // Flowko U40: a visit with a person who is booked only through the business can be cancelled here, not moved
+    disableRescheduling:
+      eventTypeRaw.disableRescheduling || (await calMovingClosedFor(prisma, bookingInfo.uid)) !== null,
     bookingFields: eventTypeRaw.bookingFields.map((field) => {
       return {
         ...field,
