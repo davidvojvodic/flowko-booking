@@ -35,9 +35,14 @@ async function onlineTexts(locale: OnlineLocale): Promise<Record<string, string>
   );
 }
 
-/** The booking page under this name, or null when there is none. */
-export async function loadOnlinePage(name: string | string[] | undefined): Promise<OnlinePage | null> {
-  return typeof name === "string" ? readOnlinePage(prisma, name.toLowerCase()) : null;
+/** The booking page under this name with its address, or null when there is none. */
+export async function loadOnlinePage(
+  name: string | string[] | undefined
+): Promise<{ page: OnlinePage; slug: string } | null> {
+  if (typeof name !== "string") return null;
+  const slug = name.toLowerCase();
+  const page = await readOnlinePage(prisma, slug);
+  return page && { page, slug };
 }
 
 /** The title of a page for customers, in the visitor's language; no search engine lists it. */
@@ -46,7 +51,7 @@ export async function customerPageMetadata(title: (t: TFunction) => string): Pro
   return { title: `${title(t)} | ${APP_NAME}`, robots: { index: false, follow: false } };
 }
 
-export const onlinePageMetadata = (page: OnlinePage): Promise<Metadata> =>
+export const onlinePageMetadata = ({ page }: { page: OnlinePage }): Promise<Metadata> =>
   customerPageMetadata((t) =>
     t("flowko_call_title", { name: page.salon.name, interpolation: { escapeValue: false } })
   );
@@ -60,5 +65,5 @@ export async function inVisitorsLanguage(view: JSX.Element): Promise<JSX.Element
   );
 }
 
-export const renderOnlinePage = (page: OnlinePage): Promise<JSX.Element> =>
-  inVisitorsLanguage(<OnlinePageView page={page} />);
+export const renderOnlinePage = (props: { page: OnlinePage; slug: string }): Promise<JSX.Element> =>
+  inVisitorsLanguage(<OnlinePageView page={props.page} slug={props.slug} />);

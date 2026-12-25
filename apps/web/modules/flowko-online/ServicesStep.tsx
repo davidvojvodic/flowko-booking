@@ -15,6 +15,7 @@ import classNames from "@calcom/ui/classNames";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { CheckIcon } from "@coss/ui/icons";
 import { useId } from "react";
+import { CancelLink } from "./CancelLink";
 import { telHref } from "./PhoneLink";
 import { FOCUS } from "./theme";
 
@@ -97,6 +98,7 @@ export function ServicesStep(props: {
   services: OnlineService[];
   closedServices: string[];
   phone: string | null;
+  slug: string;
   chosenIds: number[];
   onChange: (chosenIds: number[]) => void;
 }) {
@@ -150,6 +152,7 @@ export function ServicesStep(props: {
           ))}
         </ul>
       )}
+      <CancelLink slug={props.slug} />
     </div>
   );
 }

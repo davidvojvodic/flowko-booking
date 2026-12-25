@@ -1,6 +1,7 @@
 // Flowko U41: a customer cancels her own visit: the owner's deadline and what „late“ means. The deadline never stops a
 // cancellation; it only decides what it is called. Pure and client-safe.
 import type { LocalDate } from "../flowkoSalon";
+import { memberNameProblem } from "./memberName";
 import type { OnlineSalon } from "./online";
 
 /** The hours before a visit an owner can choose as the deadline (FlowkoBusiness.selfCancelHours). */
@@ -34,3 +35,11 @@ export type VisitPage = {
   /** What the customer saw when booking; null = nothing, or the salon made the visit. */
   priceCents: number | null;
 };
+
+/** The name on the form without the e-mail: as every name in the app, and no web address, as the salon's mail has it. */
+export const isCancelName = (name: string): boolean =>
+  memberNameProblem(name) === null && !/[/\\]|www\./i.test(name);
+
+/** Enough to catch a slip while typing; the server has the last word. */
+export const looksLikeEmail = (email: string): boolean =>
+  email.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@.,;<>]{2,}$/.test(email);

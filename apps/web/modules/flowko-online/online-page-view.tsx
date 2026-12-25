@@ -9,6 +9,7 @@ import { dropDoubledFullStop } from "@calcom/lib/flowkoBusiness/sentence";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { useState } from "react";
+import { CancelLink } from "./CancelLink";
 import { OnlineSteps } from "./OnlineSteps";
 import { PhoneLink } from "./PhoneLink";
 import { ServicesStep } from "./ServicesStep";
@@ -35,7 +36,7 @@ function SalonHeader({ salon, withPhone }: { salon: OnlineSalon; withPhone: bool
   );
 }
 
-function ByPhone({ salon }: { salon: OnlineSalon }) {
+function ByPhone({ salon, slug }: { salon: OnlineSalon; slug: string }) {
   const { t } = useLocale();
   return (
     <div className={`${CARD} flex flex-col items-start gap-4`}>
@@ -53,11 +54,12 @@ function ByPhone({ salon }: { salon: OnlineSalon }) {
           {dropDoubledFullStop(t("flowko_call_body_no_phone", { name: salon.name, ...RAW }), salon.name)}
         </p>
       )}
+      <CancelLink slug={slug} />
     </div>
   );
 }
 
-function BookingSteps({ page }: { page: Extract<OnlinePage, { on: true }> }) {
+function BookingSteps({ page, slug }: { page: Extract<OnlinePage, { on: true }>; slug: string }) {
   const [chosenIds, setChosenIds] = useState<number[]>([]);
   return (
     <>
@@ -67,6 +69,7 @@ function BookingSteps({ page }: { page: Extract<OnlinePage, { on: true }> }) {
           services={page.services}
           closedServices={page.closedServices}
           phone={page.salon.phone}
+          slug={slug}
           chosenIds={chosenIds}
           onChange={setChosenIds}
         />
@@ -76,7 +79,7 @@ function BookingSteps({ page }: { page: Extract<OnlinePage, { on: true }> }) {
   );
 }
 
-export default function OnlinePageView({ page }: { page: OnlinePage }) {
+export default function OnlinePageView({ page, slug }: { page: OnlinePage; slug: string }) {
   const canBook = page.on && page.services.length > 0;
   return (
     <div
@@ -85,7 +88,7 @@ export default function OnlinePageView({ page }: { page: OnlinePage }) {
       data-testid="flowko-online-page">
       <SalonHeader salon={page.salon} withPhone={canBook} />
       <main className={`${COLUMN} flex flex-1 flex-col pt-4 sm:py-8`}>
-        {canBook ? <BookingSteps page={page} /> : <ByPhone salon={page.salon} />}
+        {canBook ? <BookingSteps page={page} slug={slug} /> : <ByPhone salon={page.salon} slug={slug} />}
       </main>
     </div>
   );

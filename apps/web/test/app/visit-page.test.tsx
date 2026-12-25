@@ -1,6 +1,6 @@
-// Flowko U41: /booking/<uid> as the server renders it, the address in every mail to a customer: a visit on a business's
-// calendar opens as „Vaš termin“ in the visitor's language, everything else goes on to the page it had before. This
-// file lives outside apps/web/app on purpose (as call-page.test.tsx).
+// Flowko U41: the two pages about cancelling as the server renders them. /booking/<uid>, the address in every mail to a
+// customer: a visit on a business's calendar opens as „Vaš termin“. /<business>/odpoved: cancelling without the e-mail.
+// Both in the visitor's language; everything else goes on to the page it had before. This file lives outside apps/web/app on purpose (as call-page.test.tsx).
 import type { VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { cleanup, render, screen } from "@testing-library/react";
 import { AppRouterI18nProvider } from "app/AppRouterI18nProvider";
@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   language: "sl-SI,sl;q=0.9",
   read: vi.fn(),
+  readOnline: vi.fn(),
   calPage: vi.fn(),
   session: vi.fn(),
   redirect: vi.fn((to: string) => {
@@ -29,11 +30,19 @@ vi.mock("@calcom/features/auth/lib/getServerSession", () => ({ getServerSession:
 vi.mock("@calcom/features/flowkoBusiness/visitPage", () => ({
   readVisitPage: (_db: unknown, input: unknown, now: Date) => mocks.read(input, now),
 }));
+vi.mock("@calcom/features/flowkoBusiness/onlinePage", () => ({
+  readOnlinePage: (_db: unknown, slug: string) => mocks.readOnline(slug),
+}));
+vi.mock("@server/lib/[user]/[type]/getServerSideProps", () => ({ getServerSideProps: vi.fn() }));
+vi.mock("~/users/views/users-type-public-view", () => ({ default: () => <p>Cal event type</p> }));
 vi.mock("~/bookings/views/bookings-single-view", () => ({ default: () => <p>Cal page</p> }));
 vi.mock("~/bookings/views/bookings-single-view.getServerSideProps", () => ({ getServerSideProps: vi.fn() }));
 vi.mock("app/WithAppDirSsr", () => ({ withAppDirSsr: () => mocks.calPage }));
 vi.mock("app/WithEmbedSSR", () => ({ default: () => mocks.calPage }));
-vi.mock("app/_utils", () => ({ _generateMetadata: async () => ({ title: "Cal page" }) }));
+vi.mock("app/_utils", () => ({
+  _generateMetadata: async () => ({ title: "Cal page" }),
+  generateMeetingMetadata: async () => ({ title: "Cal page" }),
+}));
 vi.mock("@lib/booking/getBookerPageLocale", () => ({ getEventTypePageLocale: async () => null }));
 
 const VISIT: VisitPage = {
@@ -52,14 +61,13 @@ const props = (uid: string) => ({
   searchParams: Promise.resolve({ cancel: "true", allRemainingBookings: "false" }),
 });
 const load = () => import("app/(booking-page-wrapper)/booking/[uid]/page");
-async function open(uid: string) {
-  const { default: Page } = await load();
-  return render(
+const show = (page: ReactElement) =>
+  render(
     <AppRouterI18nProvider translations={{}} locale="sl" ns="common">
-      {(await Page(props(uid))) as ReactElement}
+      {page}
     </AppRouterI18nProvider>
   );
-}
+const open = async (uid: string) => show((await (await load()).default(props(uid))) as ReactElement);
 
 beforeEach(() => {
   mocks.language = "sl-SI,sl;q=0.9";
@@ -67,6 +75,10 @@ beforeEach(() => {
   mocks.session.mockResolvedValue(null);
   mocks.read.mockReset();
   mocks.read.mockImplementation(async ({ uid }: { uid: string }) => (uid === "visit" ? VISIT : null));
+  mocks.readOnline.mockReset();
+  mocks.readOnline.mockImplementation(async (slug: string) =>
+    slug === "salon-lina" ? { on: false, salon: VISIT.salon } : null
+  );
   mocks.calPage.mockReset();
   mocks.calPage.mockResolvedValue({ bookingInfo: { status: "ACCEPTED" }, eventType: {} });
 });
@@ -109,5 +121,48 @@ describe("/booking/<uid> (U41)", () => {
     await expect(Embed(props("visit"))).rejects.toThrow("redirect /booking/visit");
     await Embed(props("other"));
     expect(mocks.calPage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("/<business>/odpoved (U41)", () => {
+  const load = () => import("app/(booking-page-wrapper)/[user]/[type]/page");
+  const props = (user: string, type: string) => ({
+    params: Promise.resolve({ user, type }),
+    searchParams: Promise.resolve({}),
+  });
+  const open = async (user: string, type: string) =>
+    show((await (await load()).default(props(user, type))) as ReactElement);
+
+  it("is there as long as the booking page is, also switched off, however the name is written", async () => {
+    await open("Salon-Lina", "odpoved");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Salon Lina & Maja");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Odpoved termina");
+    expect(screen.getByRole("button").textContent).toBe("Potrdi odpoved");
+    expect(mocks.calPage).not.toHaveBeenCalled();
+  });
+
+  it("in the visitor's language, not listed by search engines", async () => {
+    mocks.language = "en-US,en;q=0.9";
+    await open("salon-lina", "odpoved");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Cancel a booking");
+    expect(await (await load()).generateMetadata(props("salon-lina", "odpoved"))).toMatchObject({
+      title: expect.stringMatching(/^Cancel a booking: Salon Lina & Maja \| /),
+      robots: { index: false, follow: false },
+    });
+  });
+
+  it("every other address is the page it was", async () => {
+    mocks.calPage.mockResolvedValue({
+      eventData: { title: "Posvet", profile: { name: "Olga", image: "" }, subsetOfUsers: [] },
+    });
+    for (const [user, type] of [
+      ["olga", "odpoved"],
+      ["salon-lina", "posvet"],
+    ]) {
+      await open(user, type);
+      expect(screen.getByText("Cal event type")).toBeInTheDocument();
+      expect(await (await load()).generateMetadata(props(user, type))).toMatchObject({ title: "Cal page" });
+      cleanup();
+    }
   });
 });
