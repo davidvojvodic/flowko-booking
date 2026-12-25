@@ -339,3 +339,38 @@ export async function calScreensClosedFor(
   if (member.role === FlowkoBusinessRole.OWNER && !isTeam) return null;
   return { businessSlug: member.business.slug };
 }
+
+/**
+ * Flowko U40: is this event type booked only through the business? The business's slug when it is, else null: a
+ * worker mirror, and every event type of a person whose Cal screens are closed. The pages, the public requests and
+ * Cal's booking service ask this for an event type.
+ */
+export async function calBookingClosedFor(
+  db: FlowkoDb,
+  eventType: { id: number; userId: number | null }
+): Promise<{ businessSlug: string } | null> {
+  const [closed, mirror] = await Promise.all([
+    eventType.userId === null ? null : calScreensClosedFor(db, eventType.userId),
+    db.flowkoWorkerMirror.findUnique({
+      where: { eventTypeId: eventType.id },
+      select: { business: { select: { slug: true } } },
+    }),
+  ]);
+  return closed ?? (mirror ? { businessSlug: mirror.business.slug } : null);
+}
+
+/**
+ * Flowko U40: is this visit moved only by the business? The business's slug when it is, else null: a business booking,
+ * and a visit made on the Cal page of a person whose Cal screens are closed now. The event type's owner counts, for a
+ * visit without an event type its organizer. Such a visit stays and can be cancelled; it is entered again to move it.
+ */
+export async function calMovingClosedFor(db: FlowkoDb, uid: string): Promise<{ businessSlug: string } | null> {
+  const booking = await db.booking.findUnique({
+    where: { uid },
+    select: { userId: true, eventTypeId: true, eventType: { select: { userId: true } } },
+  });
+  if (!booking) return null;
+  const userId = booking.eventType?.userId ?? booking.userId;
+  if (booking.eventTypeId !== null) return calBookingClosedFor(db, { id: booking.eventTypeId, userId });
+  return userId === null ? null : calScreensClosedFor(db, userId);
+}

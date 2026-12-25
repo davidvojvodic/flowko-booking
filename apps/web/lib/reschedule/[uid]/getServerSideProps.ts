@@ -101,8 +101,9 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
     } as const;
   }
 
-  // Flowko U27: a business booking is moved only by the business. Before buildEventUrlFromBooking, which throws for
-  // a desk-only organizer; the embed wrapper adds /embed to this destination.
+  // Flowko U27: a business booking is moved only by the business, and since U40 a visit made on a page that is closed
+  // now (calMovingClosedFor). Before buildEventUrlFromBooking, which throws for a desk-only organizer; the embed wrapper
+  // adds /embed to this destination.
   const businessSlug = await callPageForBookingUid(uid);
   if (businessSlug) {
     return { redirect: { destination: callPagePath(businessSlug, false), permanent: false } };
