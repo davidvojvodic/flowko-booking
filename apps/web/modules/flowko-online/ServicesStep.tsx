@@ -16,7 +16,7 @@ import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { CheckIcon } from "@coss/ui/icons";
 import { useId } from "react";
 import { telHref } from "./PhoneLink";
-import { FOCUS } from "./theme";
+import { FOCUS, HEADING } from "./theme";
 
 /** A control character no translation or name contains: marks where the phone link goes. */
 const PHONE_MARK = "\u0001";
@@ -112,9 +112,7 @@ export function ServicesStep(props: {
 
   return (
     <div className="flex flex-col gap-5 pb-6 sm:pb-0">
-      <h2 className="text-emphasis text-[22px] font-semibold leading-7 tracking-[-0.01em]">
-        {t("flowko_online_choose_services")}
-      </h2>
+      <h2 className={HEADING}>{t("flowko_online_choose_services")}</h2>
       {groupServices(services).map((group) => {
         const headingId = `${id}-${group.services[0].id}`;
         return (

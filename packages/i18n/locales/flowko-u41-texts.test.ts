@@ -16,6 +16,7 @@ const SL: Record<string, string> = {
   flowko_online_call: "Pokliči {{phone}}",
   flowko_online_off_title: "Rezervacija termina",
   flowko_online_off_body: "Termin rezervirajte po telefonu.",
+  flowko_online_privacy: "Obvestilo o zasebnosti",
   flowko_online_settings_title: "Spletne rezervacije",
   flowko_online_settings_description: "Stran, na kateri stranke same rezervirajo termin.",
   flowko_online_settings_on: "Stranke lahko rezervirajo termin prek spleta",
@@ -29,6 +30,11 @@ const SL: Record<string, string> = {
   flowko_online_settings_workers_note: "Delavcem, ki niso na spletu, termine še vedno vpisujete sami.",
   flowko_online_settings_missing_phone: "Za vklop vpišite telefonsko številko podjetja.",
   flowko_online_settings_missing_service: "Za vklop izberite vsaj eno storitev in delavca, ki jo opravlja.",
+  flowko_online_settings_missing_privacy: "Za vklop dodajte obvestilo o zasebnosti.",
+  flowko_online_settings_privacy_link: "Povezava",
+  flowko_online_settings_privacy_text: "Besedilo",
+  flowko_online_settings_privacy_note: "Stranke ga vidijo, ko vpisujejo podatke.",
+  flowko_online_settings_privacy_https: "Povezava se mora začeti s https://.",
 };
 
 const slovene: Record<string, string> = sl;

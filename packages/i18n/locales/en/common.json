@@ -5455,6 +5455,7 @@
   "flowko_online_call": "Call {{phone}}",
   "flowko_online_off_title": "Booking",
   "flowko_online_off_body": "Please book by phone.",
+  "flowko_online_privacy": "Privacy notice",
   "flowko_online_settings_title": "Online booking",
   "flowko_online_settings_description": "The page where customers book for themselves.",
   "flowko_online_settings_on": "Customers can book online",
@@ -5466,5 +5467,10 @@
   "flowko_online_settings_workers": "Staff online",
   "flowko_online_settings_workers_note": "For staff who are not online, you still enter bookings yourself.",
   "flowko_online_settings_missing_phone": "To switch it on, enter the phone number of the business.",
-  "flowko_online_settings_missing_service": "To switch it on, choose at least one service and a person who does it."
+  "flowko_online_settings_missing_service": "To switch it on, choose at least one service and a person who does it.",
+  "flowko_online_settings_missing_privacy": "To switch it on, add a privacy notice.",
+  "flowko_online_settings_privacy_link": "Link",
+  "flowko_online_settings_privacy_text": "Text",
+  "flowko_online_settings_privacy_note": "Customers see it when they enter their details.",
+  "flowko_online_settings_privacy_https": "The link must start with https://."
 }

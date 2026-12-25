@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   language: "sl-SI,sl;q=0.9,en;q=0.8" as string | null,
   read: vi.fn(),
+  readNotice: vi.fn(),
   calPage: vi.fn(),
 }));
 
@@ -19,7 +20,14 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@calcom/features/flowkoBusiness/onlinePage", () => ({
   readOnlinePage: (_db: unknown, slug: string) => mocks.read(slug),
+  readPrivacyNotice: (_db: unknown, slug: string) => mocks.readNotice(slug),
 }));
+vi.mock("@server/lib/[user]/[type]/getServerSideProps", () => ({ getServerSideProps: vi.fn() }));
+vi.mock("@lib/booking/getBookerPageLocale", () => ({
+  getEventTypePageLocale: async () => null,
+  getUserPageLocale: async () => null,
+}));
+vi.mock("~/users/views/users-type-public-view", () => ({ default: () => <p>Cal event type</p> }));
 vi.mock("@server/lib/[user]/getServerSideProps", () => ({ getServerSideProps: vi.fn() }));
 vi.mock("app/WithAppDirSsr", () => ({ withAppDirSsr: () => mocks.calPage }));
 vi.mock("~/users/views/users-public-view", () => ({ default: () => <p>Cal page</p> }));
@@ -28,24 +36,31 @@ vi.mock("app/_utils", () => ({ generateMeetingMetadata: async () => ({ title: "C
 const PAGE: OnlinePage = {
   on: true,
   salon: { name: "Salon Lina & Maja", address: null, phone: "040 000 123" },
+  privacyHref: null,
   services: [{ id: 1, name: "Striženje", category: null, minutes: 45, priceCents: 2500, workerIds: [1] }],
   closedServices: [],
 };
 const props = (user: string) => ({ params: Promise.resolve({ user }), searchParams: Promise.resolve({}) });
-async function open(user: string) {
-  const { default: Page } = await import("app/(booking-page-wrapper)/[user]/page");
-  const page = (await Page(props(user))) as ReactElement;
-  // the root layout's provider, which is Slovene for a visitor who is not signed in
-  return render(
+/** Inside the root layout's provider, which is Slovene for a visitor who is not signed in. */
+const show = (page: ReactElement) =>
+  render(
     <AppRouterI18nProvider translations={{}} locale="sl" ns="common">
       {page}
     </AppRouterI18nProvider>
   );
+async function open(user: string) {
+  const { default: Page } = await import("app/(booking-page-wrapper)/[user]/page");
+  return show((await Page(props(user))) as ReactElement);
 }
 async function metadataOf(user: string) {
   const { generateMetadata } = await import("app/(booking-page-wrapper)/[user]/page");
   return generateMetadata(props(user));
 }
+const typeProps = (user: string, type: string) => ({
+  params: Promise.resolve({ user, type }),
+  searchParams: Promise.resolve({}),
+});
+const typePage = () => import("app/(booking-page-wrapper)/[user]/[type]/page");
 const CAL_PROFILE = {
   profile: { name: "Olga", username: null, allowSEOIndexing: true, image: "" },
   markdownStrippedBio: "",
@@ -55,6 +70,10 @@ beforeEach(() => {
   mocks.language = "sl-SI,sl;q=0.9,en;q=0.8";
   mocks.read.mockReset();
   mocks.read.mockImplementation(async (slug: string) => (slug === "salon-lina" ? PAGE : null));
+  mocks.readNotice.mockReset();
+  mocks.readNotice.mockImplementation(async (slug: string) =>
+    slug === "salon-lina" ? { name: "Salon Lina & Maja", address: null, text: "Kdo smo" } : null
+  );
   mocks.calPage.mockReset();
   mocks.calPage.mockResolvedValue(CAL_PROFILE);
 });
@@ -97,5 +116,42 @@ describe("/<business> (U41)", () => {
       title: "Cal page",
       robots: { index: true, follow: true },
     });
+  });
+});
+
+describe("/<business>/zasebnost (U41)", () => {
+  const openType = async (user: string, type: string) => {
+    const { default: Page } = await typePage();
+    return show((await Page(typeProps(user, type))) as ReactElement);
+  };
+
+  it("shows the salon's text in the visitor's language and is not offered to search engines", async () => {
+    mocks.language = "en-US";
+    await openType("Salon-Lina", "zasebnost");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Privacy notice");
+    expect(screen.getByText("Kdo smo")).toBeInTheDocument();
+    const { generateMetadata } = await typePage();
+    expect(await generateMetadata(typeProps("salon-lina", "zasebnost"))).toMatchObject({
+      title: expect.stringMatching(/^Privacy notice: Salon Lina & Maja \| /),
+      robots: { index: false, follow: false },
+    });
+    expect(mocks.calPage).not.toHaveBeenCalled();
+  });
+
+  it("without a text, and for every other address, the page is the one it was", async () => {
+    mocks.calPage.mockResolvedValue({
+      eventData: { title: "Posvet", profile: { name: "Olga", image: "" }, subsetOfUsers: [] },
+    });
+    for (const [user, type] of [
+      ["olga", "zasebnost"],
+      ["salon-lina", "posvet"],
+    ]) {
+      await openType(user, type);
+      expect(screen.getByText("Cal event type")).toBeInTheDocument();
+      cleanup();
+      const { generateMetadata } = await typePage();
+      expect(await generateMetadata(typeProps(user, type))).toMatchObject({ title: "Cal page" });
+    }
+    expect(mocks.readNotice.mock.calls.flat()).not.toContain("salon-lina");
   });
 });

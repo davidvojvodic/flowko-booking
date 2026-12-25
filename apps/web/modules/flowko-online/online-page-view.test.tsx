@@ -32,6 +32,7 @@ const services = [
 const PAGE: OnlinePage = {
   on: true,
   salon,
+  privacyHref: "https://salon-lina.si/zasebnost",
   services,
   closedServices: ["Podaljševanje las", "Trajna"],
 };
@@ -211,7 +212,7 @@ describe("the code of the booking page (U41)", () => {
     const allowed = [
       /^\.\//,
       /^react$/,
-      /^@calcom\/lib\/(flowkoBusiness\/(online|sentence)|hooks\/useLocale)$/,
+      /^@calcom\/lib\/(flowkoBusiness\/(online|privacyNotice|sentence)|hooks\/useLocale)$/,
       /^@calcom\/ui\/classNames$/,
       /^@coss\/ui\/icons$/,
       /^@calcom\/web\/lib\/flowko\/i18nRaw$/,

@@ -1,10 +1,11 @@
 // Flowko U41: the owner's settings of the booking page („Spletne rezervacije“): the page's switch, which services are
-// open on it and which workers a customer can choose there. For the owner of a team and as long as the page is on
+// open on it, which workers a customer can choose there and the salon's privacy notice. For the owner of a team and as long as the page is on
 // (bookedByTheBusiness), else forbidden. Everything can be prepared while the page is off. A save is one transaction
-// under the business row lock and writes all of it or nothing: with the page on it needs a phone number and one open
-// service that an online worker does, otherwise the answer names what is missing (the page would show an empty list or
-// send people to no number). Staff see and book everybody regardless of these choices. Server only.
+// under the business row lock and writes all of it or nothing: with the page on it needs a phone number, one open
+// service that an online worker does and a privacy notice, otherwise the answer names what is missing (the page would
+// send people to no number, show an empty list or not say who gets their details). Staff see and book everybody regardless of these choices. Server only.
 import { storedPriceCents } from "@calcom/lib/flowkoBusiness/price";
+import { type PrivacyNotice, privacyNoticeSchema } from "@calcom/lib/flowkoBusiness/privacyNotice";
 import { serviceStepsSchema } from "@calcom/lib/flowkoBusiness/schemas";
 import { totalMinutes } from "@calcom/lib/flowkoSalon";
 import type { Prisma } from "@calcom/prisma/client";
@@ -30,6 +31,7 @@ export type OnlineSettingsView = {
   services: OnlineSettingsService[];
   /** The ACTIVE owner and workers, with and without a login. */
   workers: OnlineSettingsWorker[];
+  privacyNotice: PrivacyNotice | null;
   /** The form sends it back as expectedUpdatedAt. */
   updatedAt: Date;
 };
@@ -39,11 +41,13 @@ export type UpdateOnlineSettingsInput = {
   /** The rows of the form; a service or worker that is not listed stays as it is. */
   services: { id: number; open: boolean }[];
   workers: { memberId: number; online: boolean }[];
+  /** null = none; a link and a text are never kept beside each other. */
+  privacyNotice: PrivacyNotice | null;
   /** updatedAt of the settings the form loaded; another value stored = settings_changed. */
   expectedUpdatedAt: Date;
 };
 /** What the page cannot be on without. */
-export type OnlinePageNeed = "phone" | "service";
+export type OnlinePageNeed = "phone" | "service" | "privacyNotice";
 export type UpdateOnlineSettingsResult =
   | { status: "saved" }
   | { status: "missing"; missing: OnlinePageNeed[] };
@@ -52,6 +56,8 @@ const businessSelect = {
   id: true,
   slug: true,
   phone: true,
+  privacyNoticeUrl: true,
+  privacyNoticeText: true,
   updatedAt: true,
   ...bookedByTheBusinessSelect,
 } satisfies Prisma.FlowkoBusinessSelect;
@@ -116,6 +122,22 @@ async function readChoices(db: FlowkoDb, businessId: number) {
   };
 }
 
+type StoredNotice = { privacyNoticeUrl: string | null; privacyNoticeText: string | null };
+
+function noticeFrom({ privacyNoticeUrl: url, privacyNoticeText: text }: StoredNotice): PrivacyNotice | null {
+  if (url !== null) return { kind: "link", url };
+  return text === null ? null : { kind: "text", text };
+}
+
+function noticeColumns(notice: PrivacyNotice | null): StoredNotice {
+  const parsed = privacyNoticeSchema.nullable().safeParse(notice);
+  if (!parsed.success) throw new FlowkoBusinessError("bad_profile");
+  return {
+    privacyNoticeUrl: parsed.data?.kind === "link" ? parsed.data.url : null,
+    privacyNoticeText: parsed.data?.kind === "text" ? parsed.data.text : null,
+  };
+}
+
 export async function getOnlineSettings(db: FlowkoDb, userId: number): Promise<OnlineSettingsView> {
   const business = await requireOnlineBusiness(db, userId);
   const { services, workers } = await readChoices(db, business.id);
@@ -125,6 +147,7 @@ export async function getOnlineSettings(db: FlowkoDb, userId: number): Promise<O
     phone: business.phone?.trim() || null,
     services: services.map(({ workerIds: _workerIds, ...service }) => service),
     workers,
+    privacyNotice: noticeFrom(business),
     updatedAt: business.updatedAt,
   };
 }
@@ -146,6 +169,7 @@ export async function updateOnlineSettings(
   input: UpdateOnlineSettingsInput
 ): Promise<UpdateOnlineSettingsResult> {
   const { id: businessId } = await requireOnlineBusiness(db, actorUserId);
+  const notice = noticeColumns(input.privacyNotice);
 
   return withFlowkoTx(db, async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "FlowkoBusiness" WHERE "id" = ${businessId} FOR UPDATE`;
@@ -169,6 +193,7 @@ export async function updateOnlineSettings(
       if (!services.some((s) => open.get(s.id) && s.workerIds.some((id) => online.get(id)))) {
         missing.push("service");
       }
+      if (input.privacyNotice === null) missing.push("privacyNotice");
       if (missing.length > 0) return { status: "missing", missing };
     }
 
@@ -186,6 +211,7 @@ export async function updateOnlineSettings(
       where: { id: businessId },
       data: {
         onlinePageOn: input.on,
+        ...notice,
         // Always after the stored value, so a form that holds the old stamp is told that the settings changed.
         updatedAt: new Date(Math.max(Date.now(), stored.updatedAt.getTime() + 1)),
       },

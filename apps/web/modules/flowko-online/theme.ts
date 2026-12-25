@@ -26,3 +26,8 @@ export const onlineTheme = { ...ONLINE_TOKENS, colorScheme: "light" } as CSSProp
 /** The focus ring of everything on the page that takes focus. */
 export const FOCUS =
   "focus-visible:outline-brand-default focus-visible:outline-2 focus-visible:outline-offset-2";
+
+/** Every page here: white on a phone, a white card on lilac from a small tablet up. */
+export const PAGE = "bg-default text-default sm:bg-muted flex min-h-dvh flex-col text-base";
+export const CARD = "sm:bg-default sm:border-subtle sm:rounded-xl sm:border sm:p-7";
+export const HEADING = "text-emphasis text-[22px] font-semibold leading-7 tracking-[-0.01em]";

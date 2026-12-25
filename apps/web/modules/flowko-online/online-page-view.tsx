@@ -11,37 +11,16 @@ import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { useState } from "react";
 import { OnlineSteps } from "./OnlineSteps";
 import { PhoneLink } from "./PhoneLink";
+import { COLUMN, SalonHeader } from "./SalonHeader";
 import { ServicesStep } from "./ServicesStep";
-import { onlineTheme } from "./theme";
+import { CARD, HEADING, onlineTheme, PAGE } from "./theme";
 import { VisitBar } from "./VisitBar";
-
-const COLUMN = "mx-auto w-full max-w-[736px] px-4 sm:px-6";
-const CARD = "sm:bg-default sm:border-subtle sm:rounded-xl sm:border sm:p-7";
-
-/** The salon's name and address; on a phone it stays in view, with the number that can always be called. */
-function SalonHeader({ salon, withPhone }: { salon: OnlineSalon; withPhone: boolean }) {
-  return (
-    <header className="bg-default border-subtle sticky top-0 z-10 border-b sm:static">
-      <div className={`${COLUMN} flex items-center justify-between gap-3 py-3 sm:py-4`}>
-        <div className="min-w-0 [overflow-wrap:anywhere]">
-          <h1 className="text-emphasis text-lg font-semibold leading-6">{salon.name}</h1>
-          {salon.address !== null && (
-            <p className="text-subtle text-[13px] leading-[18px]">{salon.address}</p>
-          )}
-        </div>
-        {withPhone && salon.phone !== null && <PhoneLink phone={salon.phone} />}
-      </div>
-    </header>
-  );
-}
 
 function ByPhone({ salon }: { salon: OnlineSalon }) {
   const { t } = useLocale();
   return (
     <div className={`${CARD} flex flex-col items-start gap-4`}>
-      <h2 className="text-emphasis text-[22px] font-semibold leading-7 tracking-[-0.01em]">
-        {t("flowko_online_off_title")}
-      </h2>
+      <h2 className={HEADING}>{t("flowko_online_off_title")}</h2>
       {salon.phone !== null ? (
         <>
           <p>{t("flowko_online_off_body")}</p>
@@ -79,11 +58,10 @@ function BookingSteps({ page }: { page: Extract<OnlinePage, { on: true }> }) {
 export default function OnlinePageView({ page }: { page: OnlinePage }) {
   const canBook = page.on && page.services.length > 0;
   return (
-    <div
-      style={onlineTheme}
-      className="bg-default text-default sm:bg-muted flex min-h-dvh flex-col text-base"
-      data-testid="flowko-online-page">
-      <SalonHeader salon={page.salon} withPhone={canBook} />
+    <div style={onlineTheme} className={PAGE} data-testid="flowko-online-page">
+      <SalonHeader name={page.salon.name} address={page.salon.address}>
+        {canBook && page.salon.phone !== null && <PhoneLink phone={page.salon.phone} />}
+      </SalonHeader>
       <main className={`${COLUMN} flex flex-1 flex-col pt-4 sm:py-8`}>
         {canBook ? <BookingSteps page={page} /> : <ByPhone salon={page.salon} />}
       </main>

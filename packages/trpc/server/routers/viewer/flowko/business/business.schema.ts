@@ -44,6 +44,8 @@ export const ZUpdateSettingsInput = z
 export type TUpdateSettingsInput = z.infer<typeof ZUpdateSettingsInput>;
 
 // Flowko U41: the exact input of viewer.flowko.business.updateOnlineSettings; the caps are those of the services router.
+// The rules of the privacy notice live in privacyNoticeSchema, which onlineSettings.ts applies (bad_profile); the caps
+// here are above them, so spaces and line breaks around a full text still reach that rule.
 const MAX_INT4 = 2147483647;
 const idSchema = z.number().int().positive().max(MAX_INT4);
 export const ZUpdateOnlineSettingsInput = z
@@ -51,6 +53,12 @@ export const ZUpdateOnlineSettingsInput = z
     on: z.boolean(),
     services: z.array(z.object({ id: idSchema, open: z.boolean() }).strict()).max(500),
     workers: z.array(z.object({ memberId: idSchema, online: z.boolean() }).strict()).max(200),
+    privacyNotice: z
+      .discriminatedUnion("kind", [
+        z.object({ kind: z.literal("link"), url: z.string().max(3_000) }).strict(),
+        z.object({ kind: z.literal("text"), text: z.string().max(30_000) }).strict(),
+      ])
+      .nullable(),
     expectedUpdatedAt: z.date(),
   })
   .strict();

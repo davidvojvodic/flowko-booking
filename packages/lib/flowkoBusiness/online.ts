@@ -22,7 +22,16 @@ export type OnlineService = {
 };
 export type OnlinePage =
   | { on: false; salon: OnlineSalon }
-  | { on: true; salon: OnlineSalon; services: OnlineService[]; closedServices: string[] };
+  | {
+      on: true;
+      salon: OnlineSalon;
+      /** Where the salon's privacy notice is: its own link, or the page with its text; null = it has none. */
+      privacyHref: string | null;
+      services: OnlineService[];
+      closedServices: string[];
+    };
+/** The page with the salon's own text (/<slug>/zasebnost). */
+export type OnlinePrivacyNotice = { name: string; address: string | null; text: string };
 
 export type OnlineVisitChoice = { services: OnlineService[]; minutes: number; priceCents: number | null };
 
