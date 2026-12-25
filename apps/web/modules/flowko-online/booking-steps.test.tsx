@@ -156,11 +156,11 @@ describe("choosing a person (U41)", () => {
   });
 
   it("somebody without a free time says so; one person alone has no „Kdorkoli“ beside", async () => {
-    const [maja] = OVERVIEW.workers;
-    overview = () => ok({ ...OVERVIEW, workers: [{ ...maja, firstStart: null, dates: [] }] });
+    const [, petra] = OVERVIEW.workers;
+    overview = () => ok({ ...OVERVIEW, workers: [{ ...petra, firstStart: null, dates: [] }] });
     show();
-    await toPeople();
-    expect(people()).toEqual(["Maja Ni prostih terminov"]);
+    await toPeople("Manikura"); // only Petra does it
+    expect(people()).toEqual(["Petra Žagar-Novak Ni prostih terminov"]);
   });
 
   it("while the times are on their way nobody is offered", async () => {
@@ -290,6 +290,23 @@ describe("nothing free, and times that did not load (U41)", () => {
     await toTimes(/^Kdorkoli/);
     expect(message()).toBe("V naslednjih 60 dneh ni prostih terminov. Pokličite 040 000 123.");
     expect(screen.queryByRole("button", { name: "Izberi drugega izvajalca" })).toBeNull();
+  });
+
+  it("nobody listed has a time and one person's times could not be read: not „nothing free“", async () => {
+    const full = nobodyBut();
+    overview = () => ok({ ...full, workers: full.workers.slice(1) });
+    show();
+    await toPeople();
+    expect(screen.getByRole("alert")).toHaveTextContent(FAILED);
+    expect(screen.queryByText(/ni prostih terminov/i)).toBeNull();
+    // as soon as somebody has a time, that one can be booked
+    overview = () => ok({ ...nobodyBut(NEJC), workers: nobodyBut(NEJC).workers.slice(1) });
+    await tap("Poskusi znova");
+    expect(people()).toEqual([
+      "Kdorkoli Prvi prosti termin: sob., 16. 1., ob 09:00",
+      "Petra Žagar-Novak Ni prostih terminov",
+      "Nejc Prvi prosti termin: sob., 16. 1., ob 09:00",
+    ]);
   });
 
   const failures: [string, Answer][] = [

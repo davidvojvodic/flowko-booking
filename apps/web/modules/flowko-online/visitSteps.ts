@@ -39,7 +39,8 @@ export function moveTo(state: VisitState, step: OnlineStep): VisitState {
   return { ...state, step: indexOf(step) > indexOf(last) ? last : step };
 }
 
-const workersOfAll = (services: OnlineService[], ids: number[]): number[] => {
+/** Who does all of these services, by the salon's list. */
+export const workersOfAll = (services: OnlineService[], ids: number[]): number[] => {
   const chosen = services.filter((service) => ids.includes(service.id));
   return chosen[0]?.workerIds.filter((id) => chosen.every((s) => s.workerIds.includes(id))) ?? [];
 };

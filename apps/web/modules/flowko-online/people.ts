@@ -14,6 +14,14 @@ export type OnlinePerson = {
   dates: string[];
 };
 
+/**
+ * Whether the answer is no answer: nobody in it has a free time, and somebody who does the services is not in it,
+ * because their times could not be read. „Nothing is free“ would then be more than is known.
+ */
+export const isUnsure = ({ workers }: OnlineOverviewOk, able: number[]): boolean =>
+  workers.every((worker) => worker.firstStart === null) &&
+  able.some((id) => workers.every((worker) => worker.id !== id));
+
 export function peopleOf({ workers }: OnlineOverviewOk): OnlinePerson[] {
   const people = workers.map(({ id, name, firstStart, dates }) => ({ choice: id, name, firstStart, dates }));
   if (people.length < 2) return people;

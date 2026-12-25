@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { DetailsStep } from "./DetailsStep";
 import { LoadFailed, Loading } from "./LoadFailed";
 import { OnlineSteps } from "./OnlineSteps";
-import { peopleOf } from "./people";
+import { isUnsure, peopleOf } from "./people";
 import { ServicesStep } from "./ServicesStep";
 import { TimeStep } from "./TimeStep";
 import { CARD, FOCUS, HEADING, MAIN_BUTTON } from "./theme";
@@ -29,6 +29,7 @@ import {
   toggleService,
   type VisitState,
   withoutWorker,
+  workersOfAll,
 } from "./visitSteps";
 import { WorkerStep } from "./WorkerStep";
 
@@ -59,7 +60,11 @@ export function BookingSteps(props: {
   const choice = { slug, serviceIds: visit.services.map((service) => service.id) };
 
   const overview = useOverview(step === "services" ? null : choice);
-  const offer = overview.answer?.code === "ok" ? overview.answer : null;
+  const unsure =
+    overview.answer?.code === "ok" &&
+    isUnsure(overview.answer, workersOfAll(page.services, choice.serviceIds));
+  const offer = overview.answer?.code === "ok" && !unsure ? overview.answer : null;
+  const failed = overview.answer?.code === "failed" || unsure;
   const people = offer === null ? [] : peopleOf(offer);
   const person = people.find((p) => p.choice === state.worker) ?? null;
   const date = person?.dates.find((free) => free === state.date) ?? person?.dates[0] ?? null;
@@ -166,7 +171,7 @@ export function BookingSteps(props: {
           {step === "worker" && (
             <WorkerStep
               offer={offer}
-              failed={overview.answer?.code === "failed"}
+              failed={failed}
               onAgain={askAgain(overview.again)}
               chosen={state.worker}
               onPick={(worker) => update((current) => pickWorker(current, worker))}
@@ -175,7 +180,7 @@ export function BookingSteps(props: {
           {(step === "time" || step === "details") && offer === null && (
             <Waiting
               title={t(step === "time" ? "flowko_online_choose_time" : "flowko_online_your_details")}
-              failed={overview.answer?.code === "failed"}
+              failed={failed}
               onAgain={askAgain(overview.again)}
             />
           )}
