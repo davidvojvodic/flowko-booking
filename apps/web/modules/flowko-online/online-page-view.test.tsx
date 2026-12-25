@@ -10,6 +10,7 @@ import OnlinePageView from "./online-page-view";
 
 const mocks = vi.hoisted(() => ({ lang: "sl" as "sl" | "en" }));
 vi.mock("@calcom/lib/hooks/useLocale", () => ({ useLocale: () => ({ t: localeT(mocks.lang) }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const salon = { name: "Salon Lina", address: "Lipova ulica 8, Celje", phone: "040 000 123" };
 const service = (
@@ -32,6 +33,7 @@ const services = [
 const PAGE: OnlinePage = {
   on: true,
   salon,
+  privacyHref: "https://salon-lina.si/zasebnost",
   services,
   closedServices: ["Podaljševanje las", "Trajna"],
 };
@@ -227,13 +229,16 @@ describe("the code of the booking page (U41)", () => {
     const allowed = [
       /^\.\//,
       /^react$/,
+      /^next\/navigation$/,
       /^@calcom\/lib\/(flowkoBusiness\/(online|sentence)|hooks\/useLocale)$/,
       /^@calcom\/ui\/classNames$/,
       /^@coss\/ui\/icons$/,
       /^@calcom\/web\/lib\/flowko\/i18nRaw$/,
     ];
+    // the types of the requests are free, their rules would bring the schema library to the visitor
+    const types = /import type \{[^}]*\} from "@calcom\/lib\/flowkoBusiness\/onlineRequests"/g;
     const imports = sources.flatMap((source) =>
-      [...source.matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)].map((match) => match[1])
+      [...source.replace(types, "").matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)].map((match) => match[1])
     );
     expect(imports.length).toBeGreaterThan(5);
     expect(imports.filter((path) => !allowed.some((rule) => rule.test(path)))).toEqual([]);

@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { addLoginMember, addStaffWithoutLogin, createBusiness } from "./business";
 import { lockMember } from "./lock";
-import { onlinePageExists, readOnlinePage } from "./onlinePage";
+import { onlinePageExists, readOnlinePage, readPrivacyNotice } from "./onlinePage";
 import { saveService } from "./services";
 import { addDeskWorker } from "./workers";
 
@@ -35,7 +35,13 @@ const service = z
 const allowed = z.union([
   z.object({ on: z.literal(false), salon }).strict(),
   z
-    .object({ on: z.literal(true), salon, services: z.array(service), closedServices: z.array(z.string()) })
+    .object({
+      on: z.literal(true),
+      salon,
+      privacyHref: z.string().nullable(),
+      services: z.array(service),
+      closedServices: z.array(z.string()),
+    })
     .strict(),
 ]);
 const read = async (slug: string) => {
@@ -124,6 +130,7 @@ describe("readOnlinePage (U41)", () => {
     expect(await read(slug)).toEqual({
       on: true,
       salon: { name: "Salon Lina", address: "Lipova ulica 8, Celje", phone: "040 000 123" },
+      privacyHref: null,
       services: [
         {
           id: ids.cut,
@@ -191,6 +198,42 @@ describe("readOnlinePage (U41)", () => {
       on: false,
       salon: { name: "Salon Lina", address: "Lipova ulica 8, Celje", phone: "040 000 123" },
     });
+  });
+});
+
+describe("the salon's privacy notice (U41)", () => {
+  const notice = (columns: { privacyNoticeUrl: string } | { privacyNoticeText: string }) =>
+    prisma.flowkoBusiness.update({
+      where: { id: businessId },
+      data: { privacyNoticeUrl: null, privacyNoticeText: null, ...columns },
+      select: { id: true },
+    });
+
+  it("a link leads there; there is no page for it here", async () => {
+    await notice({ privacyNoticeUrl: "https://salon-lina.si/zasebnost" });
+    await page(true);
+    expect(await read(slug)).toMatchObject({ privacyHref: "https://salon-lina.si/zasebnost" });
+    expect(await readPrivacyNotice(prisma, slug)).toBeNull();
+  });
+
+  it("a text has its own page with the salon's name and address, also before the page is switched on", async () => {
+    await notice({ privacyNoticeText: "Kdo smo\n\nSalon Lina" });
+    expect(await readPrivacyNotice(prisma, slug)).toEqual({
+      name: "Salon Lina",
+      address: "Lipova ulica 8, Celje",
+      text: "Kdo smo\n\nSalon Lina",
+    });
+    await page(true);
+    expect(await read(slug)).toMatchObject({ privacyHref: `/${slug}/zasebnost` });
+  });
+
+  it("no notice, an unknown name and a business without a booking page have none", async () => {
+    expect(await readPrivacyNotice(prisma, slug)).toBeNull();
+    expect(await readPrivacyNotice(prisma, `nobody-${RUN}`)).toBeNull();
+    await notice({ privacyNoticeText: "Kdo smo" });
+    const lock = { db: prisma, disconnectGoogle: async () => "none" as const };
+    for (const memberId of [me.ana, me.cene]) await lockMember(lock, olga, memberId, NOW);
+    expect(await readPrivacyNotice(prisma, slug)).toBeNull();
   });
 });
 

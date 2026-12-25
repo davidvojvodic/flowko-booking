@@ -225,6 +225,9 @@ const onlineInput = {
   on: true,
   services: [{ id: 3, open: true }],
   workers: [{ memberId: 11, online: false }],
+  privacyNotice: { kind: "text" as const, text: "Kdo smo" },
+  noticeMinutes: 240,
+  horizonDays: 30,
   selfCancelHours: 24 as const,
   expectedUpdatedAt: UPDATED_AT,
 };
@@ -346,6 +349,19 @@ describe("viewer.flowko.business.updateOnlineSettings (Flowko U41)", () => {
       const { [key]: _gone, ...rest } = onlineInput as Record<string, unknown>;
       expect(ok(rest), key).toBe(false);
     }
+    expect(ok({ ...onlineInput, privacyNotice: null })).toBe(true);
+    for (const noticeMinutes of [60, 120, 240, 1440])
+      expect(ok({ ...onlineInput, noticeMinutes })).toBe(true);
+    for (const horizonDays of [14, 30, 60, 90]) expect(ok({ ...onlineInput, horizonDays })).toBe(true);
+    for (const noticeMinutes of [0, 180, "120", null])
+      expect(ok({ ...onlineInput, noticeMinutes })).toBe(false);
+    for (const horizonDays of [0, 61, "60", null]) expect(ok({ ...onlineInput, horizonDays })).toBe(false);
+    expect(ok({ ...onlineInput, privacyNotice: { kind: "link", url: "https://salon-lina.si" } })).toBe(true);
+    expect(ok({ ...onlineInput, privacyNotice: { kind: "text", text: "š".repeat(20_000) } })).toBe(true);
+    expect(ok({ ...onlineInput, privacyNotice: { kind: "text", text: "š".repeat(30_001) } })).toBe(false);
+    expect(ok({ ...onlineInput, privacyNotice: { kind: "text", text: "a", url: "https://a.si" } })).toBe(
+      false
+    );
     expect(ok({ ...onlineInput, phone: "040" })).toBe(false);
     expect(ok({ ...onlineInput, on: "true" })).toBe(false);
     for (const hours of [2, 12, 24, 48]) expect(ok({ ...onlineInput, selfCancelHours: hours })).toBe(true);

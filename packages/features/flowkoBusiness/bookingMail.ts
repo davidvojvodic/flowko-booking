@@ -72,11 +72,21 @@ async function sendLogged(kind: MailKind, bookingId: number, send: () => Promise
   }
 }
 
+/** Flowko U41: the hours in the confirmation of a visit booked on the page; none for one made by staff. */
+async function onlineCancelHours(bookingId: number): Promise<Pick<CalendarEvent, "flowkoOnlineCancelHours">> {
+  const online = await prisma.flowkoOnlineVisit.findUnique({
+    where: { bookingId },
+    select: { business: { select: { selfCancelHours: true } } },
+  });
+  return online ? { flowkoOnlineCancelHours: online.business.selfCancelHours } : {};
+}
+
 /** The customer's and the worker's „booked“ mails. */
 export function sendBusinessBookingCreated(bookingId: number): Promise<void> {
   return sendLogged("created", bookingId, async () => {
     const { evt, metadata, titleSource } = await businessEvent(bookingId);
-    await sendScheduledEmailsAndSMS(evt, undefined, false, false, metadata, titleSource);
+    const confirmed = { ...evt, ...(await onlineCancelHours(bookingId)) };
+    await sendScheduledEmailsAndSMS(confirmed, undefined, false, false, metadata, titleSource);
   });
 }
 

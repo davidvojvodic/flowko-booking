@@ -232,6 +232,9 @@ export interface CalendarEvent {
   flowkoBusiness?: { name: string; phone: string | null; email?: string | null } | null;
   // Flowko U41: only for a customer's own cancellation: what the receipt in her mail names (`cancelledAt` is ISO)
   flowkoCancelReceipt?: { serviceNames: string[]; cancelledAt: string; timeZone: string };
+  // Flowko U41: only in the confirmation of a visit the customer booked on the page: how many hours before the start
+  // the salon asks to be told
+  flowkoOnlineCancelHours?: number;
   organizationId?: number | null;
   hasOrganizerChanged?: boolean;
   assignmentReason?: {

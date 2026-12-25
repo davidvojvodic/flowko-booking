@@ -95,6 +95,7 @@ describe("next.config headers(): framing protection (U13-08)", () => {
     "/salon-lina",
     "/salon-lina/",
     "/salon-lina/odpoved",
+    "/salon-lina/zasebnost",
     "/booking/abc",
     "/reschedule/abc",
     // Flowko (U8f): the organizer's confirm page and the link it comes from carry the token in the URL

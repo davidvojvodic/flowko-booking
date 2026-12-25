@@ -39,7 +39,7 @@ function useVisitTexts(visit: VisitPage) {
   const { t, i18n } = useLocale();
   const date = visitDate(visit.date, i18n.language === "en" ? "en" : "sl");
   return {
-    when: t("flowko_online_visit_when", { date, time: visit.time, ...RAW }),
+    when: t("flowko_online_when", { date, time: visit.time, ...RAW }),
     services: visit.services.join(", "),
   };
 }

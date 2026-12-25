@@ -31,10 +31,7 @@ export function cancelCheckLines(mail: FlowkoCancelCheckMail, t: TFunction): Arr
   return [
     [t("flowko_online_cancel_name"), mail.name],
     [t("flowko_online_cancel_email"), mail.email],
-    [
-      t("flowko_online_cancel_when"),
-      t("flowko_online_visit_when", { date: mail.date, time: mail.time, ...RAW }),
-    ],
+    [t("flowko_online_cancel_when"), t("flowko_online_when", { date: mail.date, time: mail.time, ...RAW })],
   ];
 }
 

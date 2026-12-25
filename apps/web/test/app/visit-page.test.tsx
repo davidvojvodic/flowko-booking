@@ -32,6 +32,7 @@ vi.mock("@calcom/features/flowkoBusiness/visitPage", () => ({
 }));
 vi.mock("@calcom/features/flowkoBusiness/onlinePage", () => ({
   readOnlinePage: (_db: unknown, slug: string) => mocks.readOnline(slug),
+  readPrivacyNotice: async () => null,
 }));
 vi.mock("@server/lib/[user]/[type]/getServerSideProps", () => ({ getServerSideProps: vi.fn() }));
 vi.mock("~/users/views/users-type-public-view", () => ({ default: () => <p>Cal event type</p> }));

@@ -199,7 +199,7 @@ describe("„Vaš termin“ (U41)", () => {
     mocks.lang = "en";
     show({ state: { is: "late", hours: 2 } });
     expect(screen.getByRole("heading", { level: 2, name: "Your booking" })).toBeVisible();
-    expect(screen.getByText("Friday 15 January, at 13:00")).toBeVisible();
+    expect(screen.getByText("Friday 15 January at 13:00")).toBeVisible();
     expect(screen.getByText("Your booking is in less than 2 hours. You can still cancel it.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancel booking" })).toBeVisible();
   });

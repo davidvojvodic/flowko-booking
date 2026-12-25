@@ -48,8 +48,11 @@ export type BusinessSettingsView = {
   holidaysClosed: boolean;
   reminderOffsets: number[];
   sharedDevice: boolean;
-  /** The public "call the business" page (/poklicite/<slug>, apps/web/lib/flowko/callPage.ts). */
-  callPagePath: string;
+  /**
+   * The public "call the business" page (/poklicite/<slug>, apps/web/lib/flowko/callPage.ts). Flowko U41: null while
+   * the booking page is on; its link stands under „Spletne rezervacije“.
+   */
+  callPagePath: string | null;
   /** The form sends it back as expectedUpdatedAt. */
   updatedAt: Date;
 };
@@ -102,6 +105,7 @@ export async function getBusinessSettings(db: FlowkoDb, userId: number): Promise
       holidaysClosed: true,
       reminderOffsets: true,
       sharedDevice: true,
+      onlinePageOn: true, // Flowko U41
       updatedAt: true,
     },
   });
@@ -118,7 +122,7 @@ export async function getBusinessSettings(db: FlowkoDb, userId: number): Promise
     holidaysClosed: business.holidaysClosed,
     reminderOffsets: storedReminderOffsets(business.reminderOffsets),
     sharedDevice: business.sharedDevice ?? false,
-    callPagePath: `/poklicite/${business.slug}`,
+    callPagePath: business.onlinePageOn ? null : `/poklicite/${business.slug}`,
     updatedAt: business.updatedAt,
   };
 }

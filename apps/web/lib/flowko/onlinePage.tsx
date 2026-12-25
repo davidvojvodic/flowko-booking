@@ -1,11 +1,11 @@
-// Flowko U41: the server side of /<business>, the booking page of a team. Businesses and usernames share one name
+// Flowko U41: the server side of /<business>, the booking page of a team, and of /<business>/zasebnost, its privacy notice. Businesses and usernames share one name
 // space, so the route [user] asks here first and goes on to the page it always showed when there is none. Slovene or
 // English by the visitor's browser (not the account of somebody who is signed in), Slovene when it asks for neither.
 // Not listed by search engines; the frame headers of next.config.ts keep it out of other websites. Server only.
-import { readOnlinePage } from "@calcom/features/flowkoBusiness/onlinePage";
+import { readOnlinePage, readPrivacyNotice } from "@calcom/features/flowkoBusiness/onlinePage";
 import { getTranslation, loadTranslations } from "@calcom/i18n/server";
 import { APP_NAME } from "@calcom/lib/constants";
-import type { OnlinePage } from "@calcom/lib/flowkoBusiness/online";
+import type { OnlinePage, OnlinePrivacyNotice } from "@calcom/lib/flowkoBusiness/online";
 import { prisma } from "@calcom/prisma";
 import { parse } from "accept-language-parser";
 import { CustomI18nProvider } from "app/CustomI18nProvider";
@@ -13,6 +13,7 @@ import type { TFunction } from "i18next";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import OnlinePageView from "~/flowko-online/online-page-view";
+import PrivacyNoticeView from "~/flowko-online/privacy-notice-view";
 
 type OnlineLocale = "sl" | "en";
 
@@ -45,6 +46,15 @@ export async function loadOnlinePage(
   return page && { page, slug };
 }
 
+/** The salon's own text at /<business>/zasebnost, or null for every other address. */
+export async function loadPrivacyNotice(params: {
+  user?: string | string[];
+  type?: string | string[];
+}): Promise<OnlinePrivacyNotice | null> {
+  if (params.type !== "zasebnost" || typeof params.user !== "string") return null;
+  return readPrivacyNotice(prisma, params.user.toLowerCase());
+}
+
 /** The title of a page for customers, in the visitor's language; no search engine lists it. */
 export async function customerPageMetadata(title: (t: TFunction) => string): Promise<Metadata> {
   const t = await getTranslation(await onlineLocale(), "common");
@@ -55,6 +65,9 @@ export const onlinePageMetadata = ({ page }: { page: OnlinePage }): Promise<Meta
   customerPageMetadata((t) =>
     t("flowko_call_title", { name: page.salon.name, interpolation: { escapeValue: false } })
   );
+
+export const privacyNoticeMetadata = (notice: OnlinePrivacyNotice): Promise<Metadata> =>
+  customerPageMetadata((t) => `${t("flowko_online_privacy")}: ${notice.name}`);
 
 export async function inVisitorsLanguage(view: JSX.Element): Promise<JSX.Element> {
   const locale = await onlineLocale();
@@ -67,3 +80,6 @@ export async function inVisitorsLanguage(view: JSX.Element): Promise<JSX.Element
 
 export const renderOnlinePage = (props: { page: OnlinePage; slug: string }): Promise<JSX.Element> =>
   inVisitorsLanguage(<OnlinePageView page={props.page} slug={props.slug} />);
+
+export const renderPrivacyNotice = (notice: OnlinePrivacyNotice): Promise<JSX.Element> =>
+  inVisitorsLanguage(<PrivacyNoticeView notice={notice} />);

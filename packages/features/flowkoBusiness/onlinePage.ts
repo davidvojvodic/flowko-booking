@@ -1,8 +1,8 @@
 // Flowko U41: the public read behind /<business>, the booking page of a team. A visitor is a stranger, so the answer is
 // built field by field here and nowhere else (OnlinePage in packages/lib/flowkoBusiness/online.ts is all of it): the
-// salon's name, address and phone, the open services with length, price and the numbers of the workers who do them, the
-// other services by name. Never an e-mail, a user id, a role or a reason. Server only.
-import type { OnlinePage, OnlineService } from "@calcom/lib/flowkoBusiness/online";
+// salon's name, address and phone, where its privacy notice is, the open services with length, price and the numbers of
+// the workers who do them, the other services by name. Never an e-mail, a user id, a role or a reason. Server only.
+import type { OnlinePage, OnlinePrivacyNotice, OnlineService } from "@calcom/lib/flowkoBusiness/online";
 import { storedPriceCents } from "@calcom/lib/flowkoBusiness/price";
 import { serviceStepsSchema } from "@calcom/lib/flowkoBusiness/schemas";
 import { totalMinutes } from "@calcom/lib/flowkoSalon";
@@ -46,7 +46,14 @@ const textOrNull = (value: string | null): string | null => value?.trim() || nul
 export async function readOnlinePage(db: FlowkoDb, slug: string): Promise<OnlinePage | null> {
   const business = await db.flowkoBusiness.findUnique({
     where: { slug },
-    select: { ...pageSelect, name: true, address: true, phone: true },
+    select: {
+      ...pageSelect,
+      name: true,
+      address: true,
+      phone: true,
+      privacyNoticeUrl: true,
+      privacyNoticeText: true,
+    },
   });
   if (!business || !(await hasPage(db, business))) return null;
   const salon = {
@@ -86,5 +93,16 @@ export async function readOnlinePage(db: FlowkoDb, slug: string): Promise<Online
       workerIds,
     });
   }
-  return { on: true, salon, services, closedServices };
+  const ownPage = business.privacyNoticeText === null ? null : `/${slug}/zasebnost`;
+  return { on: true, salon, privacyHref: business.privacyNoticeUrl ?? ownPage, services, closedServices };
+}
+
+/** What /<slug>/zasebnost shows, or null: no page of the business, or no notice as a text. */
+export async function readPrivacyNotice(db: FlowkoDb, slug: string): Promise<OnlinePrivacyNotice | null> {
+  const business = await db.flowkoBusiness.findUnique({
+    where: { slug },
+    select: { ...pageSelect, name: true, address: true, privacyNoticeText: true },
+  });
+  if (!business || business.privacyNoticeText === null || !(await hasPage(db, business))) return null;
+  return { name: business.name, address: textOrNull(business.address), text: business.privacyNoticeText };
 }

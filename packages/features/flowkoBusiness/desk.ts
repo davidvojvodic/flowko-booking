@@ -93,6 +93,8 @@ export type DeskBooking = {
   cancelled: DeskCancelled | null;
   /** Flowko U29e: E6, R12 — the stored cancellation reason, on cancelled rows only (else null). */
   cancelReason: string | null;
+  /** Flowko U41: the customer booked it on the page; stays when the visit is moved. */
+  online: boolean;
 };
 export type DeskAction = {
   kind: FlowkoBookingActionKind;
@@ -239,6 +241,7 @@ type BookingRow = {
   eventTypeId: number | null;
   createdAt: Date;
   cancellationReason: string | null; // Flowko U29e: E6
+  flowkoOnlineVisit: { id: number } | null; // Flowko U41
   attendees: Array<{ name: string; email: string; phoneNumber: string | null; noShow: boolean | null }>;
   flowkoBookingSteps: Array<{
     index: number;
@@ -413,6 +416,7 @@ function toDeskBooking(
     // Flowko U29e: E6, R9/R12
     cancelled: cancelledOf(booking),
     cancelReason: deskCancelReason(booking), // Flowko U29i: P2
+    online: booking.flowkoOnlineVisit !== null, // Flowko U41
   };
 }
 
@@ -488,6 +492,7 @@ async function buildView(
             eventTypeId: true,
             createdAt: true,
             cancellationReason: true, // Flowko U29e: E6
+            flowkoOnlineVisit: { select: { id: true } }, // Flowko U41
             attendees: {
               select: { name: true, email: true, phoneNumber: true, noShow: true },
               orderBy: { id: "asc" },

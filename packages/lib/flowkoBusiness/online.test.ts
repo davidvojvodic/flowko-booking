@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { durationText, groupServices, needsOwnVisit, type OnlineService, priceText, visitOf } from "./online";
+import {
+  durationText,
+  groupServices,
+  needsOwnVisit,
+  type OnlineService,
+  priceText,
+  privacyParagraphs,
+  visitOf,
+} from "./online";
 
 const NBSP = "\u00a0";
 const service = (
@@ -108,5 +116,15 @@ describe("the texts of length and price", () => {
     [0, `0${NBSP}€`],
   ])("%i cents: whole euros without decimals", (cents, text) => {
     expect(priceText(cents)).toBe(text);
+  });
+});
+
+describe("the text of a privacy notice (U41)", () => {
+  it("the paragraphs are what empty lines divide; a single line break stays inside one", () => {
+    expect(privacyParagraphs("Kdo smo\nSalon Lina\n\n \n\nKaj hranimo\n\nIme <b>in</b> telefon")).toEqual([
+      "Kdo smo\nSalon Lina",
+      "Kaj hranimo",
+      "Ime <b>in</b> telefon",
+    ]);
   });
 });

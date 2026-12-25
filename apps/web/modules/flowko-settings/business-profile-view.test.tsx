@@ -170,6 +170,14 @@ describe("BusinessProfileView: the form shows business.settings", () => {
     expect(screen.queryByDisplayValue("Europe/Ljubljana")).toBeNull();
   });
 
+  it("no page to call while the booking page is on (U41)", () => {
+    data = { ...SETTINGS, callPagePath: null };
+    render(<BusinessProfileView />);
+    expect(screen.queryByTestId("flowko-settings-call-page")).toBeNull();
+    expect(screen.queryByText("Stran za stranke")).toBeNull();
+    expect(screen.getByTestId("flowko-settings-time-zone")).toBeInTheDocument();
+  });
+
   it("an empty address or e-mail shows as an empty field", () => {
     data = { ...SETTINGS, address: null, email: null };
     render(<BusinessProfileView />);
