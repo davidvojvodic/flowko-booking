@@ -57,6 +57,7 @@ const VISIT: VisitPage = {
   minutes: 45,
   worker: "Maja",
   priceCents: null,
+  moveFrom: null,
 };
 const props = (uid: string) => ({
   params: Promise.resolve({ uid }),

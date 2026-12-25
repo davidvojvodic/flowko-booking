@@ -34,6 +34,8 @@ export type VisitPage = {
   worker: string;
   /** What the customer saw when booking; null = nothing, or the salon made the visit. */
   priceCents: number | null;
+  /** Flowko U42: the visit's exact start (ISO) if the customer can move it by the link now; null = only by calling. */
+  moveFrom: string | null;
 };
 
 /** All that the page for cancelling without the e-mail gets to know. */

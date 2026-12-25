@@ -25,6 +25,7 @@ const VISIT: VisitPage = {
   minutes: 45,
   worker: "Maja",
   priceCents: 2500,
+  moveFrom: null,
 };
 
 const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
