@@ -1,8 +1,9 @@
 // Flowko U41: the way of a booking through its four steps: services, person, time, details. Pure: a choice in, the new
-// state out; the history of the browser is useVisitSteps.ts. Every step needs the choices of the steps before it, so a
+// state out; the history of the browser is useSteps.ts. Every step needs the choices of the steps before it, so a
 // visitor is never further than what is chosen. When the services change, the person stays if they do all of them; the
 // time stays marked, but its step has to be passed again, because it may not fit the new length.
 import type { OnlineService } from "@calcom/lib/flowkoBusiness/online";
+import type { Way } from "./useSteps";
 
 export const ONLINE_STEPS = ["services", "worker", "time", "details"] as const;
 export type OnlineStep = (typeof ONLINE_STEPS)[number];
@@ -38,6 +39,8 @@ export function moveTo(state: VisitState, step: OnlineStep): VisitState {
   const last = furthest(state);
   return { ...state, step: indexOf(step) > indexOf(last) ? last : step };
 }
+
+export const BOOKING: Way<OnlineStep, VisitState> = { steps: ONLINE_STEPS, start: START, moveTo };
 
 const workersOfAll = (services: OnlineService[], ids: number[]): number[] => {
   const chosen = services.filter((service) => ids.includes(service.id));

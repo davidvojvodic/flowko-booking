@@ -14,6 +14,7 @@ import {
   WhenInfo,
   WhoInfo,
 } from "../components";
+import { FlowkoPreviousTime } from "../components/FlowkoPreviousTime"; // Flowko U42
 import { PersonInfo } from "../components/WhoInfo";
 
 export const BaseScheduledEmail = (
@@ -28,6 +29,7 @@ export const BaseScheduledEmail = (
     isOrganizer?: boolean;
     reassigned?: { name: string | null; email: string; reason?: string; byUser?: string };
     flowkoNote?: string | null; // Flowko U41: a paragraph under the details, above the links
+    flowkoPreviousTime?: CalendarEvent["flowkoPreviousTime"]; // Flowko U42: a row under the time
   } & Partial<React.ComponentProps<typeof BaseEmailHtml>>
 ) => {
   const { t, timeZone, locale, timeFormat: timeFormat_ } = props;
@@ -134,6 +136,7 @@ export const BaseScheduledEmail = (
       {rescheduledBy && <Info label={t("rescheduled_by")} description={rescheduledBy} withSpacer />}
       <Info label={t("what")} description={props.calEvent.title} withSpacer />
       <WhenInfo timeFormat={timeFormat} calEvent={props.calEvent} t={t} timeZone={timeZone} locale={locale} />
+      <FlowkoPreviousTime previous={props.flowkoPreviousTime} {...{ timeFormat, t, timeZone, locale }} />
       <WhoInfo calEvent={props.calEvent} t={t} />
       <LocationInfo calEvent={props.calEvent} t={t} />
       <Info label={t("description")} description={props.calEvent.description} withSpacer formatted />

@@ -12,9 +12,10 @@ const SL: Record<string, string> = {
   flowko_online_late_free: "Termin je v koledarju že prost.",
   flowko_online_receipt:
     "Prejeli smo odpoved termina oziroma odstop od pogodbe: {{services}}, {{date}}, ob {{time}}. Oddano {{sentDate}} ob {{sentTime}}.",
-  flowko_online_settings_deadline: "Rok za odpoved",
+  // since U42 the deadline counts for moving too
+  flowko_online_settings_deadline: "Rok za odpoved in prestavitev",
   flowko_online_settings_deadline_note:
-    "Po tem roku lahko stranka termin še vedno odpove, vi pa vidite oznako „Pozna odpoved“.",
+    "Po tem roku stranka termina ne more več sama prestaviti. Še vedno ga lahko odpove, vi pa vidite oznako „Pozna odpoved“.",
   flowko_online_visit: "Vaš termin",
   flowko_online_visit_started: "Tega termina ni več mogoče odpovedati.",
   flowko_online_cancel: "Odpovej termin",
@@ -127,9 +128,10 @@ const SL: Record<string, string> = {
 
 const slovene: Record<string, string> = sl;
 const english: Record<string, string> = en;
+/** Without the texts for moving a visit, which flowko-u42-texts.test.ts holds just as firmly. */
 const onlineKeys = (texts: Record<string, string>) =>
   Object.keys(texts)
-    .filter((key) => key.startsWith("flowko_online_"))
+    .filter((key) => key.startsWith("flowko_online_") && !key.startsWith("flowko_online_move_"))
     .sort();
 
 describe("the texts of online booking", () => {

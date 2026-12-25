@@ -333,7 +333,7 @@ export async function saveOnlineVisit(
     }
     // Waited too long for the turn or a worker.
     if (error instanceof FlowkoBusinessError && error.code === "member_conflict") {
-      log.warn("online visit not saved", { businessId: offer.businessId, errorClass: error.name });
+      log.warn("online visit not saved", { businessId: offer.businessId, code: error.code });
       return refuse("failed");
     }
     throw error;

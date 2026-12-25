@@ -6,7 +6,7 @@
 import { addDays, type ShiftEntry } from "@calcom/lib/flowkoBusiness/roster";
 import { type Interval, type Ms, placeSteps, type ServiceStep } from "@calcom/lib/flowkoSalon";
 import prisma from "@calcom/prisma";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type GoogleBusy, getFreeStarts } from "./bookingDay";
 import type { FlowkoDb } from "./db";
 import { type AskGoogle, keepingGoogle } from "./onlineGoogle";
@@ -26,6 +26,8 @@ import {
   TZ,
 } from "./onlineSalon.fixture";
 import { findOnlineTimes, getOnlineDay, getOnlineOverview, type OnlineRequest } from "./onlineTimes";
+
+let count = 0;
 
 describe("the days and starts of a salon", () => {
   const NOW = new Date("2027-02-10T07:07:30Z"); // Wed 08:07 in Ljubljana
@@ -262,6 +264,104 @@ describe("Google", () => {
     await getOnlineDay(prisma, { ...request, date: "2027-04-20" }, NOW, { googleBusy });
     await getOnlineOverview(prisma, request, NOW, { googleBusy });
     expect(questions).toBe(2);
+  });
+});
+
+describe("a visit that is being moved (U42)", () => {
+  const NOW = new Date("2027-02-10T05:00:00Z"); // Wed 06:00 in Ljubljana
+  const THU = "2027-02-11";
+  const FRI = "2027-02-12";
+  let salon: Salon;
+  let ana: Person;
+
+  /** Ana works 08:00 to 12:00 and has a cut at 11:15 on Thursday. */
+  beforeEach(async () => {
+    salon = await makeSalon(`Selitev${(count += 1)}`);
+    ana = await addWorker(salon, "Ana", [{ from: "08:00", to: "12:00" }]);
+    await place([{ person: ana, start: at(THU, "11:15"), steps: CUT }]);
+  });
+
+  /** A colour of 100 minutes with 40 minutes of waiting time in the middle. */
+  async function colourAt(time: string): Promise<{ request: OnlineRequest; own: Interval[] }> {
+    const start = at(THU, time);
+    const [bookingId] = await place([{ person: ana, start, steps: COLOUR }]);
+    const placed = placeSteps(start, COLOUR);
+    const rows = placed.map(({ index, kind, start: from, end }) => ({
+      index,
+      kind,
+      startTime: new Date(from),
+      endTime: new Date(end),
+    }));
+    return {
+      request: {
+        businessId: salon.id,
+        memberIds: [ana.memberId],
+        limits: { noticeMinutes: 60, horizonDays: 2 },
+        moving: { bookingId, start, rows },
+      },
+      own: placed
+        .filter((step) => step.kind === "busy")
+        .map((step) => ({ start: step.start, end: step.end })),
+    };
+  }
+  const startsOn = async (request: OnlineRequest, date: string, busy: Interval[] = []) => {
+    const day = await getOnlineDay(prisma, { ...request, date }, NOW, {
+      googleBusy: async () => ({ busy, unavailable: false }),
+    });
+    return day.people.flatMap((person) => person.starts.map(clock));
+  };
+
+  it("keeps its own length and waiting time, does not stand in its own way, and its present start is left out", async () => {
+    const { request } = await colourAt("09:00");
+    // The salon has made the service shorter since.
+    await prisma.flowkoService.update({
+      where: { id: salon.services.colour },
+      data: { steps: [{ kind: "busy", minutes: 10 }] },
+    });
+    // 100 minutes that end before the cut at 11:15; 09:00 is where the visit is now.
+    expect(await startsOn(request, THU)).toEqual(["08:00", "08:15", "08:30", "08:45", "09:15", "09:30"]);
+    expect(await startsOn(request, FRI)).toEqual([
+      "08:00",
+      "08:15",
+      "08:30",
+      "08:45",
+      "09:00",
+      "09:15",
+      "09:30",
+      "09:45",
+      "10:00",
+      "10:15",
+    ]);
+  });
+
+  it("its own events in Google are free too, a private event beside them is not", async () => {
+    const { request, own } = await colourAt("09:00");
+    expect(await startsOn(request, THU, own)).toEqual(["08:00", "08:15", "08:30", "08:45", "09:15", "09:30"]);
+    const beside = { start: at(THU, "10:40"), end: at(THU, "11:00") };
+    expect(await startsOn(request, THU, [...own, beside])).toEqual(["08:00", "08:15", "08:30", "08:45"]);
+  });
+
+  it("the moments where the visit itself ends or its waiting time begins are not offered", async () => {
+    const { request } = await colourAt("09:05"); // until 09:35, then from 10:15 to 10:45
+    expect(await startsOn(request, THU)).toEqual([
+      "08:00",
+      "08:15",
+      "08:30",
+      "08:45",
+      "09:00",
+      "09:15",
+      "09:30",
+    ]);
+  });
+
+  it("a day with nothing but its present start is no free day", async () => {
+    await place([{ person: ana, start: at(THU, "08:00"), steps: [{ kind: "busy", minutes: 60 }] }]);
+    await place([{ person: ana, start: at(THU, "10:40"), steps: [{ kind: "busy", minutes: 35 }] }]);
+    const { request } = await colourAt("09:00");
+    const { people } = await getOnlineOverview(prisma, request, NOW, { googleBusy: nothingInGoogle });
+    expect(people).toEqual([
+      { memberId: ana.memberId, firstStart: iso("2027-02-10", "08:00"), dates: ["2027-02-10", FRI] },
+    ]);
   });
 });
 

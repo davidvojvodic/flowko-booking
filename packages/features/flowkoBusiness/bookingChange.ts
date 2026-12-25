@@ -15,6 +15,7 @@
 // sendMailAfterCommit("cancel_notice") (its dynamic import and try/catch: nothing reaches /api/cancel's answer).
 // Flowko U30: create, cancel, customer cancel and move end with runGoogleSync (the worker's Google step events);
 // a move's fit leaves the booking's own busy steps out of Google busy (they are its own events).
+// Flowko U42: `writeMove` writes every move; a customer's one is checked in moveByCustomer.ts.
 import { isLateCancel } from "@calcom/lib/flowkoBusiness/onlineCancel"; // Flowko U41
 import { type Interval, placeSteps, totalMinutes } from "@calcom/lib/flowkoSalon";
 import { IdempotencyKeyService } from "@calcom/lib/idempotencyKey/idempotencyKeyService";
@@ -40,6 +41,7 @@ import {
   resolveActor,
   runGoogleSync, // Flowko U30
   sendMailAfterCommit,
+  type VisitMadeBy, // Flowko U42
   type WriteResult,
   type WriterDeps,
 } from "./bookingWriter";
@@ -227,7 +229,7 @@ export async function cancelBusinessBooking(
  * The customer's name as the action log's actor: the booking form's name, else the first attendee's.
  * Flowko U41: and the worker's user, whose Google answer the booking page forgets.
  */
-async function customerAndWorker(
+export async function customerAndWorker(
   db: FlowkoDb,
   bookingId: number
 ): Promise<{ name: string; workerUserId: number | null }> {
@@ -320,6 +322,76 @@ type MoveTarget = {
   actor: { memberId: number; name: string };
 };
 
+/** Flowko U42: a move whose new start has been checked, as `writeMove` writes it. */
+export type MoveToWrite = {
+  ref: Pick<BusinessBookingRef, "bookingId" | "businessId">;
+  workerUserId: number;
+  /** The new start. */
+  start: number;
+  /** Where it stands now, read under the lock. */
+  visit: Awaited<ReturnType<typeof readMovable>>;
+  /** Who moves it; `details` stand beside from when to when. */
+  movedBy: VisitMadeBy;
+  /** What still has to hold at the write itself, beside ACCEPTED. */
+  guard?: Prisma.BookingWhereInput;
+  /** When it was moved; left out = now, by the database's clock. */
+  movedAt?: Date;
+};
+
+/**
+ * Flowko U42: the one way a visit is moved, for staff and for a customer: its times and key, its step copy, its reminder
+ * and the RESCHEDULED action. The caller holds the worker's lock and has checked the new start under it.
+ */
+export async function writeMove(tx: Tx, move: MoveToWrite): Promise<void> {
+  const { ref, workerUserId, visit, movedBy, movedAt } = move;
+  const steps = stepsFromCopy(visit.rows);
+  const startTime = new Date(move.start);
+  const endTime = new Date(move.start + totalMinutes(steps) * MINUTE_MS);
+  // Guarded on ACCEPTED: a cancel that won the race leaves nothing to move.
+  const { count } = await tx.booking.updateMany({
+    where: { ...move.guard, id: ref.bookingId, status: BookingStatus.ACCEPTED },
+    data: {
+      startTime,
+      endTime,
+      idempotencyKey: IdempotencyKeyService.generate({ startTime, endTime, userId: workerUserId }),
+      iCalSequence: { increment: 1 },
+    },
+  });
+  if (count !== 1) throw new FlowkoBusinessError("booking_not_active");
+
+  const byIndex = new Map(visit.rows.map((row) => [String(row.index), row]));
+  await tx.flowkoBookingStep.deleteMany({ where: { bookingId: ref.bookingId } });
+  await tx.flowkoBookingStep.createMany({
+    data: placeSteps(move.start, steps).map((placed) => {
+      const row = placed.serviceRef === undefined ? undefined : byIndex.get(placed.serviceRef);
+      if (!row) throw new Error("Flowko U27: moved step without its row");
+      return {
+        bookingId: ref.bookingId,
+        index: row.index,
+        kind: placed.kind,
+        startTime: new Date(placed.start),
+        endTime: new Date(placed.end),
+        serviceId: row.serviceId,
+        serviceName: row.serviceName,
+      };
+    }),
+  });
+  // U22: claims of the old time go; the new time gets its own reminder (the 60-minute gap still applies).
+  await tx.flowkoAttendeeReminder.deleteMany({ where: { bookingId: ref.bookingId } });
+
+  const { details, ...actor } = movedBy;
+  await tx.flowkoBookingAction.create({
+    data: {
+      bookingId: ref.bookingId,
+      businessId: ref.businessId,
+      action: FlowkoBookingActionKind.RESCHEDULED,
+      ...actor,
+      details: { fromStart: visit.fromStart.toISOString(), toStart: startTime.toISOString(), ...details },
+      ...(movedAt && { createdAt: movedAt }),
+    },
+  });
+}
+
 async function moveInTx(
   tx: Tx,
   actorUserId: number,
@@ -333,7 +405,8 @@ async function moveInTx(
 
   // Read again under the lock: a concurrent move or cancel of this booking has committed by now, so fromStart
   // and the step copy are the ones this move replaces.
-  const { fromStart, rows } = await readMovable(tx, ref.bookingId, now);
+  const visit = await readMovable(tx, ref.bookingId, now);
+  const { rows } = visit;
   const steps = stepsFromCopy(rows);
   const end = target.start + totalMinutes(steps) * MINUTE_MS;
   // Flowko U30: R6 — the booking's own busy steps are in Google as its own events; they are not external busy time
@@ -359,54 +432,17 @@ async function moveInTx(
     confirmOverride,
   });
 
-  const startTime = new Date(target.start);
-  const endTime = new Date(end);
-  // Guarded on ACCEPTED: a cancel that won the race leaves nothing to move.
-  const { count } = await tx.booking.updateMany({
-    where: { id: ref.bookingId, status: BookingStatus.ACCEPTED },
-    data: {
-      startTime,
-      endTime,
-      idempotencyKey: IdempotencyKeyService.generate({ startTime, endTime, userId: workerUserId }),
-      iCalSequence: { increment: 1 },
-    },
-  });
-  if (count !== 1) throw new FlowkoBusinessError("booking_not_active");
-
-  const byIndex = new Map(rows.map((row) => [String(row.index), row]));
-  await tx.flowkoBookingStep.deleteMany({ where: { bookingId: ref.bookingId } });
-  await tx.flowkoBookingStep.createMany({
-    data: placeSteps(target.start, steps).map((placed) => {
-      const row = placed.serviceRef === undefined ? undefined : byIndex.get(placed.serviceRef);
-      if (!row) throw new Error("Flowko U27: moved step without its row");
-      return {
-        bookingId: ref.bookingId,
-        index: row.index,
-        kind: placed.kind,
-        startTime: new Date(placed.start),
-        endTime: new Date(placed.end),
-        serviceId: row.serviceId,
-        serviceName: row.serviceName,
-      };
-    }),
-  });
-  // U22: claims of the old time go; the new time gets its own reminder (the 60-minute gap still applies).
-  await tx.flowkoAttendeeReminder.deleteMany({ where: { bookingId: ref.bookingId } });
-
   const overrides = problemKinds(problems);
-  await tx.flowkoBookingAction.create({
-    data: {
-      bookingId: ref.bookingId,
-      businessId: ref.businessId,
-      action: FlowkoBookingActionKind.RESCHEDULED,
+  await writeMove(tx, {
+    ref,
+    workerUserId,
+    start: target.start,
+    visit,
+    movedBy: {
       actorMemberId: target.actor.memberId,
       actorName: target.actor.name,
       userId: actorUserId,
-      details: {
-        fromStart: fromStart.toISOString(),
-        toStart: startTime.toISOString(),
-        ...(overrides.length > 0 && { overrides }),
-      },
+      details: overrides.length > 0 ? { overrides } : {},
     },
   });
 }

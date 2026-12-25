@@ -4,6 +4,7 @@
 import type { VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { daysWithTimes } from "../flowko-online/booking.fixture";
 import { localeT } from "../flowko-settings/settings.fixture";
 import VisitView from "./visit-view";
 
@@ -25,6 +26,7 @@ const VISIT: VisitPage = {
   minutes: 45,
   worker: "Maja",
   priceCents: 2500,
+  moveFrom: null,
 };
 
 const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
@@ -89,15 +91,38 @@ describe("„Vaš termin“ (U41)", () => {
     expect(button()).toBeEnabled();
   });
 
+  // Flowko U42: past the deadline a visit is moved by calling, which stands above the button that cancels.
   it.each([
-    [2, "Do termina je manj kot 2 uri. Še vedno ga lahko odpoveste."],
-    [12, "Do termina je manj kot 12 ur. Še vedno ga lahko odpoveste."],
-    [24, "Do termina je manj kot 24 ur. Še vedno ga lahko odpoveste."],
-    [48, "Do termina je manj kot 48 ur. Še vedno ga lahko odpoveste."],
-  ])("less than %i hours before the visit it says so, and the button is there all the same", (hours, text) => {
+    [2, "Do termina je manj kot 2 uri."],
+    [12, "Do termina je manj kot 12 ur."],
+    [24, "Do termina je manj kot 24 ur."],
+    [48, "Do termina je manj kot 48 ur."],
+  ])("less than %i hours before the visit: call to move it, then that it can be cancelled here", (hours, left) => {
     show({ state: { is: "late", hours } });
-    expect(screen.getByText(text)).toBeVisible();
+    const notice = screen.getByText(/manj kot/);
+    expect(plain(notice)).toBe(`${left} Za prestavitev pokličite 040 000 123. Termin lahko odpoveste tukaj.`);
+    expect(within(notice).getByRole("link", { name: "040 000 123" })).toHaveAttribute(
+      "href",
+      "tel:040000123"
+    );
+    expect(notice.compareDocumentPosition(button()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // One place says it, once.
+    expect(screen.queryByText(/Če želite termin prestaviti/)).toBeNull();
     expect(button()).toBeEnabled();
+  });
+
+  it("past the deadline of a salon without a phone number it says only that the visit can still be cancelled", () => {
+    show({ state: { is: "late", hours: 24 }, salon: { ...VISIT.salon, phone: null } });
+    expect(screen.getByText("Do termina je manj kot 24 ur. Še vedno ga lahko odpoveste.")).toBeVisible();
+    expect(screen.queryByText(/pokličite/)).toBeNull();
+    expect(button()).toBeEnabled();
+  });
+
+  it("a visit that can be moved: „Prestavi termin“ first, „Odpovej termin“ second, and nobody has to call (U42)", () => {
+    show({ moveFrom: "2027-01-15T12:00:00.000Z" });
+    expect(screen.getAllByRole("button").map(plain)).toEqual(["Prestavi termin", "Odpovej termin"]);
+    expect(screen.queryByText(/pokličite/)).toBeNull();
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
   it("one tap cancels, without a question: the result, and the way to a new visit", async () => {
@@ -110,7 +135,7 @@ describe("„Vaš termin“ (U41)", () => {
 
     const heading = screen.getByRole("heading", { level: 2, name: "Termin je odpovedan" });
     expect(heading).toHaveFocus();
-    expect(screen.getByText("petek, 15. januar, ob 13:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["petek, 15. januar, ob 13:00"]);
     expect(screen.getByText("Striženje, Barvanje & nega")).toBeVisible();
     expect(screen.getByRole("link", { name: "Rezerviraj nov termin" })).toHaveAttribute(
       "href",
@@ -166,6 +191,9 @@ describe("„Vaš termin“ (U41)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     rerender(<VisitView visit={{ ...VISIT, state: { is: "started" } }} uid={UID} />);
     expect(screen.getByText("Tega termina ni več mogoče odpovedati.")).toBeVisible();
+    rerender(<VisitView visit={{ ...VISIT, state: { is: "cancelled" } }} uid={UID} />);
+    // The button that was tapped is gone: the result is read out.
+    expect(screen.getByRole("heading", { level: 2, name: "Termin je odpovedan" })).toHaveFocus();
   });
 
   it("cancelled already: the result, the salon's number, and a new visit only while the page is on", () => {
@@ -180,14 +208,21 @@ describe("„Vaš termin“ (U41)", () => {
 
   it("started already: which visit, and that it cannot be cancelled any more", () => {
     show({ state: { is: "started" } });
-    expect(screen.getByText("petek, 15. januar, ob 13:00")).toBeVisible();
+    expect(daysWithTimes()).toEqual(["petek, 15. januar, ob 13:00"]);
     expect(screen.getByText("Tega termina ni več mogoče odpovedati.")).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("everything that can be tapped is at least 44 px high", () => {
-    for (const state of [{ is: "open" }, { is: "cancelled" }] as const) {
-      const { container, unmount } = show({ state });
+    const movable = { moveFrom: "2027-01-15T12:00:00.000Z" };
+    const states: Partial<VisitPage>[] = [
+      { state: { is: "open" } },
+      { state: { is: "open" }, ...movable },
+      { state: { is: "late", hours: 24 } },
+      { state: { is: "cancelled" } },
+    ];
+    for (const over of states) {
+      const { container, unmount } = show(over);
       const targets = Array.from(container.querySelectorAll("a, button"));
       expect(targets.length).toBeGreaterThan(0);
       for (const target of targets) expect(target.className).toMatch(/\bmin-h-(11|12)(\s|$)/);
@@ -199,10 +234,10 @@ describe("„Vaš termin“ (U41)", () => {
     mocks.lang = "en";
     show({ state: { is: "late", hours: 2 } });
     expect(screen.getByRole("heading", { level: 2, name: "Your appointment" })).toBeVisible();
-    expect(screen.getByText("Friday 15 January at 13:00")).toBeVisible();
-    expect(
-      screen.getByText("Your appointment is less than 2 hours away. You can still cancel it.")
-    ).toBeVisible();
+    expect(daysWithTimes()).toEqual(["Friday 15 January at 13:00"]);
+    expect(plain(screen.getByText(/less than/))).toBe(
+      "Your appointment is less than 2 hours away. To move it, call 040 000 123. You can cancel it here."
+    );
     expect(screen.getByRole("button", { name: "Cancel appointment" })).toBeVisible();
   });
 });

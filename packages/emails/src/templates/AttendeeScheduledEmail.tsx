@@ -15,6 +15,7 @@ export const AttendeeScheduledEmail = (
       t={props.attendee.language.translate}
       timeFormat={props.attendee?.timeFormat}
       flowkoNote={flowkoOnlineNote(props.calEvent, props.attendee.language.translate)}
+      flowkoPreviousTime={props.calEvent.flowkoPreviousTime} // Flowko U42
       {...props}
     />
   );

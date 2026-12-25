@@ -3,7 +3,7 @@
 
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RotateCwIcon } from "@coss/ui/icons";
-import { PLAIN_BUTTON } from "./theme";
+import { HEADING, PLAIN_BUTTON } from "./theme";
 
 export function LoadFailed({ onAgain }: { onAgain: () => void }) {
   const { t } = useLocale();
@@ -26,6 +26,18 @@ export function Loading({ rows, className }: { rows: number; className: string }
         // biome-ignore lint/suspicious/noArrayIndexKey: equal shapes that never change places
         <div key={row} className={`bg-emphasis rounded-[10px] motion-safe:animate-pulse ${className}`} />
       ))}
+    </div>
+  );
+}
+
+/** A step whose answer is still missing: the browser's history can lead to it before the times are there. */
+export function Waiting(props: { title: string; failed: boolean; onAgain: () => void }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 tabIndex={-1} className={HEADING}>
+        {props.title}
+      </h2>
+      {props.failed ? <LoadFailed onAgain={props.onAgain} /> : <Loading rows={3} className="h-11" />}
     </div>
   );
 }

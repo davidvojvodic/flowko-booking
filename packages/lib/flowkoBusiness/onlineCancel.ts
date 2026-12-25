@@ -4,16 +4,11 @@ import type { LocalDate } from "../flowkoSalon";
 import { memberNameProblem } from "./memberName";
 import type { OnlineSalon } from "./online";
 
+export { isLateCancel } from "./online"; // the booking page asks it too
+
 /** The hours before a visit an owner can choose as the deadline (FlowkoBusiness.selfCancelHours). */
 export const CANCEL_HOURS = [2, 12, 24, 48] as const;
 export type CancelHours = (typeof CANCEL_HOURS)[number];
-
-const HOUR_MS = 3_600_000;
-
-/** Is less than `hours` left until `start`? */
-export function isLateCancel(start: number, now: number, hours: number): boolean {
-  return start - now < hours * HOUR_MS;
-}
 
 export type VisitState =
   | { is: "open" | "started" | "cancelled" }
@@ -34,6 +29,8 @@ export type VisitPage = {
   worker: string;
   /** What the customer saw when booking; null = nothing, or the salon made the visit. */
   priceCents: number | null;
+  /** Flowko U42: the visit's exact start (ISO) if the customer can move it by the link now; null = only by calling. */
+  moveFrom: string | null;
 };
 
 /** All that the page for cancelling without the e-mail gets to know. */

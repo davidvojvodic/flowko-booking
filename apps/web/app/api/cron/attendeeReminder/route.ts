@@ -3,6 +3,7 @@ import { MailTransportError } from "@calcom/emails/templates/_base-email";
 import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
 import { CalendarEventBuilder } from "@calcom/features/CalendarEventBuilder";
 import { FeaturesRepository } from "@calcom/features/flags/features.repository";
+import { withMoveOffer } from "@calcom/features/flowkoBusiness/moveOffer";
 import logger from "@calcom/lib/logger";
 import prisma from "@calcom/prisma";
 import { BookingStatus } from "@calcom/prisma/enums";
@@ -94,11 +95,12 @@ async function remindOnce(
     const wanted = bookerEmail.toLowerCase();
     const booker = built.attendees.find((attendee) => attendee.email.toLowerCase() === wanted);
     if (!booker) throw new Error("Booker not among the built attendees");
-    const calEvent = {
+    // Flowko U42: whether the customer can still move the visit by the link is asked now, at the moment of sending
+    const calEvent = await withMoveOffer(prisma, {
       ...built,
       type: eventType.title, // fromBooking sets the slug; the subject wants the service's name
       attendees: [booker, ...built.attendees.filter((attendee) => attendee !== booker)],
-    };
+    });
     const result = await sendAttendeeReminderEmail(
       calEvent,
       booker,

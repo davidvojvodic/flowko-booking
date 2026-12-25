@@ -1,5 +1,5 @@
-// Flowko U41: the HTML of the mail to the salon for a visit booked on the page: the same lines as its plain text; no
-// logo, no link, no remote font.
+// Flowko U41: the HTML of the mail to the salon for a visit booked on the page and, since U42, for one a customer has moved:
+// the same lines as its plain text; no logo, no link, no remote font.
 import type { TFunction } from "i18next";
 import type { FlowkoOnlineNoticeLine } from "../../templates/flowko-online-notice-email";
 import { BaseEmailHtml, getEmailLang } from "../components";

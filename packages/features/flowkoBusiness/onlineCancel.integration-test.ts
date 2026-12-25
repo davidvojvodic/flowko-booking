@@ -164,6 +164,7 @@ const allowed = z
     minutes: z.number(),
     worker: z.string(),
     priceCents: z.number().nullable(),
+    moveFrom: z.string().nullable(),
   })
   .strict();
 async function opened(uid: string, now: Date, sessionUserId: number | null = null) {
@@ -184,6 +185,8 @@ describe("what the link shows (U41)", () => {
       minutes: 45,
       worker: "Ana",
       priceCents: null,
+      // This salon has opened no service on its page.
+      moveFrom: null,
     });
   });
 

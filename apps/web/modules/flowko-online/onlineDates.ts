@@ -7,8 +7,12 @@ const LOCALES: Record<string, string> = { sl: "sl", en: "en-GB" };
 const locale = (language: string | undefined): string => LOCALES[language ?? "sl"] ?? "sl";
 
 const DAY_MS = 86_400_000;
+const NBSP = String.fromCharCode(0xa0);
 const pad = (n: number): string => String(n).padStart(2, "0");
 const utc = (date: string): Date => new Date(`${date}T12:00:00Z`);
+
+/** No line breaks inside this text. */
+export const inOnePiece = (text: string): string => text.replaceAll(" ", NBSP);
 
 export const addDays = (date: string, days: number): string =>
   new Date(utc(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);

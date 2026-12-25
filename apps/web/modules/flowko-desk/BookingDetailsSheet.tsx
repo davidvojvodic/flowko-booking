@@ -6,8 +6,8 @@
 // free starts, time, „Potrdi prestavitev“ through moveMode.moveTo); a link under it starts the calendar tap mode.
 // Flowko U29e (E6, R12): a cancelled booking (day view) opens this sheet: a badge with the label („Odpovedala
 // stranka“ / „Odpovedano“), „Razlog: …“ when a reason is stored (every desk role sees it, David 13 Nov Q3), and a
-// customer cancel's history line „Odpovedala stranka · …“ (`byCustomer`, read for CANCELLED only); its flags are all
-// false, so of the actions only „Naslednji termin“ shows. Flowko U32b: a copied booking's first history line is „Prepisano iz zvezka: …“; a customer
+// customer cancel's history line „Odpovedala stranka · …“ (`byCustomer`, read for CANCELLED and, since U42, for
+// RESCHEDULED: „Prestavila stranka · …“); its flags are all false, so of the actions only „Naslednji termin“ shows. Flowko U32b: a copied booking's first history line is „Prepisano iz zvezka: …“; a customer
 // with a name only reads „Brez kontakta“. Flowko U32d: „Popravi podatke“ under the customer (CorrectCustomerPanel), only one
 // of the two panels open at a time; its history line names the corrected fields. Flowko U33: „Naslednji termin“ starts a new booking from this one, whatever
 // its state (also cancelled, ended or a no-show); a worker's own login gets it on her own bookings only. Flowko U36: „Potek termina“ (the steps in words) only when it has more than one line; a single one,
@@ -77,7 +77,11 @@ export function historyLines(actions: Action[], timeZone: string, t: T, online =
       lines.push(t(d.copied === true ? "flowko_desk_history_copied" : "flowko_desk_history_created", base));
     else if (a.kind === "RESCHEDULED" && typeof d.fromStart === "string" && typeof d.toStart === "string")
       lines.push(
-        t("flowko_desk_history_rescheduled", { ...base, ...fromTo(d.fromStart, d.toStart, timeZone) })
+        // Flowko U42: the customer, by the link; the text has no name.
+        t(a.byCustomer ? "flowko_desk_history_rescheduled_customer" : "flowko_desk_history_rescheduled", {
+          ...base,
+          ...fromTo(d.fromStart, d.toStart, timeZone),
+        })
       );
     else if (a.kind === "NO_SHOW")
       lines.push(

@@ -85,7 +85,7 @@ export const answers: {
   save: (input: OnlineSaveInput) => Answer | Promise<Answer>;
 } = { overview: () => ok(OVERVIEW), day: () => ok(DAY), save: () => ok(SAVED) };
 
-const givenUp = (signal: AbortSignal | undefined) =>
+export const givenUp = (signal: AbortSignal | undefined) =>
   new Promise<never>((_resolve, reject) => {
     signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
   });
@@ -116,6 +116,8 @@ export function openSalon(): void {
 
 export const plain = (element: Element | null | undefined) =>
   element?.textContent?.replaceAll("\u00a0", " ").replaceAll("\u202f", " ");
+/** Every day with its time on the screen, „petek, 15. januar, ob 13:00“. */
+export const daysWithTimes = () => screen.getAllByTestId("flowko-when").map(plain);
 export const show = (page: OnlinePage = PAGE) => render(<OnlinePageView page={page} slug="salon-lina" />);
 export const heading = () => screen.getByRole("heading", { level: 2 });
 export const button = (name: string | RegExp) => screen.getByRole("button", { name });

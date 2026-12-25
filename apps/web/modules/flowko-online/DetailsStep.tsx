@@ -1,16 +1,21 @@
 // Flowko U41: the last step: the whole choice once more, and what a customer should know before they book (free, not
-// binding, please cancel in time, the salon's own privacy notice). The notice opens in a new tab, so nothing typed
+// binding, please move or cancel in time, the salon's own privacy notice). The notice opens in a new tab, so nothing typed
 // here is lost.
 "use client";
 
-import { durationText, type OnlineVisitChoice, priceText } from "@calcom/lib/flowkoBusiness/online";
+import {
+  askInTime,
+  durationText,
+  type OnlineVisitChoice,
+  priceText,
+} from "@calcom/lib/flowkoBusiness/online";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
-import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
 import { CalendarIcon, UserIcon } from "@coss/ui/icons";
 import type { ReactNode } from "react";
 import { dateText, localTime } from "./onlineDates";
 import { PrivacyLink } from "./PrivacyLink";
 import { HEADING } from "./theme";
+import { When } from "./When";
 
 const LINE = "flex justify-between gap-4";
 const price = (cents: number | null) => (cents === null ? "" : priceText(cents));
@@ -48,9 +53,7 @@ export function DetailsSummary(props: {
         </div>
       ))}
       <Fact icon={<CalendarIcon aria-hidden className="size-[18px]" />} name={t("flowko_online_step_time")}>
-        <span className="text-emphasis font-semibold">
-          {t("flowko_online_when", { date: dateText(date, i18n?.language), time, ...RAW })}
-        </span>
+        <When date={dateText(date, i18n?.language)} time={time} className="text-emphasis font-semibold" />
       </Fact>
       <Fact icon={<UserIcon aria-hidden className="size-[18px]" />} name={t("flowko_online_step_worker")}>
         {props.worker ?? t("flowko_online_anyone_note")}
@@ -68,15 +71,18 @@ export function DetailsSummary(props: {
 
 export function BeforeBooking({
   cancelHours,
+  canMove,
   privacyHref,
 }: {
   cancelHours: number;
+  /** Flowko U42: the link in the confirmation will move this visit too. */
+  canMove: boolean;
   privacyHref: string | null;
 }) {
   const { t } = useLocale();
   return (
     <div className="text-subtle text-sm">
-      <p>{`${t("flowko_mail_online_free")} ${t("flowko_mail_online_cancel", { count: cancelHours })}`}</p>
+      <p>{`${t("flowko_mail_online_free")} ${askInTime(canMove, cancelHours, t)}`}</p>
       {privacyHref !== null && <PrivacyLink href={privacyHref} />}
     </div>
   );

@@ -2,23 +2,20 @@
 // always showed when there is no answer. /booking/<uid>, the link in a customer's mail, is „Vaš termin“, except for a
 // booking that is not on a business's calendar, an unknown link and a signed-in member of that business.
 // /<business>/odpoved is cancelling without the e-mail, as long as /<business> is a booking page. Server only.
-import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
 import { readCancelForm, readVisitPage } from "@calcom/features/flowkoBusiness/visitPage";
 import type { CancelFormPage, VisitPage } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { prisma } from "@calcom/prisma";
-import { buildLegacyRequest } from "@lib/buildLegacyCtx";
 import type { Metadata } from "next";
-import { cookies, headers } from "next/headers";
 import CancelFormView from "~/flowko-cancel/cancel-form-view";
 import VisitView from "~/flowko-cancel/visit-view";
 import { customerPageMetadata, inVisitorsLanguage } from "./onlinePage";
+import { readSessionUserId } from "./sessionUserId";
 
 type Param = string | string[] | undefined;
 
 export async function loadVisitPage(uid: Param): Promise<VisitPage | null> {
   if (typeof uid !== "string") return null;
-  const session = await getServerSession({ req: buildLegacyRequest(await headers(), await cookies()) });
-  return readVisitPage(prisma, { uid, sessionUserId: session?.user?.id ?? null }, new Date());
+  return readVisitPage(prisma, { uid, sessionUserId: await readSessionUserId() }, new Date());
 }
 
 export const visitPageMetadata = (visit: VisitPage): Promise<Metadata> =>

@@ -12,9 +12,9 @@ import {
 import { todayIn } from "@calcom/lib/flowkoBusiness/roster";
 import type { Prisma } from "@calcom/prisma/client";
 import { BookingStatus } from "@calcom/prisma/enums";
-import { getBusinessAccess } from "./access";
 import type { FlowkoDb } from "./db";
 import { onlinePageExists, privacyHrefOf, publicSalon } from "./onlinePage";
+import { isMember, visitToMove } from "./visitMove";
 
 const MINUTE_MS = 60_000;
 
@@ -61,10 +61,7 @@ export async function readVisitPage(
   const visit = await db.booking.findUnique({ where: { uid: input.uid }, select: visitSelect });
   const mirror = visit?.eventType?.flowkoWorkerMirror;
   if (!visit || !mirror) return null;
-  if (input.sessionUserId !== null) {
-    const access = await getBusinessAccess(db, input.sessionUserId);
-    if (access?.businessId === mirror.businessId) return null;
-  }
+  if (await isMember(db, input.sessionUserId, mirror.businessId)) return null;
 
   const { business } = mirror;
   const start = visit.startTime.getTime();
@@ -84,6 +81,8 @@ export async function readVisitPage(
     minutes: Math.round((visit.endTime.getTime() - start) / MINUTE_MS),
     worker: mirror.member.displayName,
     priceCents: visit.flowkoOnlineVisit?.totalPriceCents ?? null,
+    // The start this page shows, so a move always starts from what the customer sees.
+    moveFrom: (await visitToMove(db, input.uid, now)) && visit.startTime.toISOString(),
   };
 }
 

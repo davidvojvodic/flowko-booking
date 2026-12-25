@@ -14,6 +14,7 @@ import type {
 } from "@calcom/types/Calendar";
 
 import { WEBAPP_URL } from "./constants";
+import { moveLines } from "./flowkoBusiness/moveLines"; // Flowko U42
 import { dropDoubledFullStop } from "./flowkoBusiness/sentence"; // Flowko U27: no ".." after a name that ends with "."
 import isSmsCalEmail from "./isSmsCalEmail";
 import {
@@ -292,7 +293,8 @@ export const getPlatformManageLink = (
 };
 
 // Flowko U27: the business of a business booking (CalendarEvent.flowkoBusiness).
-type FlowkoBusinessRef = { name: string; phone: string | null };
+// Flowko U42: moveHours = the customer can move the visit by the link until so many hours before it
+type FlowkoBusinessRef = { name: string; phone: string | null; moveHours?: number };
 
 // Flowko U27: the line that replaces the reschedule link of a business booking (E2): its phone, else its name.
 export const getFlowkoBusinessContactLine = (business: FlowkoBusinessRef, t: TFunction) =>
@@ -312,10 +314,17 @@ const getFlowkoBusinessManage = (
   bookingCancelled = false,
   // Flowko U28: the worker's mails carry no cancel link (D3)
   withoutCancelLink = false
-): { cancel: { label: string; link: string } | null; contact: string } => {
+): { cancel: { label: string; link: string; linkText: string } | null; contact: string } => {
+  const link =
+    bookingCancelled || withoutCancelLink || calEvent.disableCancelling ? "" : getCancelLink(calEvent);
+  // Flowko U42: the same link moves the visit too
+  const moving = link ? moveLines(business, t) : null;
+  if (moving) return { cancel: { label: moving.here, link, linkText: moving.link }, contact: moving.call };
   const contact = getFlowkoBusinessContactLine(business, t);
-  const link = bookingCancelled || withoutCancelLink || calEvent.disableCancelling ? "" : getCancelLink(calEvent);
-  return { cancel: link ? { label: t("flowko_cancel_here"), link } : null, contact };
+  return {
+    cancel: link ? { label: t("flowko_cancel_here"), link, linkText: t("cancel_booking_link") } : null,
+    contact,
+  };
 };
 
 // Flowko U27: the HTML of getFlowkoBusinessManage (Office 365 event bodies), the cancel link clickable.
@@ -326,7 +335,7 @@ const getFlowkoBusinessManageHtml = (
 ) => {
   const { cancel, contact } = getFlowkoBusinessManage(calEvent, business, t);
   const cancelHtml = cancel
-    ? `<p><strong>${cancel.label}</strong> <a href="${cancel.link}">${t("cancel_booking_link")}</a></p>`
+    ? `<p><strong>${cancel.label}</strong> <a href="${cancel.link}">${cancel.linkText}</a></p>`
     : "";
   return `${cancelHtml}<p>${contact}</p>`;
 };
@@ -669,7 +678,9 @@ export const getRichDescription = (
     includeAppStatus ? getAppsStatus(t, calEvent.appsStatus) : "",
     // TODO: Only the original attendee can make changes to the event
     // Guests cannot
-    calEvent.seatsPerTimeSlot ? "" : getManageLink(calEvent, t, flowkoOptions.bookingCancelled, flowkoOptions.withoutCancelLink),
+    calEvent.seatsPerTimeSlot
+      ? ""
+      : getManageLink(calEvent, t, flowkoOptions.bookingCancelled, flowkoOptions.withoutCancelLink),
     calEvent.paymentInfo ? `${t("pay_now")}:\n${calEvent.paymentInfo.link}` : "",
   ]
     .filter(Boolean) // Remove empty strings

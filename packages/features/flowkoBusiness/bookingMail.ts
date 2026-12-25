@@ -8,15 +8,22 @@
 // Flowko U29e: E7, R13 — `sendBusinessCancelNotice`, the business's own notice on a customer cancel (one more
 // mail after Cal's cancelled mails; reached only through bookingWriter's sendMailAfterCommit("cancel_notice")).
 // Flowko U41: `sendOnlineVisitMails`, the mails of a visit a customer booked on the page.
+// Flowko U42: `sendCustomerMoveMails`, the mails when a customer has moved a visit by the link.
 import {
   sendCancelledEmailsAndSMS,
   sendFlowkoCancelNoticeEmail, // Flowko U29e: E7
+  sendFlowkoMoveNoticeEmail, // Flowko U42
   sendFlowkoOnlineNoticeEmail, // Flowko U41
   sendRescheduledEmailsAndSMS,
   sendScheduledEmailsAndSMS,
 } from "@calcom/emails/email-manager";
 import type { BookerTitleSource } from "@calcom/emails/lib/getBookerEventTitle";
+import type { MailSendOutcome } from "@calcom/emails/templates/_base-email"; // Flowko U42
 import type { FlowkoCancelNoticeMail } from "@calcom/emails/templates/flowko-cancel-notice-email"; // Flowko U29e
+import type {
+  FlowkoMoveNoticeMail,
+  FlowkoVisitTime,
+} from "@calcom/emails/templates/flowko-move-notice-email"; // Flowko U42
 import type { FlowkoOnlineNoticeMail } from "@calcom/emails/templates/flowko-online-notice-email"; // Flowko U41
 import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
 import { CalendarEventBuilder } from "@calcom/features/CalendarEventBuilder";
@@ -29,10 +36,12 @@ import { fullVisitDate, visitDate } from "@calcom/lib/flowkoBusiness/visitDate";
 import isSmsCalEmail from "@calcom/lib/isSmsCalEmail"; // Flowko U29e: E7
 import logger from "@calcom/lib/logger";
 import prisma from "@calcom/prisma";
+import type { Prisma } from "@calcom/prisma/client";
 import { BookingStatus, FlowkoBookingActionKind } from "@calcom/prisma/enums"; // Flowko U29e: E7
 import { EventTypeMetaDataSchema } from "@calcom/prisma/zod-utils";
 import type { CalendarEvent } from "@calcom/types/Calendar";
 import { z } from "zod";
+import { withMoveOffer } from "./moveOffer"; // Flowko U42
 import { salonMailAddress } from "./salonMail"; // Flowko U41
 
 const log = logger.getSubLogger({ prefix: ["flowko-business-booking-mail"] });
@@ -46,6 +55,8 @@ type BusinessEvent = {
   metadata: Parameters<typeof sendScheduledEmailsAndSMS>[4];
   titleSource: BookerTitleSource;
   lengthMinutes: number;
+  /** Flowko U42: its present start unless it was cancelled, read together with everything above. */
+  standsAt: number | null;
 };
 
 /** The stored booking as Cal's mail event; throws for a missing booking or one that is not on a mirror. */
@@ -58,11 +69,18 @@ async function businessEvent(bookingId: number): Promise<BusinessEvent> {
   // (disableStandardEmails), which mirrors never set.
   const parsed = EventTypeMetaDataSchema.safeParse(eventType.metadata);
   return {
-    evt: { ...built, type: eventType.title },
+    evt: await withMoveOffer(prisma, { ...built, type: eventType.title }), // Flowko U42
     metadata: parsed.success ? (parsed.data ?? undefined) : undefined,
     titleSource: { eventType: eventType.title, eventName: eventType.eventName },
     lengthMinutes: Math.round((row.endTime.getTime() - row.startTime.getTime()) / MINUTE_MS),
+    standsAt: row.status === BookingStatus.ACCEPTED ? row.startTime.getTime() : null,
   };
+}
+
+/** The event type's settings with the worker's own mail left out. */
+function withoutWorker(metadata: BusinessEvent["metadata"]): BusinessEvent["metadata"] {
+  const mails = metadata?.disableStandardEmails;
+  return { ...metadata, disableStandardEmails: { ...mails, all: { ...mails?.all, host: true } } };
 }
 
 async function sendLogged(kind: MailKind, bookingId: number, send: () => Promise<unknown>): Promise<void> {
@@ -85,6 +103,12 @@ export function sendBusinessBookingCreated(bookingId: number): Promise<void> {
   });
 }
 
+/** What the salon's notices say about a booking: the customer and the services. */
+const CUSTOMER_AND_SERVICES = {
+  attendees: { select: { name: true, email: true, phoneNumber: true }, orderBy: { id: "asc" }, take: 1 },
+  flowkoBookingSteps: { select: { serviceName: true }, orderBy: { index: "asc" } },
+} satisfies Prisma.BookingSelect;
+
 /** Flowko U41: what a visit booked on the page says in its mails; throws for one made by staff. */
 function readOnlineVisit(bookingId: number) {
   return prisma.flowkoOnlineVisit.findUniqueOrThrow({
@@ -97,12 +121,7 @@ function readOnlineVisit(bookingId: number) {
         select: {
           startTime: true,
           endTime: true,
-          attendees: {
-            select: { name: true, email: true, phoneNumber: true },
-            orderBy: { id: "asc" },
-            take: 1,
-          },
-          flowkoBookingSteps: { select: { serviceName: true }, orderBy: { index: "asc" } },
+          ...CUSTOMER_AND_SERVICES,
           eventType: {
             select: { flowkoWorkerMirror: { select: { member: { select: { displayName: true } } } } },
           },
@@ -113,10 +132,14 @@ function readOnlineVisit(bookingId: number) {
 }
 type OnlineVisit = Awaited<ReturnType<typeof readOnlineVisit>>;
 
+type Notice = "flowko_online_notice" | "flowko_move_notice";
 /** Flowko U41: logged like the cancel notice: the booking id and the outcome or the error's class, never an address. */
-const onlineNoticeNotSent = (bookingId: number, why: { outcome: string } | { error: string }) =>
-  log.warn("flowko_online_notice_not_sent", { bookingId, ...why });
+const noticeNotSent = (notice: Notice, bookingId: number, why: { outcome: string } | { error: string }) =>
+  log.warn(`${notice}_not_sent`, { bookingId, ...why });
 const classOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
+
+/** Where an answer to the salon's notice goes: the customer's real address, else nowhere. */
+const answerTo = ({ email }: { email: string }) => (isSmsCalEmail(email) ? null : email);
 
 /** The distinct service names of a booking, in the order they are done. */
 const serviceNames = (steps: { serviceName: string }[]) =>
@@ -131,7 +154,7 @@ async function onlineNotice(bookingId: number, visit: OnlineVisit): Promise<Flow
     const [customer] = booking.attendees;
     const worker = booking.eventType?.flowkoWorkerMirror?.member;
     if (!salon || !customer || !worker) {
-      onlineNoticeNotSent(bookingId, { outcome: "no_recipient" });
+      noticeNotSent("flowko_online_notice", bookingId, { outcome: "no_recipient" });
       return null;
     }
     const date = todayIn(business.timeZone, booking.startTime);
@@ -148,19 +171,23 @@ async function onlineNotice(bookingId: number, visit: OnlineVisit): Promise<Flow
       end: formatHm(booking.endTime.getTime(), business.timeZone),
     };
   } catch (error) {
-    onlineNoticeNotSent(bookingId, { error: classOf(error) });
+    noticeNotSent("flowko_online_notice", bookingId, { error: classOf(error) });
     return null;
   }
 }
 
 /** False when sending it failed. Whatever keeps it from going out is logged. */
-async function sendOnlineNotice(bookingId: number, notice: FlowkoOnlineNoticeMail): Promise<boolean> {
+async function sendNotice(
+  notice: Notice,
+  bookingId: number,
+  send: () => Promise<MailSendOutcome>
+): Promise<boolean> {
   try {
-    const outcome = await sendFlowkoOnlineNoticeEmail(notice, "sl");
-    if (outcome !== "sent") onlineNoticeNotSent(bookingId, { outcome });
+    const outcome = await send();
+    if (outcome !== "sent") noticeNotSent(notice, bookingId, { outcome });
     return true;
   } catch (error) {
-    onlineNoticeNotSent(bookingId, { error: classOf(error) });
+    noticeNotSent(notice, bookingId, { error: classOf(error) });
     return false;
   }
 }
@@ -176,7 +203,9 @@ export function sendOnlineVisitMails(bookingId: number): Promise<void> {
     const { evt, metadata, titleSource } = await businessEvent(bookingId);
     const notice = await onlineNotice(bookingId, visit);
     const confirmed = { ...evt, flowkoOnlineCancelHours: visit.business.selfCancelHours };
-    const sending = notice && sendOnlineNotice(bookingId, notice);
+    const sending =
+      notice &&
+      sendNotice("flowko_online_notice", bookingId, () => sendFlowkoOnlineNoticeEmail(notice, "sl"));
     const sameAddress = notice?.to.toLowerCase() === evt.organizer.email.toLowerCase();
     const workerHasIt = sameAddress && (await sending) === true;
     await Promise.all([
@@ -192,6 +221,95 @@ export function sendBusinessBookingMoved(bookingId: number): Promise<void> {
     const { evt, metadata, titleSource } = await businessEvent(bookingId);
     await sendRescheduledEmailsAndSMS(evt, metadata, titleSource);
   });
+}
+
+/** Flowko U42: one move of a visit, from its start before to its start after. */
+type Move = { from: Date; to: Date };
+
+/** Flowko U42: the salon's notice of a move, and the worker's address; null = it cannot go out (logged). */
+async function moveNotice(
+  bookingId: number,
+  { from, to }: Move
+): Promise<{ mail: FlowkoMoveNoticeMail; workerEmail: string | undefined } | null> {
+  try {
+    const booking = await prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: {
+        startTime: true,
+        endTime: true,
+        ...CUSTOMER_AND_SERVICES,
+        user: { select: { email: true } },
+        eventType: {
+          select: {
+            flowkoWorkerMirror: {
+              select: {
+                member: { select: { displayName: true } },
+                business: { select: { id: true, email: true, timeZone: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const [customer] = booking.attendees;
+    const mirror = booking.eventType?.flowkoWorkerMirror;
+    const salon = mirror && (await salonMailAddress(prisma, mirror.business));
+    if (!salon || !customer) {
+      noticeNotSent("flowko_move_notice", bookingId, { outcome: "no_recipient" });
+      return null;
+    }
+    // The times are those of this move, also when the visit stands elsewhere by now; its length stays the same.
+    const lengthMs = booking.endTime.getTime() - booking.startTime.getTime();
+    const { timeZone } = mirror.business;
+    const when = (start: Date): FlowkoVisitTime => ({
+      date: todayIn(timeZone, start),
+      start: formatHm(start.getTime(), timeZone),
+      end: formatHm(start.getTime() + lengthMs, timeZone),
+    });
+    const mail = {
+      to: salon.address,
+      replyTo: answerTo(customer),
+      customerName: customer.name,
+      customerPhone: customer.phoneNumber ? printPhone(customer.phoneNumber) : null,
+      serviceNames: serviceNames(booking.flowkoBookingSteps),
+      workerName: mirror.member.displayName,
+      from: when(from),
+      now: when(to),
+    };
+    return { mail, workerEmail: booking.user?.email };
+  } catch (error) {
+    noticeNotSent("flowko_move_notice", bookingId, { error: classOf(error) });
+    return null;
+  }
+}
+
+/**
+ * Flowko U42: the mails when a customer has moved a visit: the salon's notice with the times of this move, always, and the
+ * „moved“ mails, the customer's with the previous time. Those two tell where the visit stands: once it has been moved on
+ * or cancelled they stay away, because that change sends its own. One mail per address, as for an online visit.
+ */
+export async function sendCustomerMoveMails(bookingId: number, move: Move): Promise<void> {
+  const notice = await moveNotice(bookingId, move);
+  const sending =
+    notice !== null &&
+    sendNotice("flowko_move_notice", bookingId, () => sendFlowkoMoveNoticeEmail(notice.mail, "sl"));
+  const movedMails = sendLogged("moved", bookingId, async () => {
+    const sameAddress = notice !== null && notice.mail.to.toLowerCase() === notice.workerEmail?.toLowerCase();
+    const workerHasIt = sameAddress && (await sending);
+    // Read after that wait, so it is where the visit stands now.
+    const { evt, metadata, titleSource, lengthMinutes, standsAt } = await businessEvent(bookingId);
+    if (standsAt !== move.to.getTime()) return;
+    const flowkoPreviousTime = {
+      start: move.from.toISOString(),
+      end: new Date(move.from.getTime() + lengthMinutes * MINUTE_MS).toISOString(),
+    };
+    await sendRescheduledEmailsAndSMS(
+      { ...evt, flowkoPreviousTime },
+      workerHasIt ? withoutWorker(metadata) : metadata,
+      titleSource
+    );
+  });
+  await Promise.all([sending, movedMails]);
 }
 
 const customerCancelSchema = z.object({ by: z.literal("customer"), late: z.boolean().optional() });
@@ -249,11 +367,8 @@ export function sendBusinessCancelReceiptAgain(
   return sendLogged("cancelled", bookingId, async () => {
     const { evt, metadata, titleSource, lengthMinutes } = await businessEvent(bookingId);
     const receipt = await cancelReceipt(bookingId, (await customerCancel(bookingId)) ?? sent);
-    const mails = metadata?.disableStandardEmails;
-    await sendCancelledEmailsAndSMS({ ...evt, length: lengthMinutes, ...receipt }, titleSource, {
-      ...metadata,
-      disableStandardEmails: { ...mails, all: { ...mails?.all, host: true } },
-    });
+    const again = { ...evt, length: lengthMinutes, ...receipt };
+    await sendCancelledEmailsAndSMS(again, titleSource, withoutWorker(metadata));
   });
 }
 
@@ -278,8 +393,7 @@ async function cancelNoticeArgs(bookingId: number): Promise<CancelNoticeArgs | N
       endTime: true,
       cancellationReason: true,
       eventTypeId: true,
-      attendees: { select: { name: true, email: true, phoneNumber: true }, orderBy: { id: "asc" }, take: 1 },
-      flowkoBookingSteps: { select: { serviceName: true }, orderBy: { index: "asc" } },
+      ...CUSTOMER_AND_SERVICES,
     },
   });
   if (!booking || booking.eventTypeId === null) return "not_business_booking";
@@ -303,7 +417,7 @@ async function cancelNoticeArgs(bookingId: number): Promise<CancelNoticeArgs | N
   const date = todayIn(timeZone, booking.startTime);
   return {
     to: salon.address,
-    replyTo: attendee && !isSmsCalEmail(attendee.email) ? attendee.email : null,
+    replyTo: attendee ? answerTo(attendee) : null,
     customerName: attendee?.name ?? "",
     customerPhone: attendee?.phoneNumber || null,
     serviceNames: serviceNames(booking.flowkoBookingSteps),

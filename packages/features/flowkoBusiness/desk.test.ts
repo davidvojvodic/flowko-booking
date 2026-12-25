@@ -958,6 +958,33 @@ describe("getDeskDay: cancelled bookings (Flowko U29e, E6)", () => {
     expect(row.actions[1].details).toBeNull();
   });
 
+  // Flowko U42: a customer moves a visit too, and that move always says so itself.
+  it("a move is the customer's only when it says so, not when its member was deleted since", async () => {
+    const moved = {
+      bookingId: f.bookings.ana,
+      businessId: f.a,
+      action: "RESCHEDULED" as const,
+      actorMemberId: null,
+    };
+    const times = { fromStart: iso("08:00"), toStart: iso("09:00") };
+    await prismock.flowkoBookingAction.create({
+      data: { ...moved, actorName: "Vida", details: times, createdAt: new Date(Date.now() + 60_000) },
+    });
+    await prismock.flowkoBookingAction.create({
+      data: {
+        ...moved,
+        actorName: "Marija Novak",
+        details: { ...times, by: "customer" },
+        createdAt: new Date(Date.now() + 120_000),
+      },
+    });
+    const { actions } = rowOf(await day(f.users.olga), f.bookings.ana);
+    expect(actions.slice(-2).map((a) => [a.kind, a.byCustomer, a.details])).toEqual([
+      ["RESCHEDULED", false, times],
+      ["RESCHEDULED", true, times],
+    ]);
+  });
+
   it("a public CREATED action (no member) is byCustomer; member actions are not", async () => {
     await prismock.flowkoBookingAction.create({
       data: {

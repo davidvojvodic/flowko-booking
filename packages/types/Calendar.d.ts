@@ -229,12 +229,16 @@ export interface CalendarEvent {
   flowkoPreviousTimeReleased?: boolean;
   // Flowko U27: set for business bookings (M6): the business the booking's mirror event type belongs to
   // Flowko U29a: + email, the Reply-To of the customer's mails (S6); optional so older fixtures type-check
-  flowkoBusiness?: { name: string; phone: string | null; email?: string | null } | null;
+  // Flowko U42: + moveHours, only in a mail about a visit the customer can move by the link when it is sent: the hours of
+  // the owner's deadline
+  flowkoBusiness?: { name: string; phone: string | null; email?: string | null; moveHours?: number } | null;
   // Flowko U41: only for a customer's own cancellation: what the receipt in her mail names (`cancelledAt` is ISO)
   flowkoCancelReceipt?: { serviceNames: string[]; cancelledAt: string; timeZone: string };
   // Flowko U41: only in the confirmation of a visit the customer booked on the page: how many hours before the start
   // the salon asks to be told
   flowkoOnlineCancelHours?: number;
+  // Flowko U42: only in the customer's mail about her own move: the time the visit had before it (ISO)
+  flowkoPreviousTime?: { start: string; end: string };
   organizationId?: number | null;
   hasOrganizerChanged?: boolean;
   assignmentReason?: {

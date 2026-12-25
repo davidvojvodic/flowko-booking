@@ -38,6 +38,12 @@ export function fullVisitDate(date: LocalDate, language: VisitLanguage): string 
   return `${visitDate(date, language)} ${parts(date).year}`;
 }
 
+/** „22. 1.“, where only little room is left, as in a subject. */
+export function shortVisitDate(date: LocalDate): string {
+  const { day, month } = parts(date);
+  return `${day}. ${month + 1}.`;
+}
+
 /** „14. januarja 2027“, as it stands after „Oddano“. */
 export function dateOfReceipt(date: LocalDate, language: VisitLanguage): string {
   const { day, month, year } = parts(date);

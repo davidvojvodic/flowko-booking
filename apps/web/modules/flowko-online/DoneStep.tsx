@@ -2,6 +2,7 @@
 // the one that was typed in, so a mistake in it can be seen; the server does not repeat it.
 "use client";
 
+import { askInTime } from "@calcom/lib/flowkoBusiness/online";
 import type { OnlineSaved } from "@calcom/lib/flowkoBusiness/onlineRequests";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { RAW } from "@calcom/web/lib/flowko/i18nRaw";
@@ -9,6 +10,7 @@ import { CalendarIcon, CheckIcon, CircleCheckIcon, MapPinIcon, UserIcon } from "
 import { Fact } from "./DetailsStep";
 import { dateText, localTime } from "./onlineDates";
 import { HEADING, PLAIN_BUTTON } from "./theme";
+import { When } from "./When";
 
 const ICON = "size-[18px]";
 
@@ -19,11 +21,14 @@ export function DoneStep(props: {
   email: string;
   address: string | null;
   cancelHours: number;
+  /** Flowko U42: the link in the confirmation moves this visit too. */
+  canMove: boolean;
   onAnother: () => void;
 }) {
   const { t, i18n } = useLocale();
-  const { visit } = props;
+  const { visit, canMove } = props;
   const { date, time } = localTime(visit.start, visit.timeZone);
+  const link = t(canMove ? "flowko_online_move_booked_link" : "flowko_online_booked_link");
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -39,9 +44,7 @@ export function DoneStep(props: {
         data-testid="flowko-online-booked"
         className="border-subtle flex flex-col gap-3 rounded-xl border p-4">
         <Fact icon={<CalendarIcon aria-hidden className={ICON} />} name={t("flowko_online_step_time")}>
-          <span className="text-emphasis font-semibold">
-            {t("flowko_online_when", { date: dateText(date, i18n?.language), time, ...RAW })}
-          </span>
+          <When date={dateText(date, i18n?.language)} time={time} className="text-emphasis font-semibold" />
         </Fact>
         <Fact icon={<CheckIcon aria-hidden className={ICON} />} name={t("flowko_online_step_services")}>
           {visit.services.join(", ")} <span className="text-subtle block tabular-nums">{props.meta}</span>
@@ -55,7 +58,7 @@ export function DoneStep(props: {
           </Fact>
         )}
       </dl>
-      <p>{`${t("flowko_mail_online_cancel", { count: props.cancelHours })} ${t("flowko_online_booked_link")}`}</p>
+      <p>{`${askInTime(canMove, props.cancelHours, t)} ${link}`}</p>
       <button type="button" onClick={props.onAnother} className={`${PLAIN_BUTTON} self-start`}>
         {t("flowko_online_another")}
       </button>

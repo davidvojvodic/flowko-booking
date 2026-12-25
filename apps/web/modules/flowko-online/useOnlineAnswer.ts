@@ -1,5 +1,5 @@
-// Flowko U41: the two questions of the booking page while a person and a time are chosen. A question is asked when it
-// changes and again on request; the answer to an older one is never shown. Whatever goes wrong on the way (no
+// Flowko U41: the two questions of the booking page while a person and a time are chosen; „Vaš termin“ asks its own the
+// same way. A question is asked when it changes and again on request; the answer to an older one is never shown. Whatever goes wrong on the way (no
 // connection, too many requests, no answer in time) is "failed", like the server's own word for times that did not
 // load, and never an empty list.
 "use client";
@@ -11,7 +11,7 @@ import type {
   OnlineOverviewInput,
 } from "@calcom/lib/flowkoBusiness/onlineRequests";
 import { useEffect, useState } from "react";
-import { postOnline } from "./postOnline";
+import { type OnlinePath, postOnline } from "./postOnline";
 
 const FAILED = { code: "failed" } as const;
 const PATIENCE_MS = 15_000;
@@ -19,10 +19,8 @@ const PATIENCE_MS = 15_000;
 /** `answer` null = not asked, or on its way. */
 export type Asked<Answer> = { answer: Answer | typeof FAILED | null; again: () => void };
 
-function useOnlineAnswer<Answer>(
-  path: "rezervacija/pregled" | "rezervacija/dan",
-  input: object | null
-): Asked<Answer> {
+/** `input` null = nothing to ask now. */
+export function useOnlineAnswer<Answer>(path: OnlinePath, input: object | null): Asked<Answer> {
   const question = input === null ? null : JSON.stringify(input);
   const [attempt, setAttempt] = useState(0);
   const [known, setKnown] = useState<{ asked: string; answer: Answer | typeof FAILED } | null>(null);
