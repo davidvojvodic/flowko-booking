@@ -4,10 +4,12 @@ import { BookingStatus } from "@calcom/prisma/enums";
 import { getEventTypePageLocale } from "@lib/booking/getBookerPageLocale";
 import { buildLegacyCtx } from "@lib/buildLegacyCtx";
 import { loadVisitPage, renderVisitPage, visitPageMetadata } from "@lib/flowko/cancelPages"; // Flowko U41
+import { customerViewport } from "@lib/flowko/onlinePage"; // Flowko U41
 import type { PageProps as _PageProps } from "app/_types";
 import { _generateMetadata } from "app/_utils";
 import { CustomI18nProvider } from "app/CustomI18nProvider";
 import { withAppDirSsr } from "app/WithAppDirSsr";
+import type { Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import OldPage from "~/bookings/views/bookings-single-view";
 import {
@@ -16,6 +18,10 @@ import {
 } from "~/bookings/views/bookings-single-view.getServerSideProps";
 
 const getData = withAppDirSsr<ClientPageProps>(getServerSideProps);
+
+// Flowko U41
+export const generateViewport = async ({ params }: _PageProps): Promise<Viewport> =>
+  customerViewport(await loadVisitPage((await params).uid));
 
 export const generateMetadata = async ({ params, searchParams }: _PageProps) => {
   const visit = await loadVisitPage((await params).uid); // Flowko U41

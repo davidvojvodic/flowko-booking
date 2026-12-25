@@ -87,6 +87,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("/booking/<uid> (U41)", () => {
+  it("can be enlarged with two fingers; the page before stays as it was", async () => {
+    const { generateViewport } = await load();
+    expect(await generateViewport(props("visit"))).toEqual({ maximumScale: 5, userScalable: true });
+    expect(await generateViewport(props("other"))).toEqual({});
+  });
+
   it("a visit on a business's calendar: „Vaš termin“, and nothing is loaded of the page before", async () => {
     await open("visit");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Salon Lina & Maja");
@@ -148,6 +154,10 @@ describe("/<business>/odpoved (U41)", () => {
     mocks.language = "en-US,en;q=0.9";
     await open("salon-lina", "odpoved");
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Cancel an appointment");
+    expect(await (await load()).generateViewport(props("salon-lina", "odpoved"))).toEqual({
+      maximumScale: 5,
+      userScalable: true,
+    });
     expect(await (await load()).generateMetadata(props("salon-lina", "odpoved"))).toMatchObject({
       title: expect.stringMatching(/^Cancel an appointment: Salon Lina & Maja \| /),
       robots: { index: false, follow: false },

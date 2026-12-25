@@ -10,7 +10,7 @@ import { prisma } from "@calcom/prisma";
 import { parse } from "accept-language-parser";
 import { CustomI18nProvider } from "app/CustomI18nProvider";
 import type { TFunction } from "i18next";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import OnlinePageView from "~/flowko-online/online-page-view";
 import PrivacyNoticeView from "~/flowko-online/privacy-notice-view";
@@ -60,6 +60,10 @@ export async function customerPageMetadata(title: (t: TFunction) => string): Pro
   const t = await getTranslation(await onlineLocale(), "common");
   return { title: `${title(t)} | ${APP_NAME}`, robots: { index: false, follow: false } };
 }
+
+/** Customers may enlarge their pages with two fingers; the layout forbids it for every page of the app. */
+export const customerViewport = (customerPage: object | null): Viewport =>
+  customerPage ? { maximumScale: 5, userScalable: true } : {};
 
 export const onlinePageMetadata = ({ page }: { page: OnlinePage }): Promise<Metadata> =>
   customerPageMetadata((t) =>

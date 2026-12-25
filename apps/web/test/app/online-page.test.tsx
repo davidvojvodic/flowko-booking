@@ -84,7 +84,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** The app's layout forbids zooming; a customer's page takes that back, every other page changes nothing. */
+const ZOOM = { maximumScale: 5, userScalable: true };
+
 describe("/<business> (U41)", () => {
+  it("can be enlarged with two fingers, and nothing changes for the page of a user", async () => {
+    const { generateViewport } = await import("app/(booking-page-wrapper)/[user]/page");
+    expect(await generateViewport(props("salon-lina"))).toEqual(ZOOM);
+    expect(await generateViewport(props("olga"))).toEqual({});
+  });
+
   it("shows the booking page, however the name is written, and asks for nothing of the page it replaces", async () => {
     await open("Salon-Lina");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Salon Lina & Maja");
@@ -205,7 +214,8 @@ describe("/<business>/zasebnost (U41)", () => {
     await openType("Salon-Lina", "zasebnost");
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Privacy notice");
     expect(screen.getByText("Kdo smo")).toBeInTheDocument();
-    const { generateMetadata } = await typePage();
+    const { generateMetadata, generateViewport } = await typePage();
+    expect(await generateViewport(typeProps("salon-lina", "zasebnost"))).toEqual(ZOOM);
     expect(await generateMetadata(typeProps("salon-lina", "zasebnost"))).toMatchObject({
       title: expect.stringMatching(/^Privacy notice: Salon Lina & Maja \| /),
       robots: { index: false, follow: false },
@@ -224,7 +234,8 @@ describe("/<business>/zasebnost (U41)", () => {
       await openType(user, type);
       expect(screen.getByText("Cal event type")).toBeInTheDocument();
       cleanup();
-      const { generateMetadata } = await typePage();
+      const { generateMetadata, generateViewport } = await typePage();
+      expect(await generateViewport(typeProps(user, type))).toEqual({});
       expect(await generateMetadata(typeProps(user, type))).toMatchObject({ title: "Cal page" });
     }
     expect(mocks.readNotice.mock.calls.flat()).not.toContain("salon-lina");
