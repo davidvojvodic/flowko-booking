@@ -71,8 +71,7 @@ const STRINGS = {
     noReason: "Razlog ni naveden.",
     openDay: "Odpri dan na koledarju",
     reply: "Na to sporočilo lahko odgovorite; odgovor prejme stranka.",
-    footer:
-      "To obvestilo vam pošilja Flowko, ker je stranka termin odpovedala prek povezave v e-poštnem sporočilu.",
+    footer: "To obvestilo vam pošilja Flowko, ker je stranka termin odpovedala prek spleta.",
     fallback:
       "Obvestilo prejemate na naslov, s katerim se prijavljate, ker v nastavitvah podjetja ni vpisana e-pošta podjetja.",
   },
@@ -88,8 +87,7 @@ const STRINGS = {
     noReason: "No reason given.",
     openDay: "Open the day in the calendar",
     reply: "You can reply to this message; the reply goes to the customer.",
-    footer:
-      "Flowko sends this notice because the customer cancelled the booking through the link in their e-mail.",
+    footer: "Flowko sends this notice because the customer cancelled the booking online.",
     fallback:
       "You get this notice at the address you sign in with, because no business e-mail is set in the business settings.",
   },
@@ -257,6 +255,53 @@ describe.each(["sl", "en"] as const)("U29e cancel notice in %s", (locale) => {
   });
 });
 
+// Flowko U41: a cancellation after the owner's deadline.
+describe("a late cancellation (U41)", () => {
+  const LATE = {
+    ...ARGS,
+    reason: null,
+    late: { visit: "petek, 15. januar", cancelledAt: "petek, 15. januar 2027, 08:12" },
+  };
+
+  it("says so in the subject and at the top, with the time of the cancellation and that the time is free", async () => {
+    await sendFlowkoCancelNoticeEmail(LATE, "sl");
+
+    const mail = lastMail();
+    expect(mail.subject).toBe("Pozna odpoved: Žensko striženje, Moško striženje, petek, 15. januar, 10:00");
+    for (const body of [mail.text, plain(mail.html)]) {
+      expect(body).toContain("Pozna odpoved");
+      expect(body).toContain("Stranka: Ana & Maja");
+      expect(body).toContain("Termin: pon., 23. 11. 2026, 10:00–11:15");
+      expect(body).toContain("Čas odpovedi: petek, 15. januar 2027, 08:12");
+      expect(body).toContain("Termin je v koledarju že prost.");
+      expect(body).toContain("ker je stranka termin odpovedala prek spleta.");
+      expect(body).not.toContain("Stranka je odpovedala termin");
+      expect(body).not.toContain("Razlog");
+    }
+    expect(mail.text.startsWith("Pozna odpoved\n")).toBe(true);
+  });
+
+  it("in English", async () => {
+    await sendFlowkoCancelNoticeEmail(
+      { ...LATE, late: { visit: "Friday, January 15", cancelledAt: "Friday, January 15, 2027, 08:12" } },
+      "en"
+    );
+    const mail = lastMail();
+    expect(mail.subject).toBe(
+      "Late cancellation: Žensko striženje, Moško striženje, Friday, January 15, 10:00"
+    );
+    expect(mail.text).toContain("Cancelled at: Friday, January 15, 2027, 08:12");
+  });
+
+  it("in time: none of it", async () => {
+    await sendFlowkoCancelNoticeEmail(ARGS, "sl");
+    const mail = lastMail();
+    for (const body of [mail.subject, mail.text, plain(mail.html)]) {
+      expect(body).not.toMatch(/Pozna|Čas odpovedi|že prost/);
+    }
+  });
+});
+
 describe("U29e cancel notice strings", () => {
   const KEYS = [
     "flowko_cancel_notice_subject",
@@ -275,7 +320,7 @@ describe("U29e cancel notice strings", () => {
     "flowko_cancel_notice_footer_fallback",
   ] as const;
 
-  it("are in both languages, as written (Slovene per the plan's Keys)", () => {
+  it("are in both languages, as written; the end says „prek spleta“, true for the link and for the form (U41)", () => {
     expect(sl.flowko_cancel_notice_subject).toBe(
       "Stranka je odpovedala termin: {{customer}}, {{date}} ob {{time}}"
     );
@@ -293,7 +338,7 @@ describe("U29e cancel notice strings", () => {
       "Na to sporočilo lahko odgovorite; odgovor prejme stranka."
     );
     expect(sl.flowko_cancel_notice_footer).toBe(
-      "To obvestilo vam pošilja Flowko, ker je stranka termin odpovedala prek povezave v e-poštnem sporočilu."
+      "To obvestilo vam pošilja Flowko, ker je stranka termin odpovedala prek spleta."
     );
     expect(sl.flowko_cancel_notice_footer_fallback).toBe(
       "Obvestilo prejemate na naslov, s katerim se prijavljate, ker v nastavitvah podjetja ni vpisana e-pošta podjetja."

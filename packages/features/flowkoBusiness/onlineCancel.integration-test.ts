@@ -5,12 +5,23 @@
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";
 import prisma from "@calcom/prisma";
 import { FlowkoBusinessRole } from "@calcom/prisma/enums";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cancelBusinessBooking, cancelBusinessBookingAsCustomer, moveBusinessBooking } from "./bookingChange";
+import { sendBusinessBookingCancelled, sendBusinessCancelNotice } from "./bookingMail";
 import { createBusinessBooking } from "./bookingWriter";
 import { addLoginMember, createBusiness } from "./business";
 import { type DeskCancelled, getDeskDay } from "./desk";
 import { saveService } from "./services";
+
+const transport = vi.hoisted(() => ({ sent: [] as Array<Record<string, unknown>> }));
+vi.mock("nodemailer", () => ({
+  createTransport: () => ({
+    sendMail: (payload: Record<string, unknown>, callback: (error: Error | null, info: unknown) => void) => {
+      transport.sent.push(payload);
+      callback(null, {});
+    },
+  }),
+}));
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const TZ = "Europe/Ljubljana";
@@ -30,8 +41,23 @@ async function realUser(name: string): Promise<{ id: number; email: string }> {
   });
 }
 
+type SentMail = { to: string; subject: string; text: string; html: string };
+/** The mails that left since the last call, by address. */
+function mails(): SentMail[] {
+  return transport.sent
+    .splice(0)
+    .map((mail) => ({
+      to: (mail.to as Array<{ address: string }>)[0].address,
+      subject: String(mail.subject),
+      text: String(mail.text),
+      html: String(mail.html),
+    }))
+    .sort((a, b) => a.to.localeCompare(b.to));
+}
+
 let olga: number;
 let ana: number;
+let anaEmail: string;
 let businessId: number;
 let anaMemberId: number;
 let cut: number;
@@ -70,7 +96,7 @@ const byLink = (uid: string, now: Date, sessionUserId: number | null = null) =>
 
 beforeEach(async () => {
   olga = (await realUser("Olga")).id;
-  ana = (await realUser("Ana")).id;
+  ({ id: ana, email: anaEmail } = await realUser("Ana"));
   ({ businessId } = await createBusiness(prisma, {
     ownerUserId: olga,
     name: "Salon Lina",
@@ -155,5 +181,95 @@ describe("late or in time (U41)", () => {
     expect(
       await prisma.flowkoBookingAction.count({ where: { bookingId: twice.bookingId, action: "CANCELLED" } })
     ).toBe(1);
+  });
+});
+
+describe("who gets which mail (U41)", () => {
+  const withMails = { syncGoogle: async () => undefined };
+  const SALON = "salon@example.com";
+  const CUSTOMER = "katja@example.com";
+
+  beforeEach(async () => {
+    vi.stubEnv("INTEGRATION_TEST_MODE", "false");
+    await prisma.flowkoBusiness.update({
+      where: { id: businessId },
+      data: { email: SALON },
+      select: { id: true },
+    });
+    transport.sent.length = 0;
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const cancelledAt = (bookingId: number, createdAt: Date) =>
+    prisma.flowkoBookingAction.updateMany({ where: { bookingId, action: "CANCELLED" }, data: { createdAt } });
+
+  it("cancelled by the customer: the receipt to her, a notice to the salon, today's mail to the worker", async () => {
+    const { bookingId, uid } = await visit("13:00");
+    await cancelBusinessBookingAsCustomer(prisma, { uid, sessionUserId: null }, at(DAY, "08:12"), withMails);
+    const [worker, customer, salon] = mails();
+    expect([worker.to, customer.to, salon.to]).toEqual([anaEmail, CUSTOMER, SALON]);
+    for (const body of [customer.text, customer.html]) {
+      expect(body).toContain("Prejeli smo odpoved termina oziroma odstop od pogodbe: Striženje, ");
+    }
+    expect(worker.text + worker.html).not.toContain("Prejeli smo");
+    expect(salon.subject).toBe("Pozna odpoved: Striženje, petek, 15. januar, 13:00");
+
+    // The same mails again, with the time of the cancellation set: both say when, and a repeat is the same receipt.
+    await cancelledAt(bookingId, at("2027-01-14", "20:14"));
+    await sendBusinessBookingCancelled(bookingId);
+    expect(mails()[1].text).toContain(
+      "Prejeli smo odpoved termina oziroma odstop od pogodbe: Striženje, petek, 15. januar 2027, ob 13:00. Oddano 14. januarja 2027 ob 20:14."
+    );
+    await sendBusinessCancelNotice(bookingId);
+    expect(mails()[0].text).toContain("Čas odpovedi: četrtek, 14. januar 2027, 20:14");
+  });
+
+  it("in time, the salon's notice is today's", async () => {
+    const { uid } = await visit("13:00");
+    await cancelBusinessBookingAsCustomer(
+      prisma,
+      { uid, sessionUserId: null },
+      at("2027-01-10", "08:00"),
+      withMails
+    );
+    expect(mails()[2].subject).toBe("Stranka je odpovedala termin: Katja Zupan, pet., 15. 1. 2027 ob 13:00");
+  });
+
+  it("cancelled or handed over by staff: no receipt, nothing to the salon, not one word more than before", async () => {
+    const [cancelled, handedOver] = [await visit("13:00"), await visit("14:00")];
+    const now = at(DAY, "12:00");
+    const owner = await prisma.flowkoBusinessMember.findUniqueOrThrow({
+      where: { userId: olga },
+      select: { id: true },
+    });
+    await cancelBusinessBooking(prisma, olga, { bookingId: cancelled.bookingId }, now, withMails);
+    const byStaff = mails();
+    expect(byStaff.map((mail) => mail.to)).toEqual([anaEmail, CUSTOMER]);
+    await cancelBusinessBooking(
+      prisma,
+      olga,
+      { bookingId: handedOver.bookingId, handoverToMemberId: owner.id },
+      now,
+      withMails
+    );
+    const byHandover = mails();
+    expect(byHandover.map((mail) => mail.to)).toEqual([anaEmail, CUSTOMER]);
+    for (const mail of [...byStaff, ...byHandover])
+      expect(mail.text + mail.html).not.toContain("Prejeli smo");
+
+    // The customer's own cancellation of the same visit differs from it by the sentence alone.
+    await prisma.flowkoBookingAction.updateMany({
+      where: { bookingId: cancelled.bookingId, action: "CANCELLED" },
+      data: { details: { by: "customer" }, createdAt: at("2027-01-14", "20:14") },
+    });
+    await sendBusinessBookingCancelled(cancelled.bookingId);
+    const own = mails();
+    const sentence =
+      "Prejeli smo odpoved termina oziroma odstop od pogodbe: Striženje, petek, 15. januar 2027, ob 13:00. Oddano 14. januarja 2027 ob 20:14.";
+    expect(own[1].text.replace(sentence, "").trim()).toBe(byStaff[1].text.trim());
+    expect(own[1].html.split(sentence)).toHaveLength(2);
+    expect(own[0]).toEqual(byStaff[0]);
   });
 });

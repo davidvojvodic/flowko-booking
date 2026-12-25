@@ -230,6 +230,8 @@ export interface CalendarEvent {
   // Flowko U27: set for business bookings (M6): the business the booking's mirror event type belongs to
   // Flowko U29a: + email, the Reply-To of the customer's mails (S6); optional so older fixtures type-check
   flowkoBusiness?: { name: string; phone: string | null; email?: string | null } | null;
+  // Flowko U41: only for a customer's own cancellation: what the receipt in her mail names (`cancelledAt` is ISO)
+  flowkoCancelReceipt?: { serviceNames: string[]; cancelledAt: string; timeZone: string };
   organizationId?: number | null;
   hasOrganizerChanged?: boolean;
   assignmentReason?: {

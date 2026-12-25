@@ -7,6 +7,11 @@ import sl from "./sl/common.json";
 // „rezervacija“ the act of booking; no typing hints; a name stands in its basic form because the app cannot decline it.
 const SL: Record<string, string> = {
   flowko_online_late: "Pozna odpoved",
+  flowko_online_late_subject: "Pozna odpoved: {{services}}, {{date}}, {{time}}",
+  flowko_online_late_at: "Čas odpovedi",
+  flowko_online_late_free: "Termin je v koledarju že prost.",
+  flowko_online_receipt:
+    "Prejeli smo odpoved termina oziroma odstop od pogodbe: {{services}}, {{date}}, ob {{time}}. Oddano {{sentDate}} ob {{sentTime}}.",
   flowko_online_step_services: "Storitve",
   flowko_online_step_worker: "Izvajalec",
   flowko_online_step_time: "Čas",
