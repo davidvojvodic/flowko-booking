@@ -38,7 +38,7 @@ import type { FlowkoDb } from "./db";
 import { FlowkoBusinessError } from "./errors";
 import { memberTx } from "./memberTx";
 import { ensureWorkerMirror } from "./mirror";
-import type { AskGoogle } from "./onlineGoogle";
+import { type AskGoogle, keptGoogleBusyFor } from "./onlineGoogle";
 import { type OnlineOffer, readOnlineOffer } from "./onlineOffer";
 import { onlineStartsOf } from "./onlineTimes";
 import { loadBusinessDay } from "./roster";
@@ -49,9 +49,9 @@ const log = logger.getSubLogger({ prefix: ["flowko-online-booking"] });
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 /** Upcoming online visits of one customer in one business. */
-export const ONLINE_VISITS_PER_CUSTOMER = 3;
+const ONLINE_VISITS_PER_CUSTOMER = 3;
 /** Online visits of one business within 24 hours. */
-export const ONLINE_VISITS_PER_DAY = 60;
+const ONLINE_VISITS_PER_DAY = 60;
 const TRIES_PER_HOUR = 5;
 
 export type OnlineSaveDeps = { googleBusy?: AskGoogle };
@@ -278,7 +278,8 @@ async function saveInTurn(
     },
   });
   const answer = await savedBefore(tx, input, customer);
-  if (!answer) throw new Error("Flowko U41: the visit just written is not there");
+  if (!answer)
+    throw new Error(`Flowko U41: the visit just written is not there (booking ${written.bookingId})`);
   return { answer, bookingId: written.bookingId };
 }
 
@@ -315,7 +316,12 @@ export async function saveOnlineVisit(
     )
   );
   try {
-    return await memberTx(db, (tx) => saveInTurn(tx, offer.businessId, input, customer, google, now));
+    const result = await memberTx(db, (tx) => saveInTurn(tx, offer.businessId, input, customer, google, now));
+    // The page reads the day again: a calendar that has just taken this time must not offer it from what is kept.
+    if (result.answer.code === "taken") {
+      for (const { userId } of offer.workers) keptGoogleBusyFor.forget(userId);
+    }
+    return result;
   } catch (error) {
     // Outside the transaction: on Postgres the failed statement has aborted it.
     if (isIdempotencyKeyConflict(error)) return refuse("taken");

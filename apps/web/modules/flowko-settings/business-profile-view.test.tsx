@@ -146,7 +146,7 @@ describe("BusinessProfileView: the form shows business.settings", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /rezervira prek spleta\. Če naslov ni vpisan, ta obvestila prejmete na e-poštni naslov, s katerim se prijavljate/
+        /ko stranka odpove termin\. Če naslov ni vpisan, obvestila o odpovedih prejmete na e-poštni naslov, s katerim se prijavljate/
       )
     ).toBeInTheDocument();
     expect((screen.getByTestId("flowko-day-ranges-mon-0-from") as HTMLSelectElement).value).toBe("08:00");
@@ -178,6 +178,8 @@ describe("BusinessProfileView: the form shows business.settings", () => {
     expect(screen.queryByTestId("flowko-settings-call-page")).toBeNull();
     expect(screen.queryByText("Stran za stranke")).toBeNull();
     expect(screen.getByTestId("flowko-settings-time-zone")).toBeInTheDocument();
+    // new visits are announced at the business e-mail too
+    expect(screen.getByText(/odpove termin ali ga rezervira prek spleta\./)).toBeInTheDocument();
   });
 
   it("an empty address or e-mail shows as an empty field", () => {

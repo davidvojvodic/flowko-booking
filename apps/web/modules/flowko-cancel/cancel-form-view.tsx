@@ -11,6 +11,7 @@ import type { FormEvent, HTMLInputTypeAttribute } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { PhoneText } from "../flowko-online/PhoneText";
 import { PrivacyLink } from "../flowko-online/PrivacyLink";
+import { postOnline } from "../flowko-online/postOnline";
 import { FOCUS, HEADING } from "../flowko-online/theme";
 import { CANCEL_BUTTON, SalonPage } from "./SalonPage";
 
@@ -18,13 +19,15 @@ const FIELDS = ["name", "email", "when"] as const;
 type FieldName = (typeof FIELDS)[number];
 type Outcome = CancelFormAnswer["code"] | "email" | "failed";
 
+const PATIENCE_MS = 20_000;
+/** The year has four figures and is one the server takes (localDateSchema): „27“ is a mistake in the date. */
 const INPUTS: Record<
   FieldName,
   { type: HTMLInputTypeAttribute; autoComplete: string; isValid: (value: string) => boolean }
 > = {
   name: { type: "text", autoComplete: "name", isValid: isCancelName },
   email: { type: "email", autoComplete: "email", isValid: looksLikeEmail },
-  when: { type: "datetime-local", autoComplete: "off", isValid: (value) => value !== "" },
+  when: { type: "datetime-local", autoComplete: "off", isValid: (value) => /^2[01]\d\d-/.test(value) },
 };
 
 const LABEL = {
@@ -44,19 +47,11 @@ type Problems = Partial<Record<FieldName, (typeof PROBLEM)[keyof typeof PROBLEM]
 /** „email“ = an address the server does not take, although it looked like one here. */
 async function sendForm(slug: string, values: Record<FieldName, string>): Promise<Outcome> {
   const [date, time] = values.when.split("T");
-  try {
-    const response = await fetch("/api/flowko/odpoved", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug, name: values.name, email: values.email, date, time }),
-    });
-    const { code } = await response.json();
-    if (code === "received" || code === "past" || code === "off") return code;
-    if (code === "too_many") return "off";
-    return code === "bad_request" ? "email" : "failed";
-  } catch {
-    return "failed";
-  }
+  const body = JSON.stringify({ slug, name: values.name, email: values.email, date, time });
+  const code = (await postOnline("odpoved", body, PATIENCE_MS))?.answer.code;
+  if (code === "received" || code === "past" || code === "off") return code;
+  if (code === "too_many") return "off";
+  return code === "bad_request" ? "email" : "failed";
 }
 
 function Received({ phone }: { phone: string | null }) {

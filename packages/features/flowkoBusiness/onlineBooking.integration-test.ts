@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Flowko U41: a customer books on the page, on a real Postgres: what is written, who gets the visit, what is refused
-// and what happens when two requests arrive in the same moment. Google is a stub; mails are in onlineBookingAfter.test.ts.
+// and what happens when two requests arrive in the same moment. Google is a stub; mails are in rezervacija/termin/after.integration-test.ts.
 // Runs only with VITEST_MODE=integration against the throwaway database.
 import type { OnlineSaveAnswer, OnlineSaveInput } from "@calcom/lib/flowkoBusiness/onlineRequests";
 import { createInMemoryRateLimiter, type InMemoryRateLimiter } from "@calcom/lib/rateLimit";
@@ -13,7 +13,7 @@ import { loadOnlineVisit } from "./bookingDay";
 import { createBusinessBooking } from "./bookingWriter";
 import { getDeskDay } from "./desk";
 import { type OnlineSaveDeps, saveOnlineVisit } from "./onlineBooking";
-import type { AskGoogle } from "./onlineGoogle";
+import { type AskGoogle, keptGoogleBusyFor } from "./onlineGoogle";
 import {
   addWorker,
   at,
@@ -659,6 +659,18 @@ describe("a booking outside the rules is never saved", () => {
     const after = form({ workerId: bor.memberId, start: iso(THU, "10:20") });
     expect(await answerTo(after, { googleBusy: event })).toEqual({ code: "taken" });
     expect(await visits()).toHaveLength(1);
+  });
+
+  it("after „taken“ the calendars are asked anew, so the page does not offer the same time again", async () => {
+    const forget = vi.spyOn(keptGoogleBusyFor, "forget");
+    const event: AskGoogle = async () => ({
+      busy: [{ start: at(THU, "10:10"), end: at(THU, "10:20") }],
+      unavailable: false,
+    });
+    const over = form({ workerId: bor.memberId, start: iso(THU, "10:00") });
+    expect(await answerTo(over, { googleBusy: event })).toEqual({ code: "taken" });
+    expect(forget.mock.calls).toEqual([[bor.userId]]);
+    forget.mockRestore();
   });
 
   it("the moment a visit ends or its waiting begins can be booked, as offered", async () => {

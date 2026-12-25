@@ -2,7 +2,7 @@
 // order: from our own page, at most 16 kB, exactly the fields asked for, so many a minute per connection, then the
 // handler. „From our own page“ is the Origin header, which browsers send with every POST: no cookie is needed, so it
 // also works in the browsers inside other apps. A refusal is `{ code }` and never repeats what was sent; what goes
-// wrong unexpectedly is logged by its class only, because a message can quote the request.
+// wrong unexpectedly is logged by its class and code only, because a message can quote the request.
 import { checkRateLimitAndThrowError } from "@calcom/lib/checkRateLimitAndThrowError";
 import { WEBAPP_URL } from "@calcom/lib/constants";
 import getIP from "@calcom/lib/getIP";
@@ -29,6 +29,13 @@ export type PublicRequestOptions<T> = {
 /** An answer that no cache keeps. */
 export function publicAnswer(body: Record<string, unknown>, status = 200): NextResponse {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+/** What a log may say of a failure: its class and its code (a word from code, never from the request). */
+export function failureOf(error: unknown): { error: string; code?: string } {
+  if (!(error instanceof Error)) return { error: "unknown" };
+  const { code } = error as { code?: unknown };
+  return typeof code === "string" ? { error: error.name, code } : { error: error.name };
 }
 
 /** The body as text, or null as soon as it is longer than allowed (its stated length is not trusted). */
@@ -83,10 +90,7 @@ export function publicPost<T>(
     } catch (error) {
       if (error instanceof HttpError && error.statusCode === 429)
         return publicAnswer({ code: "too_many" }, 429);
-      log.error("public request failed", {
-        request: name,
-        error: error instanceof Error ? error.name : "unknown",
-      });
+      log.error("public request failed", { request: name, ...failureOf(error) });
       return publicAnswer({ code: "server_error" }, 500);
     }
   };

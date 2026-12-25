@@ -8,7 +8,7 @@ import getIP from "@calcom/lib/getIP";
 import logger from "@calcom/lib/logger";
 import { piiHasher } from "@calcom/lib/server/PiiHasher";
 import prisma from "@calcom/prisma";
-import { publicAnswer, publicPost } from "@lib/flowko/publicRequest";
+import { failureOf, publicAnswer, publicPost } from "@lib/flowko/publicRequest";
 import { after } from "next/server";
 
 const log = logger.getSubLogger({ prefix: ["flowko-cancel-form"] });
@@ -39,10 +39,7 @@ export const POST = publicPost(
       try {
         await finishFormCancel(prisma, cancel);
       } catch (error) {
-        log.error("cancel form not finished", {
-          businessId: cancel.businessId,
-          error: error instanceof Error ? error.name : "unknown",
-        });
+        log.error("cancel form not finished", { businessId: cancel.businessId, ...failureOf(error) });
       }
     });
     return publicAnswer({ code: "received" });

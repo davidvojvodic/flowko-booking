@@ -56,7 +56,6 @@ const U29E_NOTICE_KEYS = [
   "flowko_cancel_notice_when",
   "flowko_cancel_notice_when_value",
   "flowko_cancel_notice_reason",
-  "flowko_cancel_notice_no_reason",
   "flowko_cancel_notice_open_day",
   "flowko_cancel_notice_reply_hint",
   "flowko_cancel_notice_footer",
@@ -91,65 +90,47 @@ const PINNED_PREFIXES = [
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
 
 const placeholders = (text: string): string[] =>
-  Array.from(
-    new Set(Array.from(text.matchAll(/{{\s*(\w+)\s*}}/g), (m) => m[1]))
-  ).sort();
+  Array.from(new Set(Array.from(text.matchAll(/{{\s*(\w+)\s*}}/g), (m) => m[1]))).sort();
 
 const formsIn = (keys: Record<string, string>, base: string): string[] =>
   Object.keys(keys)
     .filter(
       (key) =>
-        key.startsWith(`${base}_`) &&
-        PLURAL_SUFFIX.test(key) &&
-        key.replace(PLURAL_SUFFIX, "") === base
+        key.startsWith(`${base}_`) && PLURAL_SUFFIX.test(key) && key.replace(PLURAL_SUFFIX, "") === base
     )
     .map((key) => key.slice(base.length + 1))
     .sort();
 
-const isFilled = (value: unknown): boolean =>
-  typeof value === "string" && value.trim().length > 0;
+const isFilled = (value: unknown): boolean => typeof value === "string" && value.trim().length > 0;
 
 const noticeKeysIn = (keys: Record<string, string>): string[] =>
   Object.keys(keys).filter((key) => key.startsWith(NOTICE_PREFIX));
 
 describe("U29e keys", () => {
-  it("lists 34 keys (9 workers, 1 invite, 4 settings, 6 desk, 14 mail), each once", () => {
+  it("lists 33 keys (9 workers, 1 invite, 4 settings, 6 desk, 13 mail), each once", () => {
     expect(U29E_WORKERS_KEYS).toHaveLength(9);
     expect(U29E_INVITE_KEYS).toHaveLength(1);
     expect(U29E_SETTINGS_KEYS).toHaveLength(4);
     expect(U29E_DESK_KEYS).toHaveLength(6);
-    expect(U29E_NOTICE_KEYS).toHaveLength(14);
-    expect(U29E_KEYS).toHaveLength(34);
+    expect(U29E_NOTICE_KEYS).toHaveLength(13);
+    expect(U29E_KEYS).toHaveLength(33);
     expect(new Set(U29E_KEYS).size).toBe(U29E_KEYS.length);
   });
 
   it("each group sits under its own prefix", () => {
-    expect(
-      U29E_WORKERS_KEYS.every((key) => key.startsWith("flowko_workers_"))
-    ).toBe(true);
-    expect(
-      U29E_INVITE_KEYS.every((key) => key.startsWith("flowko_invite_"))
-    ).toBe(true);
-    expect(
-      U29E_SETTINGS_KEYS.every((key) => key.startsWith("flowko_settings_"))
-    ).toBe(true);
-    expect(U29E_DESK_KEYS.every((key) => key.startsWith("flowko_desk_"))).toBe(
-      true
-    );
-    expect(U29E_NOTICE_KEYS.every((key) => key.startsWith(NOTICE_PREFIX))).toBe(
-      true
-    );
+    expect(U29E_WORKERS_KEYS.every((key) => key.startsWith("flowko_workers_"))).toBe(true);
+    expect(U29E_INVITE_KEYS.every((key) => key.startsWith("flowko_invite_"))).toBe(true);
+    expect(U29E_SETTINGS_KEYS.every((key) => key.startsWith("flowko_settings_"))).toBe(true);
+    expect(U29E_DESK_KEYS.every((key) => key.startsWith("flowko_desk_"))).toBe(true);
+    expect(U29E_NOTICE_KEYS.every((key) => key.startsWith(NOTICE_PREFIX))).toBe(true);
   });
 
-  it.each(U29E_KEYS)(
-    "%s exists in en and sl, not empty, with no plural forms",
-    (key) => {
-      expect(isFilled(enKeys[key])).toBe(true);
-      expect(isFilled(slKeys[key])).toBe(true);
-      expect(formsIn(enKeys, key)).toEqual([]);
-      expect(formsIn(slKeys, key)).toEqual([]);
-    }
-  );
+  it.each(U29E_KEYS)("%s exists in en and sl, not empty, with no plural forms", (key) => {
+    expect(isFilled(enKeys[key])).toBe(true);
+    expect(isFilled(slKeys[key])).toBe(true);
+    expect(formsIn(enKeys, key)).toEqual([]);
+    expect(formsIn(slKeys, key)).toEqual([]);
+  });
 
   it.each(U29E_KEYS)("%s has the same placeholders in en and sl", (key) => {
     expect(placeholders(slKeys[key])).toEqual(placeholders(enKeys[key]));
@@ -157,17 +138,14 @@ describe("U29e keys", () => {
 
   it("no key carries {{count}}", () => {
     const withCount = U29E_KEYS.filter(
-      (key) =>
-        placeholders(enKeys[key]).includes("count") ||
-        placeholders(slKeys[key]).includes("count")
+      (key) => placeholders(enKeys[key]).includes("count") || placeholders(slKeys[key]).includes("count")
     );
     expect(withCount).toEqual([]);
   });
 
   it("no string carries a <n> tag (no name goes through ServerTrans)", () => {
     const tagged = U29E_KEYS.filter(
-      (key) =>
-        /<\/?\d+\s*\/?>/.test(enKeys[key]) || /<\/?\d+\s*\/?>/.test(slKeys[key])
+      (key) => /<\/?\d+\s*\/?>/.test(enKeys[key]) || /<\/?\d+\s*\/?>/.test(slKeys[key])
     );
     expect(tagged).toEqual([]);
   });
@@ -177,28 +155,19 @@ describe("U29e keys", () => {
     expect(new Set(noticeKeysIn(slKeys))).toEqual(new Set(U29E_NOTICE_KEYS));
     expect(noticeKeysIn(enKeys)).toHaveLength(U29E_NOTICE_KEYS.length);
     expect(noticeKeysIn(slKeys)).toHaveLength(U29E_NOTICE_KEYS.length);
-    expect(
-      noticeKeysIn(enKeys).filter((key) => PLURAL_SUFFIX.test(key))
-    ).toEqual([]);
-    expect(
-      noticeKeysIn(slKeys).filter((key) => PLURAL_SUFFIX.test(key))
-    ).toEqual([]);
+    expect(noticeKeysIn(enKeys).filter((key) => PLURAL_SUFFIX.test(key))).toEqual([]);
+    expect(noticeKeysIn(slKeys).filter((key) => PLURAL_SUFFIX.test(key))).toEqual([]);
   });
 
   it("the mail prefix collides with no pinned exact-list prefix, in either direction", () => {
     for (const prefix of PINNED_PREFIXES) {
       expect(NOTICE_PREFIX.startsWith(prefix)).toBe(false);
       expect(prefix.startsWith(NOTICE_PREFIX)).toBe(false);
-      expect(U29E_NOTICE_KEYS.some((key) => key.startsWith(prefix))).toBe(
-        false
-      );
+      expect(U29E_NOTICE_KEYS.some((key) => key.startsWith(prefix))).toBe(false);
     }
     // And no key of the other U29e groups starts with the mail prefix.
     expect(
-      U29E_KEYS.filter(
-        (key) =>
-          !U29E_NOTICE_KEYS.includes(key) && key.startsWith(NOTICE_PREFIX)
-      )
+      U29E_KEYS.filter((key) => !U29E_NOTICE_KEYS.includes(key) && key.startsWith(NOTICE_PREFIX))
     ).toEqual([]);
   });
 
@@ -208,13 +177,10 @@ describe("U29e keys", () => {
     expect(noticeKeysIn(enKeys)).not.toContain("flowko_cancel_here");
   });
 
-  it.each(TEXT_CHANGED_KEYS)(
-    "%s (text changed in U29e, key kept) still exists in en and sl",
-    (key) => {
-      expect(isFilled(enKeys[key])).toBe(true);
-      expect(isFilled(slKeys[key])).toBe(true);
-      expect(U29E_KEYS).not.toContain(key);
-      expect(placeholders(slKeys[key])).toEqual(placeholders(enKeys[key]));
-    }
-  );
+  it.each(TEXT_CHANGED_KEYS)("%s (text changed in U29e, key kept) still exists in en and sl", (key) => {
+    expect(isFilled(enKeys[key])).toBe(true);
+    expect(isFilled(slKeys[key])).toBe(true);
+    expect(U29E_KEYS).not.toContain(key);
+    expect(placeholders(slKeys[key])).toEqual(placeholders(enKeys[key]));
+  });
 });

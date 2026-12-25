@@ -222,6 +222,23 @@ describe("reading and tapping on a small phone (U41)", () => {
   });
 });
 
+describe("what only the styles decide (U41)", () => {
+  it("the ground is the lilac of the salon's page, not the grey another library calls muted", () => {
+    const { container } = render(<OnlinePageView page={PAGE} slug="salon-lina" />);
+    expect(container.innerHTML).toContain("sm:bg-cal-muted");
+    expect(container.innerHTML).not.toMatch(/[\s":]bg-muted[\s"]/);
+  });
+
+  it("a stored number is written the way it is dialled at home and called with its country", () => {
+    render(
+      <OnlinePageView page={{ ...PAGE, salon: { ...salon, phone: "+38640000123" } }} slug="salon-lina" />
+    );
+    const call = screen.getByRole("link", { name: "Pokliči 040 000 123" });
+    expect(call).toHaveTextContent("040 000 123");
+    expect(call).toHaveAttribute("href", "tel:+38640000123");
+  });
+});
+
 describe("the code of the booking page (U41)", () => {
   const read = (file: string) => readFileSync(`${__dirname}/${file}`, "utf8");
   // The rules for the details come on the last step only (the test below), so they are not part of what everybody loads.
@@ -235,7 +252,7 @@ describe("the code of the booking page (U41)", () => {
       /^\.\//,
       /^react$/,
       /^next\/navigation$/,
-      /^@calcom\/lib\/(flowkoBusiness\/(online|sentence)|hooks\/useLocale)$/,
+      /^@calcom\/lib\/(flowkoBusiness\/(online|printPhone|sentence)|hooks\/useLocale)$/,
       /^@calcom\/ui\/classNames$/,
       /^@coss\/ui\/icons$/,
       /^@calcom\/web\/lib\/flowko\/i18nRaw$/,

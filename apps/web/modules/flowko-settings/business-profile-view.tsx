@@ -301,7 +301,12 @@ function ProfileForm(props: {
           <TextField
             type="email"
             label={t("flowko_settings_email")}
-            hint={t("flowko_settings_email_hint")}
+            // Flowko U41: new visits are announced there too, once customers can book online
+            hint={t(
+              settings.callPagePath === null
+                ? "flowko_settings_email_hint_online"
+                : "flowko_settings_email_hint"
+            )}
             maxLength={300}
             {...aria("email", emailText)}
             {...form.register("email")}

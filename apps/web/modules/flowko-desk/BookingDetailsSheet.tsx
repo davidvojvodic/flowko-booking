@@ -19,7 +19,7 @@ import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import dayjs from "@calcom/dayjs";
 import type { DeskBooking } from "@calcom/features/flowkoBusiness/desk";
 import { formatHm, visitLines } from "@calcom/lib/flowkoBusiness/desk";
-import { printPhone } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U32c
+import { printPhone } from "@calcom/lib/flowkoBusiness/printPhone"; // Flowko U32c
 import { localDateSchema, todayIn } from "@calcom/lib/flowkoBusiness/roster";
 import type { Ms } from "@calcom/lib/flowkoSalon";
 import { wallClockToMs } from "@calcom/lib/flowkoSalon";

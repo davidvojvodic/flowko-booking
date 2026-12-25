@@ -27,8 +27,11 @@ export const onlineTheme = { ...ONLINE_TOKENS, colorScheme: "light" } as CSSProp
 export const FOCUS =
   "focus-visible:outline-brand-default focus-visible:outline-2 focus-visible:outline-offset-2";
 
-/** Every page here: white on a phone, a white card on lilac from a small tablet up. */
-export const PAGE = "bg-default text-default sm:bg-muted flex min-h-dvh flex-col text-base";
+/**
+ * `bg-muted` is another library's grey, the lilac token is `bg-cal-muted`.
+ * Every page here: white on a phone, a white card on lilac from a small tablet up.
+ */
+export const PAGE = "bg-default text-default sm:bg-cal-muted flex min-h-dvh flex-col text-base";
 export const CARD = "sm:bg-default sm:border-subtle sm:rounded-xl sm:border sm:p-7";
 /** Each step's heading takes the focus when the step is reached, without a ring: nothing can be done there. */
 export const HEADING = "text-emphasis text-[22px] font-semibold leading-7 tracking-[-0.01em] outline-none";

@@ -19,7 +19,10 @@ const PATIENCE_MS = 15_000;
 /** `answer` null = not asked, or on its way. */
 export type Asked<Answer> = { answer: Answer | typeof FAILED | null; again: () => void };
 
-function useOnlineAnswer<Answer>(path: "pregled" | "dan", input: object | null): Asked<Answer> {
+function useOnlineAnswer<Answer>(
+  path: "rezervacija/pregled" | "rezervacija/dan",
+  input: object | null
+): Asked<Answer> {
   const question = input === null ? null : JSON.stringify(input);
   const [attempt, setAttempt] = useState(0);
   const [known, setKnown] = useState<{ asked: string; answer: Answer | typeof FAILED } | null>(null);
@@ -48,8 +51,8 @@ function useOnlineAnswer<Answer>(path: "pregled" | "dan", input: object | null):
 
 /** Who can do the chosen services, with their first free time and their free days. */
 export const useOverview = (input: OnlineOverviewInput | null): Asked<OnlineOverviewAnswer> =>
-  useOnlineAnswer<OnlineOverviewAnswer>("pregled", input);
+  useOnlineAnswer<OnlineOverviewAnswer>("rezervacija/pregled", input);
 
 /** The free times of one day. */
 export const useDay = (input: OnlineDayInput | null): Asked<OnlineDayAnswer> =>
-  useOnlineAnswer<OnlineDayAnswer>("dan", input);
+  useOnlineAnswer<OnlineDayAnswer>("rezervacija/dan", input);

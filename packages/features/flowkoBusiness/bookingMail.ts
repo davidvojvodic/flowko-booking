@@ -23,7 +23,7 @@ import { CalendarEventBuilder } from "@calcom/features/CalendarEventBuilder";
 import { WEBAPP_URL } from "@calcom/lib/constants"; // Flowko U29e: E7
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk"; // Flowko U29e: E7
 import { slInviteDate } from "@calcom/lib/flowkoBusiness/invites"; // Flowko U29e: E7
-import { printPhone } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U41
+import { printPhone } from "@calcom/lib/flowkoBusiness/printPhone"; // Flowko U41
 import { todayIn } from "@calcom/lib/flowkoBusiness/roster"; // Flowko U29e: E7
 import { fullVisitDate, visitDate } from "@calcom/lib/flowkoBusiness/visitDate"; // Flowko U41
 import isSmsCalEmail from "@calcom/lib/isSmsCalEmail"; // Flowko U29e: E7
@@ -118,6 +118,10 @@ const onlineNoticeNotSent = (bookingId: number, why: { outcome: string } | { err
   log.warn("flowko_online_notice_not_sent", { bookingId, ...why });
 const classOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
 
+/** The distinct service names of a booking, in the order they are done. */
+const serviceNames = (steps: { serviceName: string }[]) =>
+  Array.from(new Set(steps.map((step) => step.serviceName)));
+
 /** Flowko U41: the salon's notice; null = the owner switched it off, or it cannot go out (logged). */
 async function onlineNotice(bookingId: number, visit: OnlineVisit): Promise<FlowkoOnlineNoticeMail | null> {
   const { business, booking } = visit;
@@ -136,7 +140,7 @@ async function onlineNotice(bookingId: number, visit: OnlineVisit): Promise<Flow
       replyTo: customer.email,
       customerName: customer.name,
       customerPhone: printPhone(customer.phoneNumber ?? ""),
-      serviceNames: Array.from(new Set(booking.flowkoBookingSteps.map((step) => step.serviceName))),
+      serviceNames: serviceNames(booking.flowkoBookingSteps),
       workerName: worker.displayName,
       day: visitDate(date, "sl"),
       date: fullVisitDate(date, "sl"),
@@ -149,19 +153,22 @@ async function onlineNotice(bookingId: number, visit: OnlineVisit): Promise<Flow
   }
 }
 
-async function sendOnlineNotice(bookingId: number, notice: FlowkoOnlineNoticeMail): Promise<void> {
+/** False when sending it failed. Whatever keeps it from going out is logged. */
+async function sendOnlineNotice(bookingId: number, notice: FlowkoOnlineNoticeMail): Promise<boolean> {
   try {
     const outcome = await sendFlowkoOnlineNoticeEmail(notice, "sl");
     if (outcome !== "sent") onlineNoticeNotSent(bookingId, { outcome });
+    return true;
   } catch (error) {
     onlineNoticeNotSent(bookingId, { error: classOf(error) });
+    return false;
   }
 }
 
 /**
  * Flowko U41: the mails of a visit booked on the page: the customer's confirmation with the salon's hours, the salon's
  * notice, and the worker's „booked“ mail as for every visit. One mail per address: where the salon's notice goes to the
- * worker's own address, it is the only one there. A notice that fails takes nothing from the other two.
+ * worker's own address, it is the only one there, unless sending it failed. A notice that fails takes nothing from the other two.
  */
 export function sendOnlineVisitMails(bookingId: number): Promise<void> {
   return sendLogged("created", bookingId, async () => {
@@ -169,10 +176,12 @@ export function sendOnlineVisitMails(bookingId: number): Promise<void> {
     const { evt, metadata, titleSource } = await businessEvent(bookingId);
     const notice = await onlineNotice(bookingId, visit);
     const confirmed = { ...evt, flowkoOnlineCancelHours: visit.business.selfCancelHours };
-    const oneAddress = notice?.to.toLowerCase() === evt.organizer.email.toLowerCase();
+    const sending = notice && sendOnlineNotice(bookingId, notice);
+    const sameAddress = notice?.to.toLowerCase() === evt.organizer.email.toLowerCase();
+    const workerHasIt = sameAddress && (await sending) === true;
     await Promise.all([
-      sendScheduledEmailsAndSMS(confirmed, undefined, oneAddress, false, metadata, titleSource),
-      notice && sendOnlineNotice(bookingId, notice),
+      sendScheduledEmailsAndSMS(confirmed, undefined, workerHasIt, false, metadata, titleSource),
+      sending,
     ]);
   });
 }
@@ -184,10 +193,6 @@ export function sendBusinessBookingMoved(bookingId: number): Promise<void> {
     await sendRescheduledEmailsAndSMS(evt, metadata, titleSource);
   });
 }
-
-/** The distinct service names of a booking, in the order they are done. */
-const serviceNames = (steps: { serviceName: string }[]) =>
-  Array.from(new Set(steps.map((step) => step.serviceName)));
 
 const customerCancelSchema = z.object({ by: z.literal("customer"), late: z.boolean().optional() });
 type CustomerCancel = { at: Date; late: boolean; timeZone: string };

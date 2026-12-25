@@ -6,14 +6,14 @@ export type OnlineReply = { status: number; answer: { code: string } };
 
 /** The server's reply, or null when there is none to read: no connection, given up, or no answer in time. */
 export async function postOnline(
-  path: "pregled" | "dan" | "termin",
+  path: "rezervacija/pregled" | "rezervacija/dan" | "rezervacija/termin" | "odpoved",
   body: string,
   patienceMs: number,
   controller = new AbortController()
 ): Promise<OnlineReply | null> {
   const timer = setTimeout(() => controller.abort(), patienceMs);
   try {
-    const response = await fetch(`/api/flowko/rezervacija/${path}`, {
+    const response = await fetch(`/api/flowko/${path}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body,

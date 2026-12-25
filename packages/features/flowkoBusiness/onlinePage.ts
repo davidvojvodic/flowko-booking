@@ -2,7 +2,12 @@
 // built field by field here and nowhere else (OnlinePage in packages/lib/flowkoBusiness/online.ts is all of it): the
 // salon's name, address and phone, where its privacy notice is, its deadline for cancelling, the open services with length, price and the numbers of
 // the workers who do them, the other services by name. Never an e-mail, a user id, a role or a reason. Server only.
-import type { OnlinePage, OnlinePrivacyNotice, OnlineService } from "@calcom/lib/flowkoBusiness/online";
+import type {
+  OnlinePage,
+  OnlinePrivacyNotice,
+  OnlineSalon,
+  OnlineService,
+} from "@calcom/lib/flowkoBusiness/online";
 import { storedPriceCents } from "@calcom/lib/flowkoBusiness/price";
 import { serviceStepsSchema } from "@calcom/lib/flowkoBusiness/schemas";
 import { totalMinutes } from "@calcom/lib/flowkoSalon";
@@ -12,7 +17,7 @@ import type { FlowkoDb } from "./db";
 import { bookedByTheBusiness, bookedByTheBusinessSelect } from "./mirror";
 
 /** The workers a customer can choose: ACTIVE, online, with a column on the calendar. */
-export const onlineWorkerWhere = {
+const onlineWorkerWhere = {
   role: { in: [FlowkoBusinessRole.OWNER, FlowkoBusinessRole.WORKER] },
   status: FlowkoMemberStatus.ACTIVE,
   online: true,
@@ -42,6 +47,15 @@ export async function onlinePageExists(db: FlowkoDb, slug: string): Promise<bool
 
 const textOrNull = (value: string | null): string | null => value?.trim() || null;
 
+/** What strangers may know about a salon. */
+export function publicSalon(business: OnlineSalon): OnlineSalon {
+  return {
+    name: business.name,
+    address: textOrNull(business.address),
+    phone: textOrNull(business.phone),
+  };
+}
+
 /** What /<slug> shows, or null: no such business, or one without a page (hasPage). */
 export async function readOnlinePage(db: FlowkoDb, slug: string): Promise<OnlinePage | null> {
   const business = await db.flowkoBusiness.findUnique({
@@ -57,11 +71,7 @@ export async function readOnlinePage(db: FlowkoDb, slug: string): Promise<Online
     },
   });
   if (!business || !(await hasPage(db, business))) return null;
-  const salon = {
-    name: business.name,
-    address: textOrNull(business.address),
-    phone: textOrNull(business.phone),
-  };
+  const salon = publicSalon(business);
   if (!business.onlinePageOn) return { on: false, salon };
 
   const [stored, workers] = await Promise.all([

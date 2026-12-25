@@ -1,4 +1,4 @@
-// Flowko U41: „Spletne rezervacije“, the owner's settings of the booking page (/<business>): its switch and link, the
+// Flowko U41: „Spletne rezervacije“, the owner's settings of the booking page (/<business>): its switch and link,
 // how late and how far ahead customers may book, the deadline for cancelling, the salon's privacy notice, the services
 // that are open on it and the workers a customer can choose there. All of it is one form over
 // viewer.flowko.business.onlineSettings, so everything can be prepared while the page is off and „Shrani“ saves it at

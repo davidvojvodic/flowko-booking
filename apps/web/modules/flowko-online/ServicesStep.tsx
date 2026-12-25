@@ -37,8 +37,8 @@ function ServiceRow(props: {
       className={classNames(
         // scroll margins: a row that takes focus is never under the header or the bar
         "grid min-h-[60px] w-full scroll-mt-24 scroll-mb-28 grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2 text-left transition-colors duration-150 motion-reduce:transition-none",
-        ownVisit && "bg-muted text-subtle cursor-default",
-        !ownVisit && (chosen ? "bg-subtle" : "bg-default hover:bg-muted"),
+        ownVisit && "bg-cal-muted text-subtle cursor-default",
+        !ownVisit && (chosen ? "bg-subtle" : "bg-default hover:bg-cal-muted"),
         FOCUS,
         "focus-visible:-outline-offset-2"
       )}>

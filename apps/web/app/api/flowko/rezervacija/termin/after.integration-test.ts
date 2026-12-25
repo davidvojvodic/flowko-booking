@@ -24,6 +24,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const logs = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }));
 vi.mock("@calcom/lib/logger", () => ({ default: { getSubLogger: () => logs, ...logs } }));
+const notice = vi.hoisted(() => ({ fails: false }));
+vi.mock("@calcom/emails/email-manager", async (original) => {
+  const real = await original<typeof import("@calcom/emails/email-manager")>();
+  const send: typeof real.sendFlowkoOnlineNoticeEmail = (...args) =>
+    notice.fails ? Promise.reject(new Error("Marija 040")) : real.sendFlowkoOnlineNoticeEmail(...args);
+  return { ...real, sendFlowkoOnlineNoticeEmail: send };
+});
 
 const NOW = new Date("2027-02-10T05:00:00Z"); // Wed 06:00 in Ljubljana
 const THU = "2027-02-11";
@@ -228,6 +235,15 @@ describe("after a visit booked on the page", () => {
     read.mockRestore();
     expect(await receivers()).toEqual({ customer: 1, salon: 0, worker: 1 });
     expect(logs.warn).toHaveBeenCalledWith("flowko_online_notice_not_sent", { bookingId, error: "Error" });
+  });
+
+  it("the same address and the salon's mail fails: the worker's own goes there instead", async () => {
+    await setSalon({ email: await emailOf(ana.userId) });
+    const bookingId = await bookOnline("09:00");
+    notice.fails = true;
+    await afterOnlineVisit(prisma, bookingId);
+    notice.fails = false;
+    expect(await receivers()).toEqual({ customer: 1, salon: 0, worker: 1 });
   });
 
   it("the reminder a day ahead picks it like a visit made by staff", async () => {

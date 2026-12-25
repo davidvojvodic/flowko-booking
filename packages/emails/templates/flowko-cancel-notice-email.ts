@@ -104,11 +104,7 @@ export default class FlowkoCancelNoticeEmail extends BaseEmail {
         t("flowko_cancel_notice_when_value", { date: n.date, start: n.start, end: n.end, ...RAW })
       ),
       ...(n.late ? [line("flowko_online_late_at", n.late.cancelledAt)] : []),
-      ...(n.reason !== null
-        ? [line("flowko_cancel_notice_reason", n.reason)]
-        : n.late
-          ? []
-          : [t("flowko_cancel_notice_no_reason")]),
+      ...(n.reason !== null ? [line("flowko_cancel_notice_reason", n.reason)] : []),
       ...(n.late ? [t("flowko_online_late_free")] : []),
     ].join("\n");
     return [

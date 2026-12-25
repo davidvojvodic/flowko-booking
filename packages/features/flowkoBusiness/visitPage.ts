@@ -3,7 +3,6 @@
 // packages/lib/flowkoBusiness/onlineCancel.ts is all of it): never a name, an e-mail, a phone or a number of the customer.
 // Reading changes nothing. The page for cancelling without the e-mail has its read here too (CancelFormPage). Server only.
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk";
-import type { OnlineSalon } from "@calcom/lib/flowkoBusiness/online";
 import {
   type CancelFormPage,
   isLateCancel,
@@ -15,7 +14,7 @@ import type { Prisma } from "@calcom/prisma/client";
 import { BookingStatus } from "@calcom/prisma/enums";
 import { getBusinessAccess } from "./access";
 import type { FlowkoDb } from "./db";
-import { onlinePageExists, privacyHrefOf } from "./onlinePage";
+import { onlinePageExists, privacyHrefOf, publicSalon } from "./onlinePage";
 
 const MINUTE_MS = 60_000;
 
@@ -49,16 +48,6 @@ const visitSelect = {
 } satisfies Prisma.BookingSelect;
 
 const OVER: BookingStatus[] = [BookingStatus.CANCELLED, BookingStatus.REJECTED];
-const textOrNull = (value: string | null): string | null => value?.trim() || null;
-
-/** What strangers may know about a salon. */
-export function publicSalon(business: OnlineSalon): OnlineSalon {
-  return {
-    name: business.name,
-    address: textOrNull(business.address),
-    phone: textOrNull(business.phone),
-  };
-}
 
 /**
  * What the link shows, or null when today's page answers: there is no such visit, it is not on a business's calendar, or

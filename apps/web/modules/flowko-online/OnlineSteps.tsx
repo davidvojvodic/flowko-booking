@@ -47,7 +47,8 @@ export function OnlineSteps(props: { current: OnlineStep; onBackTo: (step: Onlin
                 type="button"
                 onClick={() => props.onBackTo(step)}
                 className={classNames(
-                  "hover:text-brand-default block min-h-11 w-full pt-2.5 text-left align-top transition-colors duration-150 motion-reduce:transition-none",
+                  // a column, because a button centres what is lower than itself
+                  "hover:text-brand-default flex min-h-11 w-full flex-col pt-2.5 text-left transition-colors duration-150 motion-reduce:transition-none",
                   FOCUS
                 )}>
                 {content}

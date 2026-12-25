@@ -68,9 +68,7 @@ export const FlowkoCancelNoticeEmail = (
             </Fragment>
           ))}
         </Line>
-      ) : props.late ? null : (
-        <p style={paragraph}>{t("flowko_cancel_notice_no_reason")}</p>
-      )}
+      ) : null}
       {props.late ? <p style={paragraph}>{t("flowko_online_late_free")}</p> : null}
       <CallToAction label={t("flowko_cancel_notice_open_day")} href={props.dayUrl} />
       {props.replyTo ? <p style={paragraph}>{t("flowko_cancel_notice_reply_hint")}</p> : null}

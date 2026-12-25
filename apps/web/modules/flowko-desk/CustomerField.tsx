@@ -9,7 +9,7 @@ import type { Ref } from "react";
 import { useState } from "react";
 
 import type { DeskCustomer } from "@calcom/features/flowkoBusiness/desk";
-import { printPhone } from "@calcom/lib/flowkoBusiness/printDay"; // Flowko U32c
+import { printPhone } from "@calcom/lib/flowkoBusiness/printPhone"; // Flowko U32c
 import { useDebounce } from "@calcom/lib/hooks/useDebounce";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";

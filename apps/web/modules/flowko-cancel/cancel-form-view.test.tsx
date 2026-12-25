@@ -51,7 +51,8 @@ describe("„Odpoved termina“ (U41)", () => {
     expect(field("Ime in priimek")).toHaveAttribute("autocomplete", "name");
     expect(field("E-pošta")).toHaveAttribute("type", "email");
     expect(field("Datum in ura termina")).toHaveAttribute("type", "datetime-local");
-    for (const input of Array.from(document.querySelectorAll("input"))) expect(input).not.toHaveAttribute("placeholder");
+    for (const input of Array.from(document.querySelectorAll("input")))
+      expect(input).not.toHaveAttribute("placeholder");
     expect(screen.getByText("Odpoved velja tudi kot odstop od pogodbe.")).toBeVisible();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
@@ -108,6 +109,16 @@ describe("„Odpoved termina“ (U41)", () => {
     expect(errorOf("E-pošta")).toBe("Preverite e-poštni naslov.");
     expect(errorOf("Datum in ura termina")).toBeNull();
     expect(field("E-pošta")).toHaveFocus();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("a year with two figures is a mistake in the date, not in the e-mail address", async () => {
+    show();
+    fill("Eva Novak", "eva@example.com");
+    fireEvent.change(field("Datum in ura termina"), { target: { value: "0027-01-15T13:00" } });
+    await send();
+    expect(errorOf("Datum in ura termina")).toBe("Vpišite datum in uro termina.");
+    expect(errorOf("E-pošta")).toBeNull();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 

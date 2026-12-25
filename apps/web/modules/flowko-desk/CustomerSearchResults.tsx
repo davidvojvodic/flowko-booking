@@ -8,7 +8,7 @@ import type {
   CustomerVisits,
 } from "@calcom/features/flowkoBusiness/customerVisits";
 import { formatHm } from "@calcom/lib/flowkoBusiness/desk";
-import { printPhone } from "@calcom/lib/flowkoBusiness/printDay";
+import { printPhone } from "@calcom/lib/flowkoBusiness/printPhone";
 import { addDays, todayIn } from "@calcom/lib/flowkoBusiness/roster";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";

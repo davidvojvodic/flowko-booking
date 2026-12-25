@@ -452,6 +452,19 @@ describe("when it cannot be booked (U41)", () => {
     expect(saves()[1]).toMatchObject({ serviceIds: [11], minutes: 105, priceCents: 7000 });
   });
 
+  it("the same choice after „changed“ is a new form, so the answer is not the old one again", async () => {
+    answers.save = () => ok({ code: "changed" });
+    await toForm();
+    await bookAndMove();
+    await tap("Naprej");
+    await tap("Naprej");
+    await tap("Naprej");
+    await book();
+    const [first, second] = saves() as { start: string; formKey: string }[];
+    expect(second.start).toBe(first.start);
+    expect(second.formKey).not.toBe(first.formKey);
+  });
+
   it("switched off meanwhile: the phone", async () => {
     answers.save = () => ok({ code: "off" });
     await toForm();

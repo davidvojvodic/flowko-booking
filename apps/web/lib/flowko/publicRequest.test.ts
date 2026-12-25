@@ -116,4 +116,12 @@ describe("publicPost (U41)", () => {
       ["public request failed", { request: "Overview", error: "TypeError" }],
     ]);
   });
+
+  it("the log line names the error's code when it has one", async () => {
+    handle.mockRejectedValue(Object.assign(new Error("katja@example.com"), { code: "P2024" }));
+    await send(JSON.stringify({ slug: "salon-lina" }));
+    expect(logs.error.mock.calls).toEqual([
+      ["public request failed", { request: "Overview", error: "Error", code: "P2024" }],
+    ]);
+  });
 });

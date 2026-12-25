@@ -40,14 +40,18 @@ function PersonRow(props: {
       className={classNames(
         // scroll margins: a row that takes focus is never under the header or the bar
         "group grid min-h-[68px] w-full scroll-mb-28 scroll-mt-24 grid-cols-[44px_minmax(0,1fr)_20px] items-center gap-3 px-3.5 py-2 text-left transition-colors duration-150 motion-reduce:transition-none",
-        chosen ? "bg-subtle" : "bg-default hover:bg-muted",
+        chosen ? "bg-subtle" : "bg-default hover:bg-cal-muted",
         FOCUS,
         "focus-visible:-outline-offset-2"
       )}>
       <span
         aria-hidden
         data-initial={person.name?.trim().charAt(0).toLocaleUpperCase()}
-        className="bg-emphasis text-emphasis grid size-11 place-items-center rounded-full font-semibold before:content-[attr(data-initial)]">
+        className={classNames(
+          "bg-emphasis text-emphasis grid size-11 place-items-center rounded-full font-semibold",
+          // only with a name: an empty one would still take a row and push the picture down
+          person.name !== null && "before:content-[attr(data-initial)]"
+        )}>
         {person.name === null && <UsersIcon className="size-5" />}
       </span>
       <span className="min-w-0 [overflow-wrap:anywhere]">

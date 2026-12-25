@@ -4,6 +4,7 @@
 // rather than a zod message. Slug and time zone are not editable, so they are not keys here. The actor is always
 // ctx.user.id.
 import { ONLINE_HORIZON_DAYS, ONLINE_NOTICE_MINUTES } from "@calcom/lib/flowkoBusiness/online";
+import { CANCEL_HOURS, type CancelHours } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { isReminderChoice } from "@calcom/lib/flowkoBusiness";
 import { z } from "zod";
 
@@ -63,7 +64,9 @@ export const ZUpdateOnlineSettingsInput = z
       .nullable(),
     noticeMinutes: z.number().refine((minutes) => ONLINE_NOTICE_MINUTES.includes(minutes)),
     horizonDays: z.number().refine((days) => ONLINE_HORIZON_DAYS.includes(days)),
-    selfCancelHours: z.union([z.literal(2), z.literal(12), z.literal(24), z.literal(48)]), // CANCEL_HOURS
+    selfCancelHours: z
+      .number()
+      .refine((hours): hours is CancelHours => CANCEL_HOURS.some((choice) => choice === hours)),
     expectedUpdatedAt: z.date(),
   })
   .strict();

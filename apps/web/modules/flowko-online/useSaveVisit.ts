@@ -27,7 +27,7 @@ export function useSaveVisit(): {
     const choice = JSON.stringify([visit.serviceIds, visit.workerId, visit.start]);
     if (form.current?.choice !== choice) form.current = { choice, key: uuid() };
     const reply = await postOnline(
-      "termin",
+      "rezervacija/termin",
       JSON.stringify({ ...visit, formKey: form.current.key }),
       PATIENCE_MS
     );
@@ -37,7 +37,8 @@ export function useSaveVisit(): {
     // Anything else but an answer of the save itself: nobody knows more than that it did not work.
     if (reply?.status !== 200) return { code: "failed" };
     const answer = reply.answer as OnlineSaveAnswer;
-    if (answer.code === "saved") form.current = null;
+    // „changed“ too: the key may stand for a visit already, and the same key would only bring the same answer again.
+    if (answer.code === "saved" || answer.code === "changed") form.current = null;
     return answer;
   }
 
