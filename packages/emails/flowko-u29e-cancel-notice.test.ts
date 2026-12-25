@@ -313,10 +313,10 @@ describe("U29e cancel notice strings", () => {
 
   it("the business e-mail hint now names the notices and the fallback (R14)", () => {
     expect(sl.flowko_settings_email_hint).toBe(
-      "Na ta naslov prispejo odgovori strank na e-poštna sporočila o terminih. Nanj prejmete tudi obvestilo, ko stranka odpove termin. Če naslov ni vpisan, obvestila o odpovedih prejmete na e-poštni naslov, s katerim se prijavljate."
+      "Na ta naslov prispejo odgovori strank na e-poštna sporočila o terminih. Nanj prejmete tudi obvestilo, ko stranka odpove termin ali ga rezervira prek spleta. Če naslov ni vpisan, ta obvestila prejmete na e-poštni naslov, s katerim se prijavljate."
     );
     expect(en.flowko_settings_email_hint).toBe(
-      "Customers' replies to e-mails about their bookings arrive at this address, and so do notices when a customer cancels a booking. If no address is set, cancellation notices go to the e-mail address you sign in with."
+      "Customers' replies to e-mails about their bookings arrive at this address, and so do notices when a customer cancels a booking or makes one online. If no address is set, these notices go to the e-mail address you sign in with."
     );
     expect(sl.flowko_settings_email_hint).not.toMatch(
       /(?<![.!?:]\s)(?<!^)\b(Vaš|Vaša|Vaše|Vašo|Vašega|Vaših|Vam|Vas|Vi|Vami)\b/

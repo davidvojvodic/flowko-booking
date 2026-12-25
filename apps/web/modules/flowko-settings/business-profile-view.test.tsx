@@ -145,7 +145,9 @@ describe("BusinessProfileView: the form shows business.settings", () => {
       screen.getByText(/Na ta naslov prispejo odgovori strank na e-poštna sporočila o terminih/)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/obvestila o odpovedih prejmete na e-poštni naslov, s katerim se prijavljate/)
+      screen.getByText(
+        /rezervira prek spleta\. Če naslov ni vpisan, ta obvestila prejmete na e-poštni naslov, s katerim se prijavljate/
+      )
     ).toBeInTheDocument();
     expect((screen.getByTestId("flowko-day-ranges-mon-0-from") as HTMLSelectElement).value).toBe("08:00");
     expect((screen.getByTestId("flowko-day-ranges-sat-0-to") as HTMLSelectElement).value).toBe("13:00");

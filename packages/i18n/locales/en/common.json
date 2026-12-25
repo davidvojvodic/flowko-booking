@@ -5160,7 +5160,7 @@
   "flowko_settings_phone_hint": "Customers call this number to reschedule or cancel a booking.",
   "flowko_settings_address": "Address",
   "flowko_settings_email": "Business e-mail",
-  "flowko_settings_email_hint": "Customers' replies to e-mails about their bookings arrive at this address, and so do notices when a customer cancels a booking. If no address is set, cancellation notices go to the e-mail address you sign in with.",
+  "flowko_settings_email_hint": "Customers' replies to e-mails about their bookings arrive at this address, and so do notices when a customer cancels a booking or makes one online. If no address is set, these notices go to the e-mail address you sign in with.",
   "flowko_settings_call_page": "Customer page",
   "flowko_settings_call_page_hint": "On this page customers see how to call you for a booking. The link cannot be changed for now.",
   "flowko_settings_opening_hours": "Opening hours",

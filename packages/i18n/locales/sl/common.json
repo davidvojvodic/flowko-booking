@@ -5222,7 +5222,7 @@
   "flowko_settings_phone_hint": "Na to številko vas stranke pokličejo, ko želijo termin prestaviti ali odpovedati.",
   "flowko_settings_address": "Naslov",
   "flowko_settings_email": "E-pošta podjetja",
-  "flowko_settings_email_hint": "Na ta naslov prispejo odgovori strank na e-poštna sporočila o terminih. Nanj prejmete tudi obvestilo, ko stranka odpove termin. Če naslov ni vpisan, obvestila o odpovedih prejmete na e-poštni naslov, s katerim se prijavljate.",
+  "flowko_settings_email_hint": "Na ta naslov prispejo odgovori strank na e-poštna sporočila o terminih. Nanj prejmete tudi obvestilo, ko stranka odpove termin ali ga rezervira prek spleta. Če naslov ni vpisan, ta obvestila prejmete na e-poštni naslov, s katerim se prijavljate.",
   "flowko_settings_call_page": "Stran za stranke",
   "flowko_settings_call_page_hint": "Na tej strani stranke vidijo, kako lahko termin rezervirajo po telefonu. Povezave zaenkrat ni mogoče spremeniti.",
   "flowko_settings_opening_hours": "Delovni čas",
