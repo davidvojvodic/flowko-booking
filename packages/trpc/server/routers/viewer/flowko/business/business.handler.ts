@@ -134,6 +134,7 @@ export async function updateOnlineSettingsHandler({
       on: input.on,
       services: input.services,
       workers: input.workers,
+      selfCancelHours: input.selfCancelHours,
       expectedUpdatedAt: input.expectedUpdatedAt,
     });
   } catch (e) {

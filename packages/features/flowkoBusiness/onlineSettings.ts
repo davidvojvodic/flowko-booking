@@ -1,9 +1,10 @@
 // Flowko U41: the owner's settings of the booking page („Spletne rezervacije“): the page's switch, which services are
-// open on it and which workers a customer can choose there. For the owner of a team and as long as the page is on
+// open on it, which workers a customer can choose there and the deadline for cancelling. For the owner of a team and as long as the page is on
 // (bookedByTheBusiness), else forbidden. Everything can be prepared while the page is off. A save is one transaction
 // under the business row lock and writes all of it or nothing: with the page on it needs a phone number and one open
 // service that an online worker does, otherwise the answer names what is missing (the page would show an empty list or
 // send people to no number). Staff see and book everybody regardless of these choices. Server only.
+import type { CancelHours } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { storedPriceCents } from "@calcom/lib/flowkoBusiness/price";
 import { serviceStepsSchema } from "@calcom/lib/flowkoBusiness/schemas";
 import { totalMinutes } from "@calcom/lib/flowkoSalon";
@@ -30,6 +31,8 @@ export type OnlineSettingsView = {
   services: OnlineSettingsService[];
   /** The ACTIVE owner and workers, with and without a login. */
   workers: OnlineSettingsWorker[];
+  /** A later cancellation by the customer still counts and is called „Pozna odpoved“. */
+  selfCancelHours: number;
   /** The form sends it back as expectedUpdatedAt. */
   updatedAt: Date;
 };
@@ -39,6 +42,7 @@ export type UpdateOnlineSettingsInput = {
   /** The rows of the form; a service or worker that is not listed stays as it is. */
   services: { id: number; open: boolean }[];
   workers: { memberId: number; online: boolean }[];
+  selfCancelHours: CancelHours;
   /** updatedAt of the settings the form loaded; another value stored = settings_changed. */
   expectedUpdatedAt: Date;
 };
@@ -52,6 +56,7 @@ const businessSelect = {
   id: true,
   slug: true,
   phone: true,
+  selfCancelHours: true,
   updatedAt: true,
   ...bookedByTheBusinessSelect,
 } satisfies Prisma.FlowkoBusinessSelect;
@@ -125,6 +130,7 @@ export async function getOnlineSettings(db: FlowkoDb, userId: number): Promise<O
     phone: business.phone?.trim() || null,
     services: services.map(({ workerIds: _workerIds, ...service }) => service),
     workers,
+    selfCancelHours: business.selfCancelHours,
     updatedAt: business.updatedAt,
   };
 }
@@ -186,6 +192,7 @@ export async function updateOnlineSettings(
       where: { id: businessId },
       data: {
         onlinePageOn: input.on,
+        selfCancelHours: input.selfCancelHours,
         // Always after the stored value, so a form that holds the old stamp is told that the settings changed.
         updatedAt: new Date(Math.max(Date.now(), stored.updatedAt.getTime() + 1)),
       },

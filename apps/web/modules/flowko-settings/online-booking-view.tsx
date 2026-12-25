@@ -1,5 +1,5 @@
 // Flowko U41: „Spletne rezervacije“, the owner's settings of the booking page (/<business>): its switch and link, the
-// services that are open on it and the workers a customer can choose there. All of it is one form over
+// services that are open on it, the workers a customer can choose there and the deadline for cancelling. All of it is one form over
 // viewer.flowko.business.onlineSettings, so everything can be prepared while the page is off and „Shrani“ saves it at
 // once. What the page cannot be on without comes back as a list and is named above the form; the edits stay. Like
 // the business profile, the form is keyed by updatedAt and sends it back, so it never writes over somebody's change.
@@ -11,6 +11,7 @@ import type {
   OnlineSettingsView,
 } from "@calcom/features/flowkoBusiness/onlineSettings";
 import { durationText, priceText } from "@calcom/lib/flowkoBusiness/online";
+import { CANCEL_HOURS, type CancelHours } from "@calcom/lib/flowkoBusiness/onlineCancel";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import { Alert } from "@calcom/ui/components/alert";
@@ -22,7 +23,7 @@ import { refreshAfterSave } from "@calcom/web/lib/flowko/refreshAfterSave";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
-import type { Control, FieldPathByValue } from "react-hook-form";
+import type { Control, FieldPathByValue, UseFormRegisterReturn } from "react-hook-form";
 import { Controller, useForm } from "react-hook-form";
 import { copyText } from "./copyText";
 
@@ -30,6 +31,7 @@ type FormValues = {
   on: boolean;
   services: { id: number; open: boolean }[];
   workers: { memberId: number; online: boolean }[];
+  selfCancelHours: CancelHours;
 };
 
 const MISSING_KEYS: Record<OnlinePageNeed, string> = {
@@ -134,10 +136,40 @@ function PageLink({ slug }: { slug: string }) {
   );
 }
 
+/** The deadline for cancelling and what it does; it never stops a customer. */
+function CancelDeadline({ select }: { select: UseFormRegisterReturn }) {
+  const { t } = useLocale();
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-emphasis text-sm font-medium">
+        {t("flowko_online_settings_deadline")}
+      </label>
+      <select
+        id={id}
+        aria-describedby={`${id}-note`}
+        className="border-default bg-default text-emphasis h-11 max-w-full self-start rounded-md border px-2 text-sm"
+        {...select}>
+        {CANCEL_HOURS.map((hours) => (
+          <option key={hours} value={hours}>
+            {t("flowko_online_settings_deadline_hours", { count: hours })}
+          </option>
+        ))}
+      </select>
+      <p id={`${id}-note`} className="text-subtle text-sm">
+        {t("flowko_online_settings_deadline_note")}
+      </p>
+    </div>
+  );
+}
+
+const cancelHoursOf = (hours: number): CancelHours => CANCEL_HOURS.find((choice) => choice === hours) ?? 24;
+
 const toFormValues = (settings: OnlineSettingsView): FormValues => ({
   on: settings.on,
   services: settings.services.map(({ id, open }) => ({ id, open })),
   workers: settings.workers.map(({ memberId, online }) => ({ memberId, online })),
+  selfCancelHours: cancelHoursOf(settings.selfCancelHours),
 });
 
 const serviceDetail = ({ minutes, priceCents }: OnlineSettingsService) =>
@@ -234,6 +266,10 @@ function OnlineBookingForm(props: {
           <p className="text-subtle text-sm">{t("flowko_online_settings_off_note")}</p>
         )}
         <PageLink slug={settings.slug} />
+      </div>
+
+      <div className={`${SECTION} border-t`}>
+        <CancelDeadline select={form.register("selfCancelHours", { valueAsNumber: true })} />
       </div>
 
       {settings.services.length > 0 && (

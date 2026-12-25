@@ -92,6 +92,7 @@ async function form(over: Partial<UpdateOnlineSettingsInput> = {}): Promise<Upda
     on: s.on,
     services: s.services.map(({ id, open }) => ({ id, open })),
     workers: s.workers.map(({ memberId, online }) => ({ memberId, online })),
+    selfCancelHours: s.selfCancelHours,
     expectedUpdatedAt: s.updatedAt,
     ...over,
   };
@@ -104,7 +105,7 @@ const withoutPhone = () =>
   prisma.flowkoBusiness.update({ where: { id: businessId }, data: { phone: null }, select: { id: true } });
 
 describe("getOnlineSettings (U41)", () => {
-  it("a team starts with the page off, every service closed and every worker online", async () => {
+  it("a team starts with the page off, every service closed, every worker online and 24 hours for cancelling", async () => {
     expect(await getOnlineSettings(prisma, olga)).toEqual({
       slug,
       on: false,
@@ -117,6 +118,7 @@ describe("getOnlineSettings (U41)", () => {
         { memberId: owner, displayName: "Olga", online: true },
         { memberId: ana, displayName: "Ana", online: true },
       ],
+      selfCancelHours: 24,
       updatedAt: expect.any(Date),
     });
   });
@@ -137,7 +139,13 @@ describe("getOnlineSettings (U41)", () => {
 
     expect(await save({ on: false })).toEqual({ status: "saved" });
     expect(await codeOf(getOnlineSettings(prisma, olga))).toBe("forbidden");
-    const input = { on: true, services: [], workers: [], expectedUpdatedAt: new Date() };
+    const input = {
+      on: true,
+      services: [],
+      workers: [],
+      selfCancelHours: 24 as const,
+      expectedUpdatedAt: new Date(),
+    };
     expect(await codeOf(updateOnlineSettings(prisma, olga, input))).toBe("forbidden");
   });
 });
@@ -162,8 +170,14 @@ describe("updateOnlineSettings (U41)", () => {
     });
   });
 
+  it("the deadline for cancelling is saved with the rest", async () => {
+    expect(await save({ selfCancelHours: 48 })).toEqual({ status: "saved" });
+    expect(await getOnlineSettings(prisma, olga)).toMatchObject({ on: false, selfCancelHours: 48 });
+  });
+
   it("switching on names what is missing and writes nothing", async () => {
-    expect(await save({ on: true })).toEqual({ status: "missing", missing: ["service"] });
+    expect(await save({ on: true, selfCancelHours: 2 })).toEqual({ status: "missing", missing: ["service"] });
+    expect((await getOnlineSettings(prisma, olga)).selfCancelHours).toBe(24);
 
     await withoutPhone();
     const services = [{ id: color, open: true }];
