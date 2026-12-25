@@ -4,7 +4,7 @@
  * templates; the database and the mail transport are out (INTEGRATION_TEST_MODE collects the payloads).
  */
 import { getTranslation } from "@calcom/i18n/server";
-import { getRichDescription } from "@calcom/lib/CalEventParser";
+import { getRichDescription, getRichDescriptionHTML } from "@calcom/lib/CalEventParser";
 import { getTestEmails, resetTestEmails } from "@calcom/lib/testEmails";
 import type { CalendarEvent, Person } from "@calcom/types/Calendar";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -151,7 +151,8 @@ describe("a visit the customer can move by the link (U42)", () => {
 
   it("a visit booked online: the sentence of the booking page speaks of moving exactly when the link does", async () => {
     const free = "Rezervacija je brezplačna in vas ne zavezuje. Storitev plačate ob obisku.";
-    const ask = (what: string) => `${free} Če ne morete priti, vas prosimo, da termin ${what} vsaj 24 ur prej.`;
+    const ask = (what: string) =>
+      `${free} Če ne morete priti, vas prosimo, da termin ${what} vsaj 24 ur prej.`;
     for (const [business, sentence] of [
       [{ ...SALON, moveHours: 24 }, ask("prestavite ali odpoveste")],
       [SALON, ask("odpoveste")],
@@ -202,5 +203,8 @@ describe("a visit the customer can move by the link (U42)", () => {
   it("a description built from the same event says the same", async () => {
     const { calEvent } = await eventOf({ ...SALON, moveHours: 24 });
     expect(readText(getRichDescription(calEvent)).slice(-2)).toEqual([`${HERE} ${LINK}`, CALL[24]]);
+    expect(getRichDescriptionHTML(calEvent).split("\n").at(-1)).toBe(
+      `<p><strong>${HERE}</strong> <a href="${LINK}">Vaš termin</a></p><p>${CALL[24]}</p>`
+    );
   });
 });

@@ -13,7 +13,7 @@ const log = logger.getSubLogger({ prefix: ["flowko-business-booking-mail"] });
  * when that cannot be found out, the event as it was: its mail says to call.
  */
 export async function withMoveOffer<E extends CalendarEvent>(db: FlowkoDb, evt: E): Promise<E> {
-  const { flowkoBusiness, uid } = evt;
+  const { flowkoBusiness, uid }: CalendarEvent = evt;
   if (!flowkoBusiness?.phone || !uid) return evt;
   try {
     const visit = await visitToMove(db, uid, new Date());

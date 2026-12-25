@@ -315,7 +315,8 @@ const getFlowkoBusinessManage = (
   // Flowko U28: the worker's mails carry no cancel link (D3)
   withoutCancelLink = false
 ): { cancel: { label: string; link: string; linkText: string } | null; contact: string } => {
-  const link = bookingCancelled || withoutCancelLink || calEvent.disableCancelling ? "" : getCancelLink(calEvent);
+  const link =
+    bookingCancelled || withoutCancelLink || calEvent.disableCancelling ? "" : getCancelLink(calEvent);
   // Flowko U42: the same link moves the visit too
   const moving = link ? moveLines(business, t) : null;
   if (moving) return { cancel: { label: moving.here, link, linkText: moving.link }, contact: moving.call };
@@ -677,7 +678,9 @@ export const getRichDescription = (
     includeAppStatus ? getAppsStatus(t, calEvent.appsStatus) : "",
     // TODO: Only the original attendee can make changes to the event
     // Guests cannot
-    calEvent.seatsPerTimeSlot ? "" : getManageLink(calEvent, t, flowkoOptions.bookingCancelled, flowkoOptions.withoutCancelLink),
+    calEvent.seatsPerTimeSlot
+      ? ""
+      : getManageLink(calEvent, t, flowkoOptions.bookingCancelled, flowkoOptions.withoutCancelLink),
     calEvent.paymentInfo ? `${t("pay_now")}:\n${calEvent.paymentInfo.link}` : "",
   ]
     .filter(Boolean) // Remove empty strings
