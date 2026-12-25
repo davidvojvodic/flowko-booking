@@ -1,5 +1,6 @@
 import authedProcedure from "../../procedures/authedProcedure";
 import { router } from "../../trpc";
+import { flowkoCalScreensGuard } from "../viewer/flowko/calScreensGuard"; // Flowko U40
 import { ZAddNotificationsSubscriptionInputSchema } from "./addNotificationsSubscription.schema";
 import { ZAddSecondaryEmailInputSchema } from "./addSecondaryEmail.schema";
 import { ZConnectAndJoinInputSchema } from "./connectAndJoin.schema";
@@ -32,10 +33,13 @@ export const loggedInViewerRouter = router({
     return unlinkConnectedAccountHandler(opts);
   }),
 
-  eventTypeOrder: authedProcedure.input(ZEventTypeOrderInputSchema).mutation(async ({ ctx, input }) => {
-    const { eventTypeOrderHandler } = await import("./eventTypeOrder.handler");
-    return eventTypeOrderHandler({ ctx, input });
-  }),
+  eventTypeOrder: authedProcedure
+    .use(flowkoCalScreensGuard) // Flowko U40: FORBIDDEN when the Cal screens are closed
+    .input(ZEventTypeOrderInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const { eventTypeOrderHandler } = await import("./eventTypeOrder.handler");
+      return eventTypeOrderHandler({ ctx, input });
+    }),
 
   teamsAndUserProfilesQuery,
   connectAndJoin: authedProcedure.input(ZConnectAndJoinInputSchema).mutation(async ({ ctx, input }) => {

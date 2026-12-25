@@ -1,12 +1,14 @@
 // Flowko U27: Cal's event-type, availability, out-of-office and holiday WRITE routes refuse a WORKER or STAFF member
-// of a business (D2); the business owner and a user in no business pass through to the handler. Every handler is
-// mocked here: this file pins the middleware wiring on each listed procedure. The mirror refusals (everyone,
+// of a business (D2). U40: and the owner of a team; an owner who works alone and a user in no business pass through
+// to the handler. Every handler is mocked here: this file pins the middleware wiring on each listed procedure. The mirror refusals (everyone,
 // the owner included) live in the handlers and are pinned in calScreensGuard.mirror.test.ts.
 import prismaMock from "@calcom/testing/lib/__mocks__/prismaMock";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createCallerFactory } from "../../../trpc";
+import { loggedInViewerRouter } from "../../loggedInViewer/_router";
+import { appsRouter } from "../apps/_router";
 import { scheduleRouter } from "../availability/schedule/_router";
 import { eventTypesRouter as eventTypesLightRouter } from "../eventTypes/_router";
 import { eventTypesRouter as eventTypesHeavyRouter } from "../eventTypes/heavy/_router";
@@ -41,17 +43,25 @@ vi.mock("../ooo/outOfOfficeCreateOrUpdate.handler", () => ({ outOfOfficeCreateOr
 vi.mock("../ooo/outOfOfficeEntryDelete.handler", () => ({ outOfOfficeEntryDelete: mocks.handled }));
 vi.mock("../holidays/updateSettings.handler", () => ({ updateSettingsHandler: mocks.handled }));
 vi.mock("../holidays/toggleHoliday.handler", () => ({ toggleHolidayHandler: mocks.handled }));
+vi.mock("../../loggedInViewer/eventTypeOrder.handler", () => ({ eventTypeOrderHandler: mocks.handled }));
+vi.mock("../apps/setDefaultConferencingApp.handler", () => ({
+  setDefaultConferencingAppHandler: mocks.handled,
+}));
 
 const ANA = 11; // WORKER of the test business
 const STAFF_USER = 13; // STAFF member with a login
-const OLGA = 12; // OWNER of the test business
+const OLGA = 12; // OWNER of the test business, a team
 const STRANGER = 14; // in no business
+const SONJA = 15; // OWNER of a business where she is the only active worker
 const EVENT_TYPE_ID = 40;
 
-const members: Record<number, { role: string; business: { slug: string } }> = {
-  [ANA]: { role: "WORKER", business: { slug: "salon-test" } },
-  [STAFF_USER]: { role: "STAFF", business: { slug: "salon-test" } },
-  [OLGA]: { role: "OWNER", business: { slug: "salon-test" } },
+// The rule reads the business's active workers next to the role (calScreensClosedFor).
+const team = { slug: "salon-test", members: [{ id: 1 }] };
+const members: Record<number, { role: string; business: { slug: string; members: { id: number }[] } }> = {
+  [ANA]: { role: "WORKER", business: team },
+  [STAFF_USER]: { role: "STAFF", business: team },
+  [OLGA]: { role: "OWNER", business: team },
+  [SONJA]: { role: "OWNER", business: { slug: "salon-sonja", members: [] } },
 };
 
 const createEventTypesLight = createCallerFactory(eventTypesLightRouter);
@@ -59,6 +69,8 @@ const createEventTypesHeavy = createCallerFactory(eventTypesHeavyRouter);
 const createSchedule = createCallerFactory(scheduleRouter);
 const createOoo = createCallerFactory(oooRouter);
 const createHolidays = createCallerFactory(holidaysRouter);
+const createLoggedInViewer = createCallerFactory(loggedInViewerRouter);
+const createApps = createCallerFactory(appsRouter);
 
 function ctxFor(userId: number) {
   mocks.getUserSession.mockResolvedValue({
@@ -138,6 +150,15 @@ const cases: Case[] = [
     "holidays.toggleHoliday",
     (u) => createHolidays(ctxFor(u)).toggleHoliday({ holidayId: "h-1", enabled: false }),
   ],
+  // Flowko U40: the order of the event types, and Cal's "default for all event types" of the set-up wizard
+  [
+    "loggedInViewer.eventTypeOrder",
+    (u) => createLoggedInViewer(ctxFor(u)).eventTypeOrder({ ids: [EVENT_TYPE_ID] }),
+  ],
+  [
+    "apps.setDefaultConferencingApp",
+    (u) => createApps(ctxFor(u)).setDefaultConferencingApp({ slug: "daily-video" }),
+  ],
 ];
 
 describe("flowkoCalScreensGuard on Cal's write routes", () => {
@@ -180,10 +201,18 @@ describe("flowkoCalScreensGuard on Cal's write routes", () => {
     expect(mocks.handled).not.toHaveBeenCalled();
   });
 
-  it.each(cases)("%s lets the business owner (Olga) through to the handler", async (_name, call) => {
+  it.each(cases)("%s refuses the owner of a team (Olga, U40)", async (_name, call) => {
     ownEventType(OLGA);
 
-    await expect(call(OLGA)).resolves.toBe("handled");
+    await expect(call(OLGA)).rejects.toMatchObject({ code: "FORBIDDEN", message: FLOWKO_CAL_SCREEN });
+
+    expect(mocks.handled).not.toHaveBeenCalled();
+  });
+
+  it.each(cases)("%s lets an owner who works alone (Sonja) through to the handler", async (_name, call) => {
+    ownEventType(SONJA);
+
+    await expect(call(SONJA)).resolves.toBe("handled");
 
     expect(mocks.handled).toHaveBeenCalledTimes(1);
   });

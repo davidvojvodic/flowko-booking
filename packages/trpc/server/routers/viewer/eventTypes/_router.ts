@@ -103,7 +103,7 @@ export const eventTypesRouter = router({
   get,
 
   delete: createEventPbacProcedure("eventType.delete", [MembershipRole.ADMIN, MembershipRole.OWNER])
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZDeleteInputSchema)
     .mutation(async ({ ctx, input }) => {
       const { deleteHandler } = await import("./delete.handler");
@@ -123,7 +123,7 @@ export const eventTypesRouter = router({
   }),
 
   bulkUpdateToDefaultLocation: authedProcedure
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(
       z.object({
         eventTypeIds: z.array(z.number()),
@@ -230,7 +230,7 @@ export const eventTypesRouter = router({
     MembershipRole.ADMIN,
     MembershipRole.OWNER,
   ])
-    .use(flowkoCalScreensGuard) // Flowko U27: non-owner business members get FORBIDDEN
+    .use(flowkoCalScreensGuard) // Flowko U27, U40: FORBIDDEN when the Cal screens are closed
     .input(ZMassApplyHostLocationInputSchema)
     .mutation(async ({ ctx, input }) => {
       const { massApplyHostLocationHandler } = await import("./massApplyHostLocation.handler");
