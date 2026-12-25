@@ -9,6 +9,7 @@ import {
   getCalendarCredentials,
   getConnectedCalendars,
 } from "@calcom/features/calendars/lib/CalendarManager";
+import { calScreensClosedFor } from "@calcom/features/flowkoBusiness/mirror"; // Flowko U40
 import { UserRepository } from "@calcom/features/users/repositories/UserRepository";
 import { HttpError } from "@calcom/lib/http-error";
 import notEmpty from "@calcom/lib/notEmpty";
@@ -77,6 +78,10 @@ async function findOwnCalendarCredential(
       select: { id: true },
     });
     if (!eventType) {
+      throw new HttpError({ statusCode: 403, message: "Forbidden" });
+    }
+    // Flowko U40: one event type's calendars belong to Cal's screens; the account's own stay open to all
+    if (await calScreensClosedFor(prisma, user.id)) {
       throw new HttpError({ statusCode: 403, message: "Forbidden" });
     }
   }
