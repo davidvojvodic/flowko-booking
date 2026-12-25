@@ -29,7 +29,10 @@ function toSupportedLocale(locale: string | null | undefined): string | null {
 
 async function getRequestLocale(): Promise<string> {
   try {
-    return toSupportedLocale(await getLocale(buildLegacyRequest(await headers(), await cookies()))) ?? FALLBACK_LOCALE;
+    return (
+      toSupportedLocale(await getLocale(buildLegacyRequest(await headers(), await cookies()))) ??
+      FALLBACK_LOCALE
+    );
   } catch {
     return FALLBACK_LOCALE;
   }

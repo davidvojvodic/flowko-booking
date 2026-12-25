@@ -310,7 +310,9 @@ export const useTabs = ({
     const processedTabs = getTabs(orgBranding).map((tab) => {
       if (tab.name === FLOWKO_SETTINGS_SECTION) {
         // Flowko U41: for a team, and for an owner alone while the page is on: exactly when Cal's screens are closed
-        const children = tab.children?.filter((child) => hidesCalScreens || child.name !== FLOWKO_ONLINE_BOOKING);
+        const children = tab.children?.filter(
+          (child) => hidesCalScreens || child.name !== FLOWKO_ONLINE_BOOKING
+        );
         return { ...tab, children };
       }
       if (tab.href === "/settings/my-account") {

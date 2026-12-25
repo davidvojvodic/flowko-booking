@@ -223,7 +223,10 @@ describe("weekRanges (U28 R14)", () => {
     ].map((date, i) => {
       const d = { ...deskView({}, date).days[0], bookings: [] };
       if (i !== 2) return d;
-      return { ...d, columns: d.columns.map((c) => ({ ...c, timeOff: [dayBounds(date, "Europe/Ljubljana")] })) };
+      return {
+        ...d,
+        columns: d.columns.map((c) => ({ ...c, timeOff: [dayBounds(date, "Europe/Ljubljana")] })),
+      };
     });
     const ranges = weekRanges({ ...base, days });
     expect(ranges.map((r) => r.range.hours.length)).toEqual(Array(7).fill(12));

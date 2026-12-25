@@ -86,7 +86,9 @@ describe("DayGrid (U28)", () => {
     expect(labels).toHaveLength(12);
     expect(labels[0]).toBe("08:00");
     expect(labels[labels.length - 1]).toBe("19:00");
-    const band = screen.getByTestId(`desk-column-${ANA}`).querySelector('[data-band="time_off"]') as HTMLElement;
+    const band = screen
+      .getByTestId(`desk-column-${ANA}`)
+      .querySelector('[data-band="time_off"]') as HTMLElement;
     expect(band.style.top).toBe("0px");
     expect(band.textContent).toBe("Odsotnost");
   });
@@ -101,7 +103,9 @@ describe("DayGrid (U28)", () => {
 
   it("a tap in a column books that worker at that time", () => {
     const { onBook } = renderGrid();
-    fireEvent.click(screen.getByTestId(`desk-column-${ANA}`), { clientY: ((at("09:30") - at("08:00")) / 60_000) * 2 });
+    fireEvent.click(screen.getByTestId(`desk-column-${ANA}`), {
+      clientY: ((at("09:30") - at("08:00")) / 60_000) * 2,
+    });
     expect(onBook).toHaveBeenCalledWith({ memberId: ANA, start: at("09:30") });
   });
 

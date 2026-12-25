@@ -14,9 +14,7 @@ import { FlowkoBusinessRole } from "@calcom/prisma/enums";
 import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const RUN = `${Date.now().toString(36)}${Math.random()
-  .toString(36)
-  .slice(2, 6)}`;
+const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 let seq = 0;
 function hash(): string {
@@ -59,10 +57,7 @@ async function newBusiness(label: string): Promise<number> {
 }
 
 // A WORKER member needs a user (CHECK FlowkoBusinessMember_userId_required_unless_staff).
-async function newMember(
-  businessId: number,
-  displayName: string
-): Promise<number> {
+async function newMember(businessId: number, displayName: string): Promise<number> {
   seq += 1;
   const username = `inv-member-${seq}-${RUN}`;
   const user = await prisma.user.create({
@@ -127,53 +122,43 @@ describe("U29d invite table on a real database", () => {
 
   describe("role", () => {
     it("refuses OWNER (CHECK)", async () => {
-      await expect(
-        insertInvite({ businessId: b1, role: "OWNER" })
-      ).rejects.toThrow(/23514[\s\S]*FlowkoBusinessInvite_role_not_owner/);
+      await expect(insertInvite({ businessId: b1, role: "OWNER" })).rejects.toThrow(
+        /23514[\s\S]*FlowkoBusinessInvite_role_not_owner/
+      );
     });
 
     it("accepts WORKER and STAFF", async () => {
-      await expect(
-        insertInvite({ businessId: b1, role: "WORKER" })
-      ).resolves.toBe(1);
-      await expect(
-        insertInvite({ businessId: b1, role: "STAFF" })
-      ).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, role: "WORKER" })).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, role: "STAFF" })).resolves.toBe(1);
     });
 
     it("refuses a member link on STAFF (CHECK) and accepts it on WORKER", async () => {
       const memberId = await newMember(b1, "Role member");
-      await expect(
-        insertInvite({ businessId: b1, role: "STAFF", memberId })
-      ).rejects.toThrow(/23514[\s\S]*FlowkoBusinessInvite_member_is_worker/);
-      await expect(
-        insertInvite({ businessId: b1, role: "WORKER", memberId })
-      ).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, role: "STAFF", memberId })).rejects.toThrow(
+        /23514[\s\S]*FlowkoBusinessInvite_member_is_worker/
+      );
+      await expect(insertInvite({ businessId: b1, role: "WORKER", memberId })).resolves.toBe(1);
     });
   });
 
   describe("e-mail", () => {
     it("refuses upper case (CHECK)", async () => {
-      await expect(
-        insertInvite({ businessId: b1, email: "Ana@X.si" })
-      ).rejects.toThrow(/23514[\s\S]*FlowkoBusinessInvite_email_lower/);
+      await expect(insertInvite({ businessId: b1, email: "Ana@X.si" })).rejects.toThrow(
+        /23514[\s\S]*FlowkoBusinessInvite_email_lower/
+      );
     });
 
     it("refuses 2 and 255 characters, accepts 3 and 254", async () => {
-      await expect(
-        insertInvite({ businessId: b1, email: "a@" })
-      ).rejects.toThrow(/FlowkoBusinessInvite_email_lower/);
+      await expect(insertInvite({ businessId: b1, email: "a@" })).rejects.toThrow(
+        /FlowkoBusinessInvite_email_lower/
+      );
       const email254 = `${"a".repeat(64)}@${"b".repeat(186)}.si`;
       expect(email254).toHaveLength(254);
-      await expect(
-        insertInvite({ businessId: b1, email: `a${email254}` })
-      ).rejects.toThrow(/FlowkoBusinessInvite_email_lower/);
-      await expect(
-        insertInvite({ businessId: b1, email: email254 })
-      ).resolves.toBe(1);
-      await expect(
-        insertInvite({ businessId: b1, email: "a@b" })
-      ).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, email: `a${email254}` })).rejects.toThrow(
+        /FlowkoBusinessInvite_email_lower/
+      );
+      await expect(insertInvite({ businessId: b1, email: email254 })).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, email: "a@b" })).resolves.toBe(1);
     });
   });
 
@@ -182,29 +167,21 @@ describe("U29d invite table on a real database", () => {
       await expect(insertInvite({ businessId: b1, name: "" })).rejects.toThrow(
         /23514[\s\S]*FlowkoBusinessInvite_name_length/
       );
-      await expect(
-        insertInvite({ businessId: b1, name: "x".repeat(81) })
-      ).rejects.toThrow(/FlowkoBusinessInvite_name_length/);
-      await expect(insertInvite({ businessId: b1, name: "x" })).resolves.toBe(
-        1
+      await expect(insertInvite({ businessId: b1, name: "x".repeat(81) })).rejects.toThrow(
+        /FlowkoBusinessInvite_name_length/
       );
-      await expect(
-        insertInvite({ businessId: b1, name: "ž".repeat(80) })
-      ).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, name: "x" })).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, name: "ž".repeat(80) })).resolves.toBe(1);
     });
   });
 
   describe("used or revoked", () => {
     it("refuses a row that is both used and revoked (CHECK), accepts either alone", async () => {
-      await expect(
-        insertInvite({ businessId: b1, usedAt: NOW, revokedAt: NOW })
-      ).rejects.toThrow(/23514[\s\S]*FlowkoBusinessInvite_used_or_revoked/);
-      await expect(insertInvite({ businessId: b1, usedAt: NOW })).resolves.toBe(
-        1
+      await expect(insertInvite({ businessId: b1, usedAt: NOW, revokedAt: NOW })).rejects.toThrow(
+        /23514[\s\S]*FlowkoBusinessInvite_used_or_revoked/
       );
-      await expect(
-        insertInvite({ businessId: b1, revokedAt: NOW })
-      ).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, usedAt: NOW })).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, revokedAt: NOW })).resolves.toBe(1);
     });
 
     it("refuses an UPDATE that would make an used row also revoked", async () => {
@@ -219,20 +196,12 @@ describe("U29d invite table on a real database", () => {
   describe("tokenHash", () => {
     it("refuses 63 and 65 characters, upper-case hex and non-hex (CHECK)", async () => {
       const ok = hash();
-      for (const bad of [
-        ok.slice(0, 63),
-        `${ok}a`,
-        ok.toUpperCase(),
-        `${ok.slice(0, 63)}g`,
-        "",
-      ]) {
-        await expect(
-          insertInvite({ businessId: b1, tokenHash: bad })
-        ).rejects.toThrow(/23514[\s\S]*FlowkoBusinessInvite_tokenHash_sha256/);
+      for (const bad of [ok.slice(0, 63), `${ok}a`, ok.toUpperCase(), `${ok.slice(0, 63)}g`, ""]) {
+        await expect(insertInvite({ businessId: b1, tokenHash: bad })).rejects.toThrow(
+          /23514[\s\S]*FlowkoBusinessInvite_tokenHash_sha256/
+        );
       }
-      await expect(
-        insertInvite({ businessId: b1, tokenHash: ok })
-      ).resolves.toBe(1);
+      await expect(insertInvite({ businessId: b1, tokenHash: ok })).resolves.toBe(1);
     });
 
     it("stays unique", async () => {
@@ -255,21 +224,15 @@ describe("U29d invite table on a real database", () => {
       await expect(insertInvite({ businessId: b1, email })).rejects.toThrow(
         /FlowkoBusinessInvite_one_open_per_email/
       );
-      expect(await count(`"businessId" = $1 AND "email" = $2`, b1, email)).toBe(
-        1
-      );
+      expect(await count(`"businessId" = $1 AND "email" = $2`, b1, email)).toBe(1);
     });
 
     it("a revoked row and an open row for the same e-mail coexist", async () => {
       const email = `rev-${RUN}@x.si`;
       await insertInvite({ businessId: b1, email, revokedAt: NOW });
       await expect(insertInvite({ businessId: b1, email })).resolves.toBe(1);
-      await expect(
-        insertInvite({ businessId: b1, email, revokedAt: NOW })
-      ).resolves.toBe(1);
-      expect(await count(`"businessId" = $1 AND "email" = $2`, b1, email)).toBe(
-        3
-      );
+      await expect(insertInvite({ businessId: b1, email, revokedAt: NOW })).resolves.toBe(1);
+      expect(await count(`"businessId" = $1 AND "email" = $2`, b1, email)).toBe(3);
     });
 
     it("a used row and an open row for the same e-mail coexist", async () => {
@@ -336,17 +299,15 @@ describe("U29d invite table on a real database", () => {
     });
 
     it("refuses a memberId that names no member (foreign key)", async () => {
-      await expect(
-        insertInvite({ businessId: b1, memberId: 2147483000 })
-      ).rejects.toThrow(/23503[\s\S]*FlowkoBusinessInvite_memberId_fkey/);
+      await expect(insertInvite({ businessId: b1, memberId: 2147483000 })).rejects.toThrow(
+        /23503[\s\S]*FlowkoBusinessInvite_memberId_fkey/
+      );
     });
   });
 
   describe("indexes and the Prisma client", () => {
     it("the member index and both partial uniques exist", async () => {
-      const rows = await prisma.$queryRaw<
-        { indexname: string; indexdef: string }[]
-      >`
+      const rows = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
         SELECT indexname::text AS indexname, indexdef::text AS indexdef FROM pg_indexes
         WHERE schemaname = 'public' AND tablename = 'FlowkoBusinessInvite'`;
       const byName = new Map(rows.map((r) => [r.indexname, r.indexdef]));

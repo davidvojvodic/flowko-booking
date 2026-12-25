@@ -24,7 +24,9 @@ describe("the salon's privacy notice (U41)", () => {
     const text =
       '<script>alert(1)</script>\n\n<img src=x onerror="alert(1)"> <b>krepko</b> &amp;\n\nhttps://a.si [a](javascript:alert(1))';
     const { container } = render(<PrivacyNoticeView notice={{ name: "Salon Lina", address: null, text }} />);
-    expect(Array.from(container.querySelectorAll("main p")).map((p) => p.textContent)).toEqual(text.split("\n\n"));
+    expect(Array.from(container.querySelectorAll("main p")).map((p) => p.textContent)).toEqual(
+      text.split("\n\n")
+    );
     expect(container.querySelector("script, img, b, a")).toBeNull();
   });
 });
