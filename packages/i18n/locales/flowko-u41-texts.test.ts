@@ -16,6 +16,32 @@ const SL: Record<string, string> = {
   flowko_online_call: "Pokliči {{phone}}",
   flowko_online_off_title: "Rezervacija termina",
   flowko_online_off_body: "Termin rezervirajte po telefonu.",
+  flowko_online_choose_worker: "Izberite izvajalca",
+  flowko_online_choose_time: "Izberite čas",
+  flowko_online_your_details: "Vaši podatki",
+  flowko_online_anyone: "Kdorkoli",
+  flowko_online_anyone_note: "Kdorkoli, ime izvajalca bo v potrdilu",
+  flowko_online_first_free: "Prvi prosti termin: {{date}}, ob {{time}}",
+  flowko_online_first_free_today: "Prvi prosti termin: danes ob {{time}}",
+  flowko_online_first_free_tomorrow: "Prvi prosti termin: jutri ob {{time}}",
+  flowko_online_none_free: "Ni prostih terminov",
+  flowko_online_day_none_free: "{{date}}, ni prostih terminov",
+  flowko_online_nothing_free:
+    "V naslednjih {{days}} dneh ni prostih terminov. Izberite drugega izvajalca ali pokličite {{phone}}.",
+  flowko_online_nothing_free_call: "V naslednjih {{days}} dneh ni prostih terminov. Pokličite {{phone}}.",
+  flowko_online_other_worker: "Izberi drugega izvajalca",
+  flowko_online_load_failed: "Prostih terminov ni bilo mogoče naložiti.",
+  flowko_online_try_again: "Poskusi znova",
+  flowko_online_changed: "Ponudba se je medtem spremenila. Preverite izbiro.",
+  flowko_online_morning: "Dopoldne",
+  flowko_online_afternoon: "Popoldne",
+  flowko_online_prev_month: "Prejšnji mesec",
+  flowko_online_next_month: "Naslednji mesec",
+  flowko_online_next: "Naprej",
+  flowko_online_back: "Nazaj",
+  flowko_online_when: "{{date}}, ob {{time}}",
+  flowko_online_total: "Skupaj",
+  flowko_online_privacy: "Obvestilo o zasebnosti",
   flowko_online_settings_title: "Spletne rezervacije",
   flowko_online_settings_description: "Stran, na kateri stranke same rezervirajo termin.",
   flowko_online_settings_on: "Stranke lahko rezervirajo termin prek spleta",
@@ -29,6 +55,18 @@ const SL: Record<string, string> = {
   flowko_online_settings_workers_note: "Delavcem, ki niso na spletu, termine še vedno vpisujete sami.",
   flowko_online_settings_missing_phone: "Za vklop vpišite telefonsko številko podjetja.",
   flowko_online_settings_missing_service: "Za vklop izberite vsaj eno storitev in delavca, ki jo opravlja.",
+  flowko_online_settings_missing_privacy: "Za vklop dodajte obvestilo o zasebnosti.",
+  flowko_online_settings_privacy_link: "Povezava",
+  flowko_online_settings_privacy_text: "Besedilo",
+  flowko_online_settings_privacy_note: "Stranke ga vidijo, ko vpisujejo podatke.",
+  flowko_online_settings_privacy_https: "Povezava se mora začeti s https://.",
+  flowko_online_settings_notice: "Rezervacija najkasneje",
+  flowko_online_settings_notice_option_one: "{{count}} uro pred terminom",
+  flowko_online_settings_notice_option_two: "{{count}} uri pred terminom",
+  flowko_online_settings_notice_option_few: "{{count}} ure pred terminom",
+  flowko_online_settings_notice_option_other: "{{count}} ur pred terminom",
+  flowko_online_settings_horizon: "Rezervacija vnaprej",
+  flowko_online_settings_horizon_option: "največ {{days}} dni",
 };
 
 const slovene: Record<string, string> = sl;
@@ -45,12 +83,17 @@ describe("the texts of online booking", () => {
 
   it("no text beside the approved ones, and each one in English too", () => {
     expect(onlineKeys(slovene)).toEqual(Object.keys(SL).sort());
-    expect(onlineKeys(english)).toEqual(Object.keys(SL).sort());
+    // English has one and other where Slovene has four forms
+    expect(onlineKeys(english)).toEqual(
+      Object.keys(SL)
+        .filter((key) => !/_(two|few)$/.test(key))
+        .sort()
+    );
   });
 
   it("the English text takes the same values", () => {
     const values = (text: string) => [...text.matchAll(/{{(\w+)}}/g)].map((m) => m[1]).sort();
-    for (const [key, text] of Object.entries(SL)) expect(values(english[key])).toEqual(values(text));
+    for (const key of onlineKeys(english)) expect(values(english[key])).toEqual(values(SL[key]));
   });
 
   it("no word the app never uses", () => {

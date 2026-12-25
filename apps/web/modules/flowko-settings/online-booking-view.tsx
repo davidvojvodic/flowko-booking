@@ -1,6 +1,6 @@
 // Flowko U41: „Spletne rezervacije“, the owner's settings of the booking page (/<business>): its switch and link, the
-// services that are open on it and the workers a customer can choose there. All of it is one form over
-// viewer.flowko.business.onlineSettings, so everything can be prepared while the page is off and „Shrani“ saves it at
+// how late and how far ahead customers may book, the salon's privacy notice, the services that are open on it and the
+// workers a customer can choose there. All of it is one form over viewer.flowko.business.onlineSettings, so everything can be prepared while the page is off and „Shrani“ saves it at
 // once. What the page cannot be on without comes back as a list and is named above the form; the edits stay. Like
 // the business profile, the form is keyed by updatedAt and sends it back, so it never writes over somebody's change.
 "use client";
@@ -10,7 +10,12 @@ import type {
   OnlineSettingsService,
   OnlineSettingsView,
 } from "@calcom/features/flowkoBusiness/onlineSettings";
-import { durationText, priceText } from "@calcom/lib/flowkoBusiness/online";
+import {
+  durationText,
+  ONLINE_HORIZON_DAYS,
+  ONLINE_NOTICE_MINUTES,
+  priceText,
+} from "@calcom/lib/flowkoBusiness/online";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import { Alert } from "@calcom/ui/components/alert";
@@ -21,20 +26,30 @@ import { showToast } from "@calcom/ui/components/toast";
 import { refreshAfterSave } from "@calcom/web/lib/flowko/refreshAfterSave";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { useEffect, useId, useState } from "react";
-import type { Control, FieldPathByValue } from "react-hook-form";
+import { useEffect, useId, useRef, useState } from "react";
+import type { Control, FieldPathByValue, UseFormRegisterReturn } from "react-hook-form";
 import { Controller, useForm } from "react-hook-form";
 import { copyText } from "./copyText";
+import {
+  PrivacyNoticeField,
+  type PrivacyNoticeValues,
+  toPrivacyNotice,
+  toPrivacyNoticeValues,
+} from "./PrivacyNoticeField";
 
 type FormValues = {
   on: boolean;
   services: { id: number; open: boolean }[];
   workers: { memberId: number; online: boolean }[];
+  privacyNotice: PrivacyNoticeValues;
+  noticeMinutes: number;
+  horizonDays: number;
 };
 
 const MISSING_KEYS: Record<OnlinePageNeed, string> = {
   phone: "flowko_online_settings_missing_phone",
   service: "flowko_online_settings_missing_service",
+  privacyNotice: "flowko_online_settings_missing_privacy",
 };
 const COPIED_MS = 1600;
 const SECTION = "border-subtle flex flex-col gap-4 border-x px-4 py-8 sm:px-6";
@@ -73,6 +88,32 @@ function SwitchRow(props: {
           />
         )}
       />
+    </div>
+  );
+}
+
+/** One of a few values, by name. */
+function LimitSelect(props: {
+  registration: UseFormRegisterReturn;
+  label: string;
+  options: { value: number; text: string }[];
+}) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="text-emphasis mb-2 block text-sm font-medium">
+        {props.label}
+      </label>
+      <select
+        id={id}
+        className="border-default bg-default text-emphasis h-11 rounded-md border px-2 text-sm"
+        {...props.registration}>
+        {props.options.map(({ value, text }) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
@@ -138,6 +179,9 @@ const toFormValues = (settings: OnlineSettingsView): FormValues => ({
   on: settings.on,
   services: settings.services.map(({ id, open }) => ({ id, open })),
   workers: settings.workers.map(({ memberId, online }) => ({ memberId, online })),
+  privacyNotice: toPrivacyNoticeValues(settings.privacyNotice),
+  noticeMinutes: settings.noticeMinutes,
+  horizonDays: settings.horizonDays,
 });
 
 const serviceDetail = ({ minutes, priceCents }: OnlineSettingsService) =>
@@ -159,6 +203,12 @@ function OnlineBookingForm(props: {
   const { isDirty, isSubmitting } = form.formState;
   const on = form.watch("on");
   const [missing, setMissing] = useState<OnlinePageNeed[]>([]);
+  const [noticeInvalid, setNoticeInvalid] = useState(false);
+  // What a save answers stands above „Shrani“, often out of sight: the focus goes there.
+  const missingRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (missing.length > 0) missingRef.current?.focus();
+  }, [missing]);
   // Saved, but not read again: the form's updatedAt is old, so „Shrani“ waits for a refresh that worked.
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -170,7 +220,8 @@ function OnlineBookingForm(props: {
           utils.viewer.flowko.business.onlineSettings.invalidate(undefined, undefined, {
             throwOnError: true,
           }),
-        []
+        // the profile shows the page to call only while this one is off, and carries the same version
+        [() => utils.viewer.flowko.business.settings.invalidate()]
       ))
     );
 
@@ -189,8 +240,18 @@ function OnlineBookingForm(props: {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setMissing([]);
+    const privacyNotice = toPrivacyNotice(values.privacyNotice);
+    setNoticeInvalid(privacyNotice === "invalid");
+    if (privacyNotice === "invalid") {
+      form.setFocus("privacyNotice");
+      return;
+    }
     try {
-      const result = await mutation.mutateAsync({ ...values, expectedUpdatedAt: settings.updatedAt });
+      const result = await mutation.mutateAsync({
+        ...values,
+        privacyNotice,
+        expectedUpdatedAt: settings.updatedAt,
+      });
       if (result.status === "missing") {
         setMissing(result.missing);
         return;
@@ -224,7 +285,11 @@ function OnlineBookingForm(props: {
       <div className={SECTION}>
         <SwitchRow control={form.control} name="on" label={t("flowko_online_settings_on")} />
         {missing.length > 0 && (
-          <div role="alert" className="text-error flex flex-col gap-1 text-sm">
+          <div
+            role="alert"
+            ref={missingRef}
+            tabIndex={-1}
+            className="text-error flex flex-col gap-1 text-sm outline-none">
             {missing.map((need) => (
               <p key={need}>{t(MISSING_KEYS[need])}</p>
             ))}
@@ -234,6 +299,43 @@ function OnlineBookingForm(props: {
           <p className="text-subtle text-sm">{t("flowko_online_settings_off_note")}</p>
         )}
         <PageLink slug={settings.slug} />
+      </div>
+
+      <div className={`${SECTION} border-t`}>
+        <LimitSelect
+          registration={form.register("noticeMinutes", { valueAsNumber: true })}
+          label={t("flowko_online_settings_notice")}
+          options={ONLINE_NOTICE_MINUTES.map((minutes) => ({
+            value: minutes,
+            text: t("flowko_online_settings_notice_option", { count: minutes / 60 }),
+          }))}
+        />
+        <LimitSelect
+          registration={form.register("horizonDays", { valueAsNumber: true })}
+          label={t("flowko_online_settings_horizon")}
+          options={ONLINE_HORIZON_DAYS.map((days) => ({
+            value: days,
+            text: t("flowko_online_settings_horizon_option", { days }),
+          }))}
+        />
+      </div>
+
+      <div className={`${SECTION} border-t`}>
+        <Controller
+          name="privacyNotice"
+          control={form.control}
+          render={({ field }) => (
+            <PrivacyNoticeField
+              value={field.value}
+              fieldRef={field.ref}
+              invalid={noticeInvalid}
+              onChange={(value) => {
+                field.onChange(value);
+                setNoticeInvalid(false);
+              }}
+            />
+          )}
+        />
       </div>
 
       {settings.services.length > 0 && (

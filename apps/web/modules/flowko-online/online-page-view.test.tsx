@@ -10,6 +10,7 @@ import OnlinePageView from "./online-page-view";
 
 const mocks = vi.hoisted(() => ({ lang: "sl" as "sl" | "en" }));
 vi.mock("@calcom/lib/hooks/useLocale", () => ({ useLocale: () => ({ t: localeT(mocks.lang) }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const salon = { name: "Salon Lina", address: "Lipova ulica 8, Celje", phone: "040 000 123" };
 const service = (
@@ -32,6 +33,7 @@ const services = [
 const PAGE: OnlinePage = {
   on: true,
   salon,
+  privacyHref: "https://salon-lina.si/zasebnost",
   services,
   closedServices: ["Podaljševanje las", "Trajna"],
 };
@@ -56,7 +58,7 @@ const bar = () => plain(screen.getByRole("status"));
 
 describe("the booking page of a team (U41)", () => {
   it("shows the salon's name, address and phone, which can be called", () => {
-    render(<OnlinePageView page={PAGE} />);
+    render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     expect(screen.getByRole("heading", { level: 1, name: "Salon Lina" })).toBeVisible();
     expect(screen.getByText("Lipova ulica 8, Celje")).toBeVisible();
     const call = screen.getByRole("link", { name: "Pokliči 040 000 123" });
@@ -65,7 +67,7 @@ describe("the booking page of a team (U41)", () => {
   });
 
   it("the services stand under the salon's categories with length and price; no price, nothing there", () => {
-    render(<OnlinePageView page={PAGE} />);
+    render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     expect(screen.getByRole("heading", { level: 2, name: "Izberite storitve" })).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 3 }).map(plain)).toEqual(["Lasje", "Nohti", "Masaža"]);
     const list = screen.getByRole("list", { name: "Lasje" });
@@ -78,7 +80,7 @@ describe("the booking page of a team (U41)", () => {
   });
 
   it("a visitor sees the four steps and where they are", () => {
-    render(<OnlinePageView page={PAGE} />);
+    render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     const steps = ["Storitve", "Izvajalec", "Čas", "Podatki"].map((name) =>
       screen.getAllByText(name).find((element) => element.closest("li"))
     );
@@ -91,7 +93,7 @@ describe("the booking page of a team (U41)", () => {
   });
 
   it("the bar shows the choice in the salon's order, the total length and the total price", () => {
-    render(<OnlinePageView page={PAGE} />);
+    render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     expect(bar()).toBe("");
     tap("Barvanje & nega");
     tap("Striženje");
@@ -104,14 +106,14 @@ describe("the booking page of a team (U41)", () => {
   });
 
   it("a chosen service without a price: the total shows no price either", () => {
-    render(<OnlinePageView page={PAGE} />);
+    render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     tap("Striženje");
     tap("Nega obraza");
     expect(bar()).toBe("Striženje, Nega obraza 1 h 45 min");
   });
 
   it("what nobody does together with the choice is grey, says so and cannot be chosen", () => {
-    render(<OnlinePageView page={PAGE} />);
+    render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     expect(grey()).toEqual([]);
     tap("Striženje");
     expect(grey()).toEqual(["Masaža hrbta 30 min, potreben je ločen termin "]);
@@ -125,7 +127,7 @@ describe("the booking page of a team (U41)", () => {
   it("up to five services; the sixth needs its own visit, and one can be taken out again", () => {
     const six = ["Ena", "Dva", "Tri", "Štiri", "Pet", "Šest"];
     const page = { ...PAGE, services: six.map((name, i) => service(i + 1, name, null, 15, 500, [1])) };
-    render(<OnlinePageView page={page} />);
+    render(<OnlinePageView page={page} slug="salon-lina" />);
     for (const name of six) tap(name);
     expect(pressed()).toEqual(six.slice(0, 5));
     expect(grey()).toEqual(["Šest 15 min, potreben je ločen termin "]);
@@ -136,7 +138,7 @@ describe("the booking page of a team (U41)", () => {
   });
 
   it("services that are not online stand by name with the phone number", () => {
-    render(<OnlinePageView page={PAGE} />);
+    render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     const texts = ["Podaljševanje las", "Trajna"].map((name) =>
       plain(
         screen.getByText((_text, element) => element?.tagName === "LI" && !!plain(element)?.startsWith(name))
@@ -151,7 +153,7 @@ describe("the booking page of a team (U41)", () => {
 
 describe("the booking page switched off (U41)", () => {
   it("shows the name, the address and one way to book: the phone", () => {
-    render(<OnlinePageView page={{ on: false, salon }} />);
+    render(<OnlinePageView page={{ on: false, salon }} slug="salon-lina" />);
     expect(screen.getByRole("heading", { level: 1, name: "Salon Lina" })).toBeVisible();
     expect(screen.getByText("Lipova ulica 8, Celje")).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Rezervacija termina" })).toBeVisible();
@@ -164,6 +166,7 @@ describe("the booking page switched off (U41)", () => {
     const { container } = render(
       <OnlinePageView
         page={{ on: false, salon: { name: "Frizerstvo Maja s.p.", address: null, phone: null } }}
+        slug="frizerstvo-maja"
       />
     );
     expect(
@@ -175,7 +178,7 @@ describe("the booking page switched off (U41)", () => {
   });
 
   it("a page that is on without a service to choose shows the phone too, never an empty list", () => {
-    render(<OnlinePageView page={{ ...PAGE, services: [] }} />);
+    render(<OnlinePageView page={{ ...PAGE, services: [] }} slug="salon-lina" />);
     expect(screen.getByText("Termin rezervirajte po telefonu.")).toBeVisible();
     expect(screen.queryByText("Izberite storitve")).toBeNull();
   });
@@ -183,19 +186,19 @@ describe("the booking page switched off (U41)", () => {
 
 describe("reading and tapping on a small phone (U41)", () => {
   it("everything that can be tapped is at least 44 px high", () => {
-    const { container, unmount } = render(<OnlinePageView page={PAGE} />);
+    const { container, unmount } = render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     const tall = /\bmin-h-(11|12|\[60px\])(\s|$)/;
     const targets = [...container.querySelectorAll("a, button")];
     expect(targets.length).toBeGreaterThan(services.length);
     for (const target of targets) expect(target.className).toMatch(tall);
     unmount();
-    render(<OnlinePageView page={{ on: false, salon }} />);
+    render(<OnlinePageView page={{ on: false, salon }} slug="salon-lina" />);
     expect(screen.getByRole("link").className).toMatch(tall);
   });
 
   it("speaks English", () => {
     mocks.lang = "en";
-    render(<OnlinePageView page={PAGE} />);
+    render(<OnlinePageView page={PAGE} slug="salon-lina" />);
     expect(screen.getByRole("heading", { level: 2, name: "Choose services" })).toBeVisible();
     tap("Striženje");
     expect(grey()).toEqual(["Masaža hrbta 30 min, needs a separate booking "]);
@@ -211,13 +214,16 @@ describe("the code of the booking page (U41)", () => {
     const allowed = [
       /^\.\//,
       /^react$/,
+      /^next\/navigation$/,
       /^@calcom\/lib\/(flowkoBusiness\/(online|sentence)|hooks\/useLocale)$/,
       /^@calcom\/ui\/classNames$/,
       /^@coss\/ui\/icons$/,
       /^@calcom\/web\/lib\/flowko\/i18nRaw$/,
     ];
+    // the types of the requests are free, their rules would bring the schema library to the visitor
+    const types = /import type \{[^}]*\} from "@calcom\/lib\/flowkoBusiness\/onlineRequests"/g;
     const imports = sources.flatMap((source) =>
-      [...source.matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)].map((match) => match[1])
+      [...source.replace(types, "").matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)].map((match) => match[1])
     );
     expect(imports.length).toBeGreaterThan(5);
     expect(imports.filter((path) => !allowed.some((rule) => rule.test(path)))).toEqual([]);
