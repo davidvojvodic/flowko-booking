@@ -31,6 +31,8 @@ export type OnlinePage =
       salon: OnlineSalon;
       /** Where the salon's privacy notice is: its own link, or the page with its text; null = it has none. */
       privacyHref: string | null;
+      /** How many hours before a visit customers are asked to cancel at the latest. */
+      cancelHours: number;
       services: OnlineService[];
       closedServices: string[];
     };

@@ -39,6 +39,7 @@ const allowed = z.union([
       on: z.literal(true),
       salon,
       privacyHref: z.string().nullable(),
+      cancelHours: z.number(),
       services: z.array(service),
       closedServices: z.array(z.string()),
     })
@@ -131,6 +132,7 @@ describe("readOnlinePage (U41)", () => {
       on: true,
       salon: { name: "Salon Lina", address: "Lipova ulica 8, Celje", phone: "040 000 123" },
       privacyHref: null,
+      cancelHours: 24,
       services: [
         {
           id: ids.cut,
@@ -208,6 +210,12 @@ describe("the salon's privacy notice (U41)", () => {
       data: { privacyNoticeUrl: null, privacyNoticeText: null, ...columns },
       select: { id: true },
     });
+
+  it("the hours customers are asked to cancel in are the salon's own", async () => {
+    await prisma.flowkoBusiness.update({ where: { id: businessId }, data: { selfCancelHours: 48 } });
+    await page(true);
+    expect(await read(slug)).toMatchObject({ cancelHours: 48 });
+  });
 
   it("a link leads there; there is no page for it here", async () => {
     await notice({ privacyNoticeUrl: "https://salon-lina.si/zasebnost" });
