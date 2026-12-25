@@ -98,6 +98,7 @@ import {
   callPageForUser,
   callPageForUserSlug,
   callPagePath,
+  hasOnlinePage,
   loadCallPageBusiness,
 } from "./callPage";
 
@@ -332,6 +333,31 @@ describe("call page helpers", () => {
       address: "Slovenska cesta 1, Ljubljana",
     });
     expect(await loadCallPageBusiness("no-such-business")).toBeNull();
+  });
+});
+
+// Flowko U41: the call page leads on to /<slug> only when something is there, and /<slug> never leads back.
+describe("the booking page behind the call page (U41)", () => {
+  it("is there for a team, on or off; for an owner alone only while it is on", async () => {
+    expect(await hasOnlinePage(f.slug)).toBe(true);
+    expect(await hasOnlinePage(f.sonjaSlug)).toBe(false);
+    await prismock.flowkoBusiness.update({ where: { slug: f.sonjaSlug }, data: { onlinePageOn: true } });
+    expect(await hasOnlinePage(f.sonjaSlug)).toBe(true);
+    expect(await hasOnlinePage("no-such-business")).toBe(false);
+  });
+
+  it("a business name is no username: the older page and its embed answer not found there", async () => {
+    expect(await userServerSideProps(ctx({ user: f.slug }))).toEqual({ notFound: true });
+    const embedded = withEmbedSsrAppDir(userServerSideProps as never);
+    await expect(embedded(ctx({ user: f.slug }, { embed: "ns" }))).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("with the page on, the pages of an owner alone go on leading there", async () => {
+    await prismock.flowkoBusiness.update({ where: { slug: f.sonjaSlug }, data: { onlinePageOn: true } });
+    const dest = { redirect: { permanent: false, destination: `/poklicite/${f.sonjaSlug}` } };
+    expect(await userServerSideProps(ctx({ user: f.sonja.username }))).toEqual(dest);
+    const type = f.sonjaOrdinary.slug;
+    expect(await typeServerSideProps(ctx({ user: f.sonja.username, type }))).toEqual(dest);
   });
 });
 
