@@ -20,7 +20,11 @@ vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
 import { addLoginMember, createBusiness } from "@calcom/features/flowkoBusiness/business";
 import type { FlowkoDb } from "@calcom/features/flowkoBusiness/db";
-import { FLOWKO_SETTINGS_NO_BUSINESS_HOME, requireBusinessOwnerPage } from "./settingsPage";
+import {
+  FLOWKO_SETTINGS_NO_BUSINESS_HOME,
+  requireBusinessOwnerPage,
+  requireOnlineSettingsPage,
+} from "./settingsPage";
 
 const db = prismock as unknown as FlowkoDb;
 let seq = 0;
@@ -106,6 +110,37 @@ describe("requireBusinessOwnerPage", () => {
   });
 });
 
+// Flowko U41: „Spletne rezervacije“ is there for the owner of a team, and as long as the booking page is on.
+describe("requireOnlineSettingsPage", () => {
+  const alone = () =>
+    prismock.flowkoBusinessMember.updateMany({
+      where: { businessId: f.businessId, role: FlowkoBusinessRole.WORKER },
+      data: { status: FlowkoMemberStatus.LOCKED },
+    });
+
+  it("the owner of a team may open it", async () => {
+    await expect(requireOnlineSettingsPage(f.olga.id)).resolves.toBeUndefined();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("an owner who works alone goes to the profile, unless the page is on", async () => {
+    await alone();
+    await expect(requireOnlineSettingsPage(f.olga.id)).rejects.toThrow(
+      "NEXT_REDIRECT /settings/podjetje/profil"
+    );
+    await prismock.flowkoBusiness.update({ where: { id: f.businessId }, data: { onlinePageOn: true } });
+    await expect(requireOnlineSettingsPage(f.olga.id)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["Ana (WORKER)", () => f.ana.id, "/koledar"],
+    ["Rok (STAFF)", () => f.rok.id, "/koledar"],
+    ["a user in no business", () => f.stranger.id, "/settings/my-account/profile"],
+  ])("%s goes where the other business settings send them", async (_name, id, to) => {
+    await expect(requireOnlineSettingsPage(id())).rejects.toThrow(`NEXT_REDIRECT ${to}`);
+  });
+});
+
 const ROOT = resolve(__dirname, "../../../..");
 const DIR = "apps/web/app/(use-page-wrapper)/settings/(settings-layout)/podjetje";
 const read = (file: string): string => readFileSync(resolve(ROOT, file), "utf8");
@@ -160,15 +195,38 @@ describe("the /settings/podjetje layout and pages call the guard after their ses
     expect(source).toContain(`"${path}"`);
   });
 
-  it.each([`${DIR}/profil/loading.tsx`, `${DIR}/storitve/loading.tsx`, `${DIR}/delavci/loading.tsx`])(
-    "%s is a Flowko file",
-    (file) => {
-      expect(read(file).trimStart().startsWith("// Flowko U29")).toBe(true);
-    }
-  );
+  it.each([
+    `${DIR}/profil/loading.tsx`,
+    `${DIR}/storitve/loading.tsx`,
+    `${DIR}/delavci/loading.tsx`,
+  ])("%s is a Flowko file", (file) => {
+    expect(read(file).trimStart().startsWith("// Flowko U29")).toBe(true);
+  });
 
   it("the Delavci page and its loading file are U29c files", () => {
     expect(read(`${DIR}/delavci/page.tsx`).trimStart().startsWith("// Flowko U29c:")).toBe(true);
     expect(read(`${DIR}/delavci/loading.tsx`).trimStart().startsWith("// Flowko U29c:")).toBe(true);
+  });
+});
+
+describe("the page „Spletne rezervacije“ (Flowko U41)", () => {
+  const source = read(`${DIR}/spletne-rezervacije/page.tsx`);
+
+  it("calls its guard after the session read, outside any try block", () => {
+    const sessionRead = source.indexOf("await getServerSession(");
+    const loginRedirect = source.indexOf('redirect("/auth/login")');
+    const guard = source.indexOf("await requireOnlineSettingsPage(session.user.id);");
+    expect(sessionRead).toBeGreaterThan(-1);
+    expect(loginRedirect).toBeGreaterThan(sessionRead);
+    expect(guard).toBeGreaterThan(loginRedirect);
+    expect(source).not.toMatch(/\btry\s*\{/);
+  });
+
+  it("has its title, description and path, also while it loads", () => {
+    for (const text of [source, read(`${DIR}/spletne-rezervacije/loading.tsx`)]) {
+      expect(text).toContain('t("flowko_online_settings_title")');
+      expect(text).toContain('t("flowko_online_settings_description")');
+    }
+    expect(source).toContain('"/settings/podjetje/spletne-rezervacije"');
   });
 });

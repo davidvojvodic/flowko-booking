@@ -8,8 +8,8 @@
 // same exact name hits FlowkoService_businessId_name_key (P2002) and gets the same service_name_taken. Owner only
 // (forbidden otherwise; another business's or an unknown service id answers forbidden). Server only.
 // Flowko U29e: E8, R15 — the editor owns the price: a save writes the sent priceCents (null = no price) and the list
-// answers it through the read guard (the column has no CHECK). The price is shown to the owner here and on the desk
-// while booking only; it is never copied onto a booking.
+// answers it through the read guard (the column has no CHECK). The price is shown to the owner here, on the desk while
+// booking and, since U41, to customers on the booking page; it is never copied onto a booking.
 import { storedPriceCents } from "@calcom/lib/flowkoBusiness/price";
 import { serviceInputSchema, serviceStepsSchema } from "@calcom/lib/flowkoBusiness/schemas";
 import { type ServiceStep, totalMinutes } from "@calcom/lib/flowkoSalon";

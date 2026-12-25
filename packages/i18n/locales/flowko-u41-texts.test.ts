@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+
+import en from "./en/common.json";
+import sl from "./sl/common.json";
+
+// Flowko U41 (David, 2026-12-25): the texts of online booking, word for word as approved. „termin“ is the visit,
+// „rezervacija“ the act of booking; no typing hints; a name stands in its basic form because the app cannot decline it.
+const SL: Record<string, string> = {
+  flowko_online_step_services: "Storitve",
+  flowko_online_step_worker: "Izvajalec",
+  flowko_online_step_time: "Čas",
+  flowko_online_step_details: "Podatki",
+  flowko_online_choose_services: "Izberite storitve",
+  flowko_online_own_visit: "{{duration}}, potreben je ločen termin",
+  flowko_online_by_phone: "{{service}}: rezervirajte po telefonu {{phone}}",
+  flowko_online_call: "Pokliči {{phone}}",
+  flowko_online_off_title: "Rezervacija termina",
+  flowko_online_off_body: "Termin rezervirajte po telefonu.",
+  flowko_online_settings_title: "Spletne rezervacije",
+  flowko_online_settings_description: "Stran, na kateri stranke same rezervirajo termin.",
+  flowko_online_settings_on: "Stranke lahko rezervirajo termin prek spleta",
+  flowko_online_settings_link: "Vaša povezava",
+  flowko_online_settings_copied: "Kopirano",
+  flowko_online_settings_off_note:
+    "Na strani je zdaj samo vaša telefonska številka. Že rezervirani termini ostanejo v koledarju.",
+  flowko_online_settings_services: "Storitve na spletu",
+  flowko_online_settings_services_note: "Pri izklopljenih storitvah piše, naj stranka pokliče.",
+  flowko_online_settings_workers: "Delavci na spletu",
+  flowko_online_settings_workers_note: "Delavcem, ki niso na spletu, termine še vedno vpisujete sami.",
+  flowko_online_settings_missing_phone: "Za vklop vpišite telefonsko številko podjetja.",
+  flowko_online_settings_missing_service: "Za vklop izberite vsaj eno storitev in delavca, ki jo opravlja.",
+};
+
+const slovene: Record<string, string> = sl;
+const english: Record<string, string> = en;
+const onlineKeys = (texts: Record<string, string>) =>
+  Object.keys(texts)
+    .filter((key) => key.startsWith("flowko_online_"))
+    .sort();
+
+describe("the texts of online booking", () => {
+  it.each(Object.entries(SL))("%s", (key, text) => {
+    expect(slovene[key]).toBe(text);
+  });
+
+  it("no text beside the approved ones, and each one in English too", () => {
+    expect(onlineKeys(slovene)).toEqual(Object.keys(SL).sort());
+    expect(onlineKeys(english)).toEqual(Object.keys(SL).sort());
+  });
+
+  it("the English text takes the same values", () => {
+    const values = (text: string) => [...text.matchAll(/{{(\w+)}}/g)].map((m) => m[1]).sort();
+    for (const [key, text] of Object.entries(SL)) expect(values(english[key])).toEqual(values(text));
+  });
+
+  it("no word the app never uses", () => {
+    for (const key of onlineKeys(slovene)) expect(slovene[key]).not.toMatch(/števk|naročanj|naročil|sestan|npr\./i);
+  });
+
+  it("the note at a service's price says that customers see it too", () => {
+    expect(slovene.flowko_settings_service_price_hint).toMatch(
+      /Ceno vidijo vsi, ki vnašajo termine na koledarju, in stranke pri spletni rezervaciji\.$/
+    );
+    expect(english.flowko_settings_service_price_hint).toMatch(/customers who book online see the price\.$/);
+  });
+});

@@ -583,6 +583,9 @@ describe("flowko router wiring (Flowko U27)", () => {
         // Flowko U29a (S14): the owner's settings and services (25 keys)
         "business.settings",
         "business.updateSettings",
+        // Flowko U41: the owner's settings of the booking page
+        "business.onlineSettings",
+        "business.updateOnlineSettings",
         "services.list",
         "services.save",
         "services.remove",
