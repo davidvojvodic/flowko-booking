@@ -1,6 +1,5 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
-import type { SatoriOptions } from "satori";
 import { z, ZodError } from "zod";
 
 import { Meeting, App, Generic, getOGImageVersion } from "@calcom/lib/OgImages";
@@ -42,7 +41,8 @@ async function handler(req: NextRequest) {
       fetch(new URL("/fonts/Inter-Medium.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
     ]);
 
-    const fonts: SatoriOptions["fonts"] = [];
+    // Flowko U43: the type of next/og itself, because satori came only with @vercel/og.
+    const fonts: NonNullable<NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"]> = [];
 
     if (fontResults[1].status === "fulfilled") {
       fonts.push({ name: "inter", data: fontResults[1].value, weight: 400 });
